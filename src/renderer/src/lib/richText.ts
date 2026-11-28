@@ -461,3 +461,37 @@ export function serializeBodyHtml(root: HTMLElement): string {
   }
   return clone.innerHTML
 }
+
+function listMarker(item: HTMLLIElement): string {
+  const list = item.parentElement
+  let depth = 0
+  for (let probe = list?.parentElement; probe; probe = probe.parentElement) {
+    if (probe.tagName === 'UL' || probe.tagName === 'OL') depth++
+  }
+  const indent = '  '.repeat(depth)
+  if (!(list instanceof HTMLOListElement)) return `${indent}- `
+  const items = Array.from(list.children).filter((child) => child.tagName === 'LI')
+  return `${indent}${list.start + items.indexOf(item)}. `
+}
+
+export function serializeBodyText(root: HTMLElement): string {
+  const clone = root.cloneNode(true) as HTMLElement
+  for (const image of clone.querySelectorAll('img')) image.remove()
+  for (const anchor of clone.querySelectorAll('a[href]')) {
+    const href = anchor.getAttribute('href') ?? ''
+    const target = href.replace(/^mailto:/i, '')
+    const label = (anchor.textContent ?? '').trim()
+    if (target && label !== target && label !== href) anchor.append(` <${target}>`)
+  }
+  for (const item of clone.querySelectorAll('li')) item.prepend(listMarker(item))
+  for (const name of ['id', 'role', 'aria-label', 'aria-multiline', 'contenteditable'])
+    clone.removeAttribute(name)
+  clone.setAttribute('aria-hidden', 'true')
+  clone.style.cssText = 'position:fixed;left:-100000px;top:0'
+  document.body.append(clone)
+  try {
+    return clone.innerText
+  } finally {
+    clone.remove()
+  }
+}

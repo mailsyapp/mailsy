@@ -17,6 +17,7 @@ import {
   restoreRange,
   selectionRangeIn,
   serializeBodyHtml,
+  serializeBodyText,
   type FormatCommand,
   type FormatState,
   type LinkSelection
@@ -50,7 +51,7 @@ function readContent(editor: HTMLDivElement): {
   text: string
 } {
   const html = serializeBodyHtml(editor)
-  const text = editor.innerText
+  const text = serializeBodyText(editor)
   return { html: /^(\s|<br\/?>)*$/i.test(html) ? '' : html, text }
 }
 function isVisuallyEmpty(editor: HTMLElement): boolean {

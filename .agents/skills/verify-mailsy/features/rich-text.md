@@ -1,6 +1,6 @@
 # Rich text
 
-Every composer body carries a Gmail-style formatting toolbar: bold, italic, underline, link, numbered list, bulleted list, quote, and remove formatting. The toolbar and its commands live once in `ComposerBody` → `FormattingToolbar` + `BodyEditor` (DOM logic in `src/renderer/src/lib/richText.ts`), so a fresh compose, an opened draft, and the reply/forward composer behave identically. Formatting is ordinary body html: it rides the draft autosave and the send's `bodyHtml` with the plain-text fallback beside it, and a reopened draft reads it back.
+Every composer body carries a Gmail-style formatting toolbar: bold, italic, underline, link, numbered list, bulleted list, quote, and remove formatting. The toolbar and its commands live once in `ComposerBody` → `FormattingToolbar` + `BodyEditor` (DOM logic in `src/renderer/src/lib/richText.ts`), so a fresh compose, an opened draft, and the reply/forward composer behave identically. Formatting is ordinary body html: it rides the draft autosave and the send's `bodyHtml` with the plain-text fallback beside it (link targets as `label <url>`, `- ` and `1. ` list markers), and a reopened draft reads it back.
 
 ## Sub-features
 

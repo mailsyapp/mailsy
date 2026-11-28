@@ -241,6 +241,18 @@ function richHtmlProblems(html, marker) {
   return problems
 }
 
+// The text/plain alternative keeps the link target and the list markers.
+function assertRichText(text, marker, where) {
+  const body = String(text ?? '')
+  const wanted = [`${marker} link <https://mailsy.example/docs>`, '- Bullet one\n- Bullet two', '1. Step one\n2. Step two']
+  const missing = wanted.filter((piece) => !body.includes(piece))
+  assert(
+    missing.length === 0,
+    `${where} text part keeps link targets and list markers`,
+    `${where} text part lost ${JSON.stringify(missing)}: ${JSON.stringify(body.slice(0, 600))}`
+  )
+}
+
 function assertRichHtml(html, marker, where) {
   const problems = richHtmlProblems(String(html ?? ''), marker)
   assert(
@@ -5298,6 +5310,7 @@ try {
     assert(composeSent.subject === 'Formatted compose' && composeSent.body.includes('Bullet two'),
       'the formatted compose sent with its text fallback', `compose send misshapen ${JSON.stringify(composeSent).slice(0, 200)}`)
     assertRichHtml(composeSent.bodyHtml, 'Compose', 'new compose send')
+    assertRichText(composeSent.body, 'Compose', 'new compose send')
     await assertSerializedLines(page, composeSent.bodyHtml, 'Compose', 'new compose send')
     log(`outbox html: ${JSON.stringify(composeSent.bodyHtml)}`)
     await content.getByRole('button', { name: 'Close', exact: true }).click()
@@ -5378,6 +5391,7 @@ try {
     const draftSent = (await page.evaluate(() => window.__sent)).at(-1)
     assert(draftSent.draftId === 'draft-rich', 'the draft sent as itself', `draft send misrouted ${JSON.stringify(draftSent).slice(0, 200)}`)
     assertRichHtml(draftSent.bodyHtml, 'Draft', 'draft send')
+    assertRichText(draftSent.body, 'Draft', 'draft send')
     await assertSerializedLines(page, draftSent.bodyHtml, 'Draft', 'draft send')
     await content.getByRole('button', { name: 'Close', exact: true }).click().catch(() => {})
 
@@ -5426,6 +5440,7 @@ try {
     await content.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
     const replySent = (await page.evaluate(() => window.__sent)).at(-1)
     assertRichHtml(replySent.bodyHtml, 'Reply', 'reply send')
+    assertRichText(replySent.body, 'Reply', 'reply send')
     const replyQuoteSent = await assertSerializedLines(page, replySent.bodyHtml, 'Reply', 'reply send')
     assert(
       replyQuoteSent === replyQuotePrefill,
@@ -5448,6 +5463,7 @@ try {
     await content.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
     const forwardSent = (await page.evaluate(() => window.__sent)).at(-1)
     assertRichHtml(forwardSent.bodyHtml, 'Forward', 'forward send')
+    assertRichText(forwardSent.body, 'Forward', 'forward send')
     const forwardQuoteSent = await assertSerializedLines(page, forwardSent.bodyHtml, 'Forward', 'forward send')
     assert(
       forwardQuoteSent === forwardQuotePrefill,
