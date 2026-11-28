@@ -462,7 +462,23 @@ export function serializeBodyHtml(root: HTMLElement): string {
   return clone.innerHTML
 }
 
-function listMarker(item: HTMLLIElement): string {
+const MARKER_WRAPPERS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'])
+
+function listNumbers(list: HTMLOListElement): Map<Element, number> {
+  const items = Array.from(list.children).filter((child) => child.tagName === 'LI')
+  const step = list.reversed ? -1 : 1
+  let next = list.hasAttribute('start') ? list.start : list.reversed ? items.length : 1
+  const numbers = new Map<Element, number>()
+  for (const item of items) {
+    const value = (item as HTMLLIElement).value
+    if (item.hasAttribute('value') && Number.isFinite(value)) next = value
+    numbers.set(item, next)
+    next += step
+  }
+  return numbers
+}
+
+function listMarker(item: HTMLLIElement, numbering: Map<Element, Map<Element, number>>): string {
   const list = item.parentElement
   let depth = 0
   for (let probe = list?.parentElement; probe; probe = probe.parentElement) {
@@ -470,20 +486,40 @@ function listMarker(item: HTMLLIElement): string {
   }
   const indent = '  '.repeat(depth)
   if (!(list instanceof HTMLOListElement)) return `${indent}- `
-  const items = Array.from(list.children).filter((child) => child.tagName === 'LI')
-  return `${indent}${list.start + items.indexOf(item)}. `
+  let numbers = numbering.get(list)
+  if (!numbers) numbering.set(list, (numbers = listNumbers(list)))
+  return `${indent}${numbers.get(item) ?? 1}. `
+}
+
+function markerHost(item: HTMLLIElement): Element {
+  let host: Element = item
+  for (;;) {
+    const first = Array.from(host.childNodes).find(
+      (node) => !(node.nodeType === Node.TEXT_NODE && !/\S/.test(node.textContent ?? ''))
+    )
+    if (!(first instanceof HTMLElement) || !MARKER_WRAPPERS.has(first.tagName)) return host
+    host = first
+  }
 }
 
 export function serializeBodyText(root: HTMLElement): string {
   const clone = root.cloneNode(true) as HTMLElement
-  for (const image of clone.querySelectorAll('img')) image.remove()
+  for (const image of clone.querySelectorAll('img')) {
+    image.removeAttribute('src')
+    image.removeAttribute('srcset')
+  }
   for (const anchor of clone.querySelectorAll('a[href]')) {
     const href = anchor.getAttribute('href') ?? ''
     const target = href.replace(/^mailto:/i, '')
     const label = (anchor.textContent ?? '').trim()
     if (target && label !== target && label !== href) anchor.append(` <${target}>`)
   }
-  for (const item of clone.querySelectorAll('li')) item.prepend(listMarker(item))
+  const numbering = new Map<Element, Map<Element, number>>()
+  const markers = Array.from(
+    clone.querySelectorAll('li'),
+    (item) => [item, listMarker(item, numbering)] as const
+  )
+  for (const [item, marker] of markers) markerHost(item).prepend(marker)
   for (const name of ['id', 'role', 'aria-label', 'aria-multiline', 'contenteditable'])
     clone.removeAttribute(name)
   clone.setAttribute('aria-hidden', 'true')
