@@ -5303,6 +5303,7 @@ try {
     assertRichHtml(composeHtml, 'Compose', 'new compose body')
     const composeSave = await waitForRichSave(page, 'Compose')
     assertRichHtml(composeSave.bodyHtml, 'Compose', 'new compose autosave')
+    assertRichText(composeSave.body, 'Compose', 'new compose autosave')
     await snapshot(page, 'rich-text-compose')
     await content.getByRole('button', { name: 'Send', exact: true }).click()
     await content.getByText('Message sent.').waitFor({ timeout: 10000 })
@@ -5368,6 +5369,7 @@ try {
     assertRichHtml(draftHtml, 'Draft', 'draft editor body')
     const draftSave = await waitForRichSave(page, 'Draft', 'draft-rich')
     assertRichHtml(draftSave.bodyHtml, 'Draft', 'draft autosave')
+    assertRichText(draftSave.body, 'Draft', 'draft autosave')
     await assertSerializedLines(page, draftSave.bodyHtml, 'Draft', 'draft autosave')
     assert(
       draftSave.bodyHtml.includes('<b>Launch is go.</b>') && draftSave.bodyHtml.includes('<li>Frontend</li>') &&
@@ -5459,11 +5461,26 @@ try {
     await content.locator('.composerField input').first().fill('brook@example.com')
     const forwardHtml = await formatRichBody(page, content, 'Forward')
     assertRichHtml(forwardHtml, 'Forward', 'forward body')
+    await content.locator('.body-editor').evaluate((editor) => {
+      const pasted = document.createElement('div')
+      pasted.innerHTML =
+        '<ol reversed><li>Lift off</li><li>Ignition</li></ol><ol><li value="7">Seven</li><li>Eight</li></ol>' +
+        '<ol><li><p>Wrapped item</p></li></ol>Before image<img alt="" style="display:block">After image'
+      editor.insertBefore(pasted, editor.querySelector('.gmail_quote_container'))
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))
+    })
     await content.getByRole('button', { name: 'Send', exact: true }).click()
     await content.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
     const forwardSent = (await page.evaluate(() => window.__sent)).at(-1)
     assertRichHtml(forwardSent.bodyHtml, 'Forward', 'forward send')
     assertRichText(forwardSent.body, 'Forward', 'forward send')
+    const forwardTextMissing = ['2. Lift off\n1. Ignition', '7. Seven\n8. Eight', '1. Wrapped item', 'Before image\nAfter image']
+      .filter((piece) => !String(forwardSent.body).includes(piece))
+    assert(
+      forwardTextMissing.length === 0,
+      'forwarded text part keeps reversed/explicit list numbers, wrapped-item markers and the break at a block image',
+      `forwarded text part lost ${JSON.stringify(forwardTextMissing)}: ${JSON.stringify(String(forwardSent.body).slice(0, 600))}`
+    )
     const forwardQuoteSent = await assertSerializedLines(page, forwardSent.bodyHtml, 'Forward', 'forward send')
     assert(
       forwardQuoteSent === forwardQuotePrefill,
