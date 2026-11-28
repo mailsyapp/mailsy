@@ -490,12 +490,13 @@ function listMarker(item: HTMLLIElement, numbering: Map<Element, Map<Element, nu
 }
 
 function insertMarker(item: HTMLLIElement, marker: string): void {
-  const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT)
+  const walker = document.createTreeWalker(item, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof HTMLUListElement || node instanceof HTMLOListElement) break
     const parent = node.parentElement
-    if (!parent || parent.closest('li') !== item || !/\S/.test(node.textContent ?? '')) continue
+    if (!(node instanceof Text) || !parent || !/\S/.test(node.data)) continue
     if (!parent.checkVisibility()) continue
-    node.parentNode?.insertBefore(document.createTextNode(marker), node)
+    node.before(marker)
     return
   }
   item.prepend(marker)
