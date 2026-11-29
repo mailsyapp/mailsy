@@ -14,8 +14,12 @@ import { SNOOZE_PRESETS } from '../lib/snooze'
 import { ThreadReplyComposer, type ThreadReplyComposerHandle } from './ThreadReplyComposer'
 import { MessageAttachments } from './MessageAttachments'
 import { sanitizeEmailHtml } from '../lib/emailHtml'
-
-const REPORT_SPAM_FOLDERS: MailFolder[] = ['inbox', 'all', 'starred', 'label']
+import {
+  THREAD_ACTIONS,
+  folderAllowsAction,
+  modifyThread,
+  userLabelChange
+} from '../lib/threadActions'
 
 const SNOOZE_FOLDERS: MailFolder[] = [
   'inbox',
@@ -33,6 +37,7 @@ type EmailDetailProps = {
   thread: ThreadSummary
   folder: MailFolder
   labels: MailLabel[]
+  labelRevision: number
   onThreadRemoved: (threadId: string) => void
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
@@ -148,6 +153,7 @@ export function EmailDetail({
   thread,
   folder,
   labels,
+  labelRevision,
   onThreadRemoved,
   onThreadReadChanged,
   onThreadStarChanged,
@@ -188,8 +194,7 @@ export function EmailDetail({
   useReaction([thread.id, thread.unreadCount], () => {
     if (thread.unreadCount === 0 || !thread.id || autoReadRef.current === thread.id) return
     autoReadRef.current = thread.id
-    window.api
-      .modifyLabels({ kind: 'thread', id: thread.id, removeLabelIds: ['UNREAD'] })
+    modifyThread(thread.id, THREAD_ACTIONS.markRead)
       .then(() => onThreadReadChanged(thread.id, false))
       .catch(() => undefined)
   })
@@ -200,11 +205,7 @@ export function EmailDetail({
     setReadError(null)
     const unread = thread.unreadCount > 0
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
-      })
+      await modifyThread(thread.id, unread ? THREAD_ACTIONS.markRead : THREAD_ACTIONS.markUnread)
       onThreadReadChanged(thread.id, !unread)
     } catch (error) {
       setReadError(errorMessage(error))
@@ -218,11 +219,7 @@ export function EmailDetail({
     setTogglingStar(true)
     setStarError(null)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(thread.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
-      })
+      await modifyThread(thread.id, thread.starred ? THREAD_ACTIONS.unstar : THREAD_ACTIONS.star)
       onThreadStarChanged(thread.id, !thread.starred)
     } catch (error) {
       setStarError(errorMessage(error))
@@ -237,11 +234,7 @@ export function EmailDetail({
     setLabelError(null)
     const applied = (threadData?.labelIds ?? []).includes(label.id)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(applied ? { removeLabelIds: [label.id] } : { addLabelIds: [label.id] })
-      })
+      await modifyThread(thread.id, userLabelChange(label.id, !applied))
       setThreadData((prev) =>
         prev
           ? {
@@ -279,6 +272,21 @@ export function EmailDetail({
     if (thread.id) void loadThread(thread.id)
   })
 
+  const seenLabelRevision = useRef(labelRevision)
+  useReaction([labelRevision], () => {
+    if (seenLabelRevision.current === labelRevision) return
+    seenLabelRevision.current = labelRevision
+    const threadId = thread.id
+    window.api
+      .getThread(threadId)
+      .then((result) =>
+        setThreadData((prev) =>
+          prev && prev.id === threadId ? { ...prev, labelIds: result.labelIds } : prev
+        )
+      )
+      .catch(() => undefined)
+  })
+
   const messages: EmailDetailData[] = threadData?.messages ?? []
 
   async function handleArchive(): Promise<void> {
@@ -286,11 +294,7 @@ export function EmailDetail({
     setArchiving(true)
     setArchiveError(null)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        removeLabelIds: ['INBOX']
-      })
+      await modifyThread(thread.id, THREAD_ACTIONS.archive)
       onThreadRemoved(thread.id)
     } catch (error) {
       setArchiveError(errorMessage(error))
@@ -304,12 +308,7 @@ export function EmailDetail({
     setDeleting(true)
     setDeleteError(null)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        addLabelIds: ['TRASH'],
-        removeLabelIds: ['INBOX']
-      })
+      await modifyThread(thread.id, THREAD_ACTIONS.delete)
       onThreadRemoved(thread.id)
     } catch (error) {
       setDeleteError(errorMessage(error))
@@ -323,12 +322,7 @@ export function EmailDetail({
     setChangingSpam(true)
     setSpamError(null)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        addLabelIds: [isSpam ? 'SPAM' : 'INBOX'],
-        removeLabelIds: [isSpam ? 'INBOX' : 'SPAM']
-      })
+      await modifyThread(thread.id, isSpam ? THREAD_ACTIONS.reportSpam : THREAD_ACTIONS.notSpam)
       onThreadRemoved(thread.id)
     } catch (error) {
       setSpamError(errorMessage(error))
@@ -459,22 +453,22 @@ export function EmailDetail({
       <button onClick={handleToggleRead} disabled={togglingRead}>
         {thread.unreadCount > 0 ? 'mark as read' : 'mark as unread'}
       </button>
-      {folder === 'inbox' && (
+      {folderAllowsAction(folder, 'archive') && (
         <button onClick={handleArchive} disabled={archiving}>
           archive
         </button>
       )}
-      {folder !== 'trash' && folder !== 'drafts' && folder !== 'spam' && folder !== 'snoozed' && (
+      {folderAllowsAction(folder, 'delete') && (
         <button onClick={handleDelete} disabled={deleting}>
           delete
         </button>
       )}
-      {REPORT_SPAM_FOLDERS.includes(folder) && (
+      {folderAllowsAction(folder, 'reportSpam') && (
         <button onClick={() => handleSetSpam(true)} disabled={changingSpam}>
           report spam
         </button>
       )}
-      {folder === 'spam' && (
+      {folderAllowsAction(folder, 'notSpam') && (
         <button onClick={() => handleSetSpam(false)} disabled={changingSpam}>
           not spam
         </button>

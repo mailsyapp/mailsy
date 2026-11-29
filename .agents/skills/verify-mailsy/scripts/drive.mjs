@@ -3885,6 +3885,364 @@ try {
     await snapshot(page, 'labels-empty')
     return 'labels'
   })
+  journeys.set('bulk-actions', async () => {
+    const rail = page.getByRole('navigation', { name: 'Mail folders' })
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    const bar = page.getByRole('toolbar', { name: 'Bulk actions' })
+    const selectAll = bar.getByRole('checkbox', { name: 'Select all conversations' })
+    const count = bar.getByRole('status')
+    const rowBox = (view, subject) =>
+      view.getByRole('checkbox', { name: `Select ${subject}`, exact: true })
+    const action = (name) => bar.getByRole('button', { name, exact: true })
+    const selectedCount = async () =>
+      (await count.count()) === 0 ? 0 : Number.parseInt(await count.first().innerText(), 10)
+    const mods = () => page.evaluate(() => window.__mods)
+    const modsSince = async (from) => (await mods()).slice(from)
+    const sameIds = (list, ids) =>
+      list.length === ids.length && ids.every((id) => list.some((mod) => mod.id === id))
+    const carries = (list, add, remove) =>
+      list.every(
+        (mod) =>
+          mod.kind === 'thread' &&
+          JSON.stringify(mod.addLabelIds ?? []) === JSON.stringify(add) &&
+          JSON.stringify(mod.removeLabelIds ?? []) === JSON.stringify(remove)
+      )
+    const expectCount = async (expected, okMsg, failMsg) => {
+      const deadline = Date.now() + 5000
+      let seen = await selectedCount()
+      while (seen !== expected && Date.now() < deadline) {
+        await page.waitForTimeout(50)
+        seen = await selectedCount()
+      }
+      assert(seen === expected, okMsg, `${failMsg} (saw ${seen} selected)`)
+    }
+    const dialogs = []
+    let dialogAnswer = 'accept'
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message())
+      void dialog[dialogAnswer]()
+    })
+
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+    const seededRows = await inbox.getByRole('listitem').count()
+    assert(
+      (await inbox.getByRole('checkbox', { name: /^Select / }).count()) === seededRows + 1 &&
+        (await selectedCount()) === 0 &&
+        (await action('clear selection').count()) === 0 &&
+        (await action('archive').count()) === 0,
+      'every inbox row has a checkbox and the toolbar offers only select-all until something is selected',
+      'row checkboxes are missing or bulk actions show with nothing selected'
+    )
+
+    // Selecting rows never opens them: the detail pane stays on its placeholder.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Q3 budget draft').check()
+    await expectCount(2, 'two checked rows report "2 selected"', 'the selected count is wrong')
+    assert(
+      (await page.getByRole('region', { name: 'Email content' }).getByText('Nothing open yet :P').count()) === 1 &&
+        (await selectAll.evaluate((el) => el.indeterminate && !el.checked)),
+      'checking a row does not open it and select-all shows the partial state',
+      'a checkbox click opened the thread or select-all is not indeterminate'
+    )
+    for (const name of ['archive', 'delete', 'report spam', 'labels', 'clear selection']) {
+      assert((await action(name).count()) === 1, `Inbox selection offers ${name}`, `${name} missing in Inbox`)
+    }
+    assert((await action('not spam').count()) === 0, 'Inbox selection hides not spam', 'not spam offered in Inbox')
+    await snapshot(page, 'bulk-actions-selected')
+
+    // Star / unstar and read / unread: one thread write per selected thread,
+    // and the selection survives because the rows stay listed.
+    let mark = (await mods()).length
+    await action('star').click()
+    await inbox.getByRole('button', { name: 'Unstar', exact: true }).nth(1).waitFor({ timeout: 5000 })
+    let batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-launch', 'thread-budget']) && carries(batch, ['STARRED'], []),
+      `bulk star wrote one STARRED add per selected thread ${JSON.stringify(batch)}`,
+      `bulk star writes are wrong ${JSON.stringify(batch)}`
+    )
+    await expectCount(2, 'the selection survives a bulk star', 'bulk star dropped the selection')
+    assert((await action('star').count()) === 0, 'star is hidden once every selected thread is starred', 'star still offered')
+    mark = (await mods()).length
+    await action('unstar').click()
+    await action('star').waitFor({ timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-launch', 'thread-budget']) && carries(batch, [], ['STARRED']),
+      'bulk unstar removed STARRED from each selected thread',
+      `bulk unstar writes are wrong ${JSON.stringify(batch)}`
+    )
+    mark = (await mods()).length
+    if ((await action('mark as read').count()) === 1) {
+      await action('mark as read').click()
+      await action('mark as read').waitFor({ state: 'detached', timeout: 5000 })
+    }
+    await action('mark as unread').click()
+    await action('mark as read').waitFor({ timeout: 5000 })
+    await action('mark as unread').waitFor({ state: 'detached', timeout: 5000 })
+    assert(
+      (await inbox.locator('li.unread').filter({ has: page.getByRole('checkbox', { checked: true }) }).count()) === 2,
+      'bulk mark as unread bolds both selected rows',
+      'selected rows did not turn unread'
+    )
+    mark = (await mods()).length
+    await action('mark as read').click()
+    await action('mark as unread').waitFor({ timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-launch', 'thread-budget']) && carries(batch, [], ['UNREAD']),
+      'bulk mark as read removed UNREAD from each selected thread',
+      `bulk mark as read writes are wrong ${JSON.stringify(batch)}`
+    )
+
+    // Labels: apply and remove a user label on every selected thread.
+    mark = (await mods()).length
+    await action('labels').click()
+    const labelMenu = bar.getByRole('group', { name: 'Label selected' })
+    await labelMenu.getByRole('button', { name: 'Apply Receipts', exact: true }).click()
+    await page.waitForFunction((from) => window.__mods.length === from + 2, mark, { timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-launch', 'thread-budget']) && carries(batch, ['label-receipts'], []),
+      'bulk apply added the user label to each selected thread',
+      `bulk label apply writes are wrong ${JSON.stringify(batch)}`
+    )
+    await snapshot(page, 'bulk-actions-labels')
+    mark = (await mods()).length
+    await labelMenu.getByRole('button', { name: 'Remove Receipts', exact: true }).click()
+    await page.waitForFunction((from) => window.__mods.length === from + 2, mark, { timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-launch', 'thread-budget']) && carries(batch, [], ['label-receipts']),
+      'bulk remove took the user label off each selected thread',
+      `bulk label remove writes are wrong ${JSON.stringify(batch)}`
+    )
+    await action('labels').click()
+    await expectCount(2, 'the selection survives label changes', 'label changes dropped the selection')
+
+    // Sync and refresh: new mail arrives unselected, kept rows stay selected,
+    // and a thread another client removed leaves the selection.
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({ subject: 'Arrived while selecting', prepend: true })
+      window.__pushSync(delta)
+    })
+    await inbox.getByText('Arrived while selecting', { exact: true }).waitFor({ timeout: 5000 })
+    assert(
+      (await selectedCount()) === 2 &&
+        !(await rowBox(inbox, 'Arrived while selecting').isChecked()) &&
+        (await rowBox(inbox, 'Launch checklist').isChecked()) &&
+        (await rowBox(inbox, 'Q3 budget draft').isChecked()),
+      'a pushed sync keeps the selection and leaves the new row unchecked',
+      'a pushed sync changed the selection'
+    )
+    await page.getByRole('button', { name: 'Refresh mail' }).click()
+    await page.waitForFunction(
+      () => document.querySelector('.refresh-button')?.getAttribute('aria-busy') !== 'true',
+      undefined,
+      { timeout: 5000 }
+    )
+    await page.evaluate(() => window.__pushSync({ kind: 'reset' }))
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame)
+      await new Promise(requestAnimationFrame)
+    })
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
+    await expectCount(2, 'a manual refresh and a reset refetch keep the selection', 'refresh dropped the selection')
+    await page.evaluate(() =>
+      window.__pushSync({
+        kind: 'delta', historyId: 'bulk-removed', threads: [], deletedThreadIds: ['thread-budget']
+      })
+    )
+    await inbox.getByText('Q3 budget draft', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    await expectCount(1, 'a thread removed by sync leaves the selection', 'a vanished thread stayed counted')
+    await page.evaluate(() => window.__pushSync({ kind: 'reset' }))
+    await inbox.getByText('Q3 budget draft', { exact: true }).waitFor({ timeout: 5000 })
+    assert(
+      !(await rowBox(inbox, 'Q3 budget draft').isChecked()) && (await selectedCount()) === 1,
+      'a thread that returns is not silently re-selected',
+      'a returning thread came back selected'
+    )
+
+    // Select all / deselect all / clear selection.
+    const listed = await inbox.getByRole('listitem').count()
+    await selectAll.click()
+    await expectCount(listed, 'select-all selects every visible row', 'select-all missed rows')
+    assert(await selectAll.isChecked(), 'select-all reads checked when every row is selected', 'select-all not checked')
+    await selectAll.click()
+    await expectCount(0, 'select-all again deselects every row', 'deselect-all left rows selected')
+    await selectAll.click()
+    await action('clear selection').click()
+    await expectCount(0, 'clear selection empties the selection', 'clear selection left rows selected')
+    assert(
+      (await inbox.getByRole('checkbox', { checked: true }).count()) === 0,
+      'no checkbox stays checked after clearing',
+      'a checkbox stayed checked after clearing'
+    )
+
+    // Shift-click extends from the last toggled row to the clicked one.
+    const rangeBoxes = inbox.getByRole('listitem').getByRole('checkbox')
+    await rangeBoxes.nth(0).click()
+    await rangeBoxes.nth(3).click({ modifiers: ['Shift'] })
+    await expectCount(4, 'shift-click selects the range between two rows', 'shift-click did not select the range')
+    await action('clear selection').click()
+    await expectCount(0, 'the range selection clears', 'the range selection did not clear')
+
+    // Search: the selection never outlives the rows it was made on.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Q3 budget draft').check()
+    const box = page.getByRole('searchbox', { name: 'Search emails' })
+    await box.fill('budget')
+    await box.press('Enter')
+    await page.getByText(/results? for “budget”/).waitFor({ timeout: 10000 })
+    await expectCount(0, 'committing a search clears the selection', 'the selection leaked into search results')
+    await rowBox(inbox, 'Q3 budget draft').check()
+    await expectCount(1, 'search results are selectable', 'a search result could not be selected')
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+    await expectCount(0, 'leaving the search clears its selection', 'the search selection leaked into the folder list')
+
+    // Folder change clears the selection in both directions.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rail.getByRole('button', { name: 'Spam', exact: true }).click()
+    const spam = page.getByRole('complementary', { name: 'Spam', exact: true })
+    await spam.getByText('You won a free cruise', { exact: true }).waitFor({ timeout: 10000 })
+    await expectCount(0, 'changing folder clears the selection', 'the Inbox selection leaked into Spam')
+
+    // Spam: not spam is the folder's bulk verb; archive/delete/report spam are not offered.
+    await rowBox(spam, 'You won a free cruise').check()
+    assert(
+      (await action('not spam').count()) === 1 &&
+        (await action('report spam').count()) === 0 &&
+        (await action('archive').count()) === 0 &&
+        (await action('delete').count()) === 0,
+      'Spam offers not spam and hides archive, delete and report spam',
+      'Spam offers the wrong bulk actions'
+    )
+    mark = (await mods()).length
+    await action('not spam').click()
+    await spam.getByText('You won a free cruise', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      sameIds(batch, ['thread-spam-1']) && carries(batch, ['INBOX'], ['SPAM']) && dialogs.length === 0,
+      'bulk not spam restores the thread to the Inbox without a confirmation',
+      `bulk not spam is wrong ${JSON.stringify(batch)} ${JSON.stringify(dialogs)}`
+    )
+    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await inbox.getByText('You won a free cruise', { exact: true }).waitFor({ timeout: 10000 })
+    await expectCount(0, 'returning to the Inbox starts with nothing selected', 'the earlier Inbox selection came back')
+
+    // Delete asks first: dismissing writes nothing and keeps the selection.
+    await rowBox(inbox, 'You won a free cruise').check()
+    await rowBox(inbox, 'Arrived while selecting').check()
+    mark = (await mods()).length
+    dialogAnswer = 'dismiss'
+    await action('delete').click()
+    assert(
+      dialogs.length === 1 &&
+        dialogs[0] === 'Move 2 conversations to Trash?' &&
+        (await mods()).length === mark &&
+        (await selectedCount()) === 2,
+      'a dismissed delete confirmation writes nothing and keeps the selection',
+      `delete ran without confirmation or lost the selection ${JSON.stringify(dialogs)}`
+    )
+    dialogAnswer = 'accept'
+    await page.evaluate(() => window.__setModifyDelay(300))
+    await action('delete').click()
+    await bar.getByText('Working…').waitFor({ timeout: 3000 })
+    assert(
+      (await action('delete').isDisabled()) && (await rowBox(inbox, 'Launch checklist').isDisabled()),
+      'actions and checkboxes lock while a bulk write is in flight',
+      'the toolbar stayed live during the bulk write'
+    )
+    await inbox.getByText('Arrived while selecting', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    await page.evaluate(() => window.__setModifyDelay(0))
+    batch = await modsSince(mark)
+    assert(
+      dialogs.length === 2 &&
+        batch.length === 2 &&
+        carries(batch, ['TRASH'], ['INBOX']) &&
+        (await inbox.getByText('You won a free cruise', { exact: true }).count()) === 0,
+      'a confirmed delete moves each selected thread to Trash and removes the rows',
+      `bulk delete is wrong ${JSON.stringify(batch)}`
+    )
+    await expectCount(0, 'deleted rows leave the selection', 'deleted rows stayed counted')
+
+    // Report spam asks first; archive does not (it is trivially reversible).
+    await rowBox(inbox, 'Q3 budget draft').check()
+    mark = (await mods()).length
+    await action('report spam').click()
+    await inbox.getByText('Q3 budget draft', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      dialogs.length === 3 &&
+        dialogs[2] === 'Report 1 conversation as spam and move to Spam?' &&
+        sameIds(batch, ['thread-budget']) &&
+        carries(batch, ['SPAM'], ['INBOX']),
+      'a confirmed report spam moves the thread to Spam',
+      `bulk report spam is wrong ${JSON.stringify(batch)} ${JSON.stringify(dialogs)}`
+    )
+
+    // Partial failure: the thread that failed stays listed and selected
+    // with the reason shown; the one that succeeded is gone.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Deploy window').first().check()
+    await page.evaluate(() => window.__failModify('thread-launch', 'mock: rate limit'))
+    mark = (await mods()).length
+    await action('archive').click()
+    await bar.getByRole('alert').waitFor({ timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      dialogs.length === 3 &&
+        sameIds(batch, ['thread-deploy']) &&
+        carries(batch, [], ['INBOX']) &&
+        (await inbox.getByText('Deploy window', { exact: true }).count()) === 0 &&
+        (await rowBox(inbox, 'Launch checklist').isChecked()) &&
+        /1 of 2 conversations/.test(await bar.getByRole('alert').innerText()) &&
+        /rate limit/.test(await bar.getByRole('alert').innerText()),
+      'archive needs no confirmation; a failed thread stays selected with the error while the rest are archived',
+      `partial failure handling is wrong ${JSON.stringify(batch)}`
+    )
+    await expectCount(1, 'only the failed thread remains selected', 'the failed thread was dropped from the selection')
+    await snapshot(page, 'bulk-actions-partial-failure')
+    await page.evaluate(() => window.__failModify('thread-launch'))
+    await action('clear selection').click()
+
+    // Pagination: select-all covers the loaded rows only; a newly loaded
+    // page arrives unselected and select-all extends to it on request.
+    await page.evaluate(() => {
+      for (let i = 1; i <= 40; i++) window.__deliverMail({ subject: `Bulk paging ${i}` })
+      window.__pushSync({ kind: 'reset' })
+    })
+    await inbox.getByRole('button', { name: 'Load more', exact: true }).waitFor({ timeout: 5000 })
+    const firstPage = await inbox.getByRole('listitem').count()
+    await selectAll.click()
+    await expectCount(firstPage, 'select-all selects the loaded page', 'select-all did not match the loaded page')
+    await activateLoadMore(page, inbox)
+    await inbox.getByText('Bulk paging 40', { exact: true }).waitFor({ timeout: 5000 })
+    const allLoaded = await inbox.getByRole('listitem').count()
+    assert(
+      allLoaded > firstPage &&
+        (await selectedCount()) === firstPage &&
+        !(await rowBox(inbox, 'Bulk paging 40').isChecked()) &&
+        (await selectAll.evaluate((el) => el.indeterminate && !el.checked)),
+      'loading another page keeps the selection and leaves the new rows unchecked',
+      'pagination changed the selection or auto-selected the new page'
+    )
+    await selectAll.click()
+    await expectCount(allLoaded, 'select-all then extends to every loaded row', 'select-all missed the second page')
+    await snapshot(page, 'bulk-actions')
+
+    // Drafts are composer rows, not conversations: no checkboxes, no toolbar.
+    await rail.getByRole('button', { name: 'Drafts', exact: true }).click()
+    const drafts = page.getByRole('complementary', { name: 'Drafts', exact: true })
+    await drafts.getByText('Draft: Q4 planning notes', { exact: true }).waitFor({ timeout: 10000 })
+    assert(
+      (await drafts.getByRole('checkbox').count()) === 0 && (await bar.count()) === 0,
+      'Drafts has no selection checkboxes or bulk toolbar',
+      'Drafts rows are selectable'
+    )
+    return 'bulk-actions'
+  })
   journeys.set('refresh', async () => {
     // The live refresh channel: the Refresh button must acknowledge a
     // click instantly, dedupe in-flight clicks, and surface failures;

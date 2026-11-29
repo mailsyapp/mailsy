@@ -17,6 +17,15 @@ import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
 import { FolderRail } from './components/FolderRail'
 import { MailListRow } from './components/MailListRow'
+import { BulkActionBar, type BulkOperation } from './components/BulkActionBar'
+import {
+  THREAD_ACTIONS,
+  modifyThread,
+  modifyThreads,
+  userLabelChange,
+  type BulkModifyResult
+} from './lib/threadActions'
+import { useListSelection } from './hooks/useListSelection'
 import { OAuthCredentialsSetup } from './components/OAuthCredentialsSetup'
 import { useIntersection } from './hooks/useIntersection'
 import { useInterval } from './hooks/useInterval'
@@ -37,6 +46,27 @@ function formatFetchError(e: unknown): string {
     return 'Gmail rate limit hit — wait about a minute, then press Enter to retry your search.'
   }
   return message
+}
+function formatBulkError(e: unknown): string {
+  const message = errorMessage(e)
+  if (/quota|rate.?limit|429|userRateLimitExceeded/i.test(message)) {
+    return 'Gmail rate limit hit — wait about a minute, then try again.'
+  }
+  return message
+}
+const BULK_VERBS: Record<BulkOperation['kind'], string> = {
+  archive: 'archive',
+  delete: 'delete',
+  reportSpam: 'report as spam',
+  notSpam: 'mark as not spam',
+  markRead: 'mark as read',
+  markUnread: 'mark as unread',
+  star: 'star',
+  unstar: 'unstar',
+  label: 'change labels on'
+}
+function conversations(count: number): string {
+  return `${count} conversation${count === 1 ? '' : 's'}`
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
@@ -94,6 +124,9 @@ function App(): React.JSX.Element {
   const listedThreadsRef = useLatest(threads)
   const refreshRequestRef = useRef<symbol | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+  const [labelRevision, setLabelRevision] = useState(0)
   function replaceListRequest(): number {
     if (pageRequestRef.current !== null) {
       pageRequestRef.current = null
@@ -196,6 +229,73 @@ function App(): React.JSX.Element {
     (isSearchActive && opened?.query === committedQuery && (!selectedIsDraft || opened.row.draftId)
       ? opened.row
       : null)
+  const selectable = activeFolder !== 'drafts'
+  const selectionScope = `${viewKey}\n${committedQuery}`
+  const visibleRowKeys = useMemo(
+    () => (selectable ? displayedThreads.map(listRowKey) : []),
+    [displayedThreads, selectable]
+  )
+  const listSelection = useListSelection(selectionScope, visibleRowKeys)
+  const selectedRows = displayedThreads.filter((row) => listSelection.keys.has(listRowKey(row)))
+  function handleBulkSettled(
+    operation: BulkOperation,
+    result: BulkModifyResult,
+    total: number,
+    startedScope: string
+  ): void {
+    setBulkBusy(false)
+    const sameView = startedScope === selectionScope
+    if (operation.kind === 'label') {
+      handleThreadsLabelChanged(result.succeeded, operation.label.id, operation.applied, sameView)
+      if (result.succeeded.length > 0) setLabelRevision((revision) => revision + 1)
+    } else {
+      for (const threadId of result.succeeded) {
+        if (operation.kind === 'markRead' || operation.kind === 'markUnread') {
+          handleThreadReadChanged(threadId, operation.kind === 'markUnread')
+        } else if (operation.kind === 'star' || operation.kind === 'unstar') {
+          handleThreadStarChanged(threadId, operation.kind === 'star')
+        } else if (sameView) {
+          handleThreadRemoved(threadId)
+        }
+      }
+    }
+    if (result.failed.length === 0) return
+    const first = result.failed[0].error
+    if (isDeadGrantError(first)) {
+      recordError(first)
+      return
+    }
+    setBulkError(
+      `Couldn’t ${BULK_VERBS[operation.kind]} ${result.failed.length} of ${conversations(total)}: ${formatBulkError(first)}`
+    )
+  }
+  const bulkSettledRef = useLatest(handleBulkSettled)
+  function handleBulkRun(operation: BulkOperation): void {
+    if (bulkBusy || selectedRows.length === 0) return
+    const threadIds = selectedRows.map((row) => row.id)
+    if (
+      operation.kind === 'delete' &&
+      !window.confirm(`Move ${conversations(threadIds.length)} to Trash?`)
+    )
+      return
+    if (
+      operation.kind === 'reportSpam' &&
+      !window.confirm(`Report ${conversations(threadIds.length)} as spam and move to Spam?`)
+    )
+      return
+    const session = sessionAbortRef.current.signal
+    const startedScope = selectionScope
+    const change =
+      operation.kind === 'label'
+        ? userLabelChange(operation.label.id, operation.applied)
+        : THREAD_ACTIONS[operation.kind]
+    setBulkBusy(true)
+    setBulkError(null)
+    void modifyThreads(threadIds, change).then((result) => {
+      if (session.aborted) return
+      bulkSettledRef.current(operation, result, threadIds.length, startedScope)
+    })
+  }
   function handleSelect(row: ThreadSummary): void {
     closeEmail()
     const rowKey = listRowKey(row)
@@ -259,6 +359,8 @@ function App(): React.JSX.Element {
     pendingSyncRef.current = null
     refreshRequestRef.current = null
     setSyncing(false)
+    setBulkBusy(false)
+    setBulkError(null)
     setSignedIn(false)
     setCommittedQuery('')
     setSearchInput('')
@@ -351,23 +453,12 @@ function App(): React.JSX.Element {
   }
   function handleRowReadToggle(row: ThreadSummary): void {
     const unread = row.unreadCount > 0
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
-      })
+    modifyThread(row.id, unread ? THREAD_ACTIONS.markRead : THREAD_ACTIONS.markUnread)
       .then(() => handleThreadReadChanged(row.id, !unread))
       .catch((e: unknown) => recordError(e))
   }
   function handleRowNotSpam(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        addLabelIds: ['INBOX'],
-        removeLabelIds: ['SPAM']
-      })
+    modifyThread(row.id, THREAD_ACTIONS.notSpam)
       .then(() => handleThreadRemoved(row.id))
       .catch((e: unknown) => recordError(e))
   }
@@ -406,12 +497,7 @@ function App(): React.JSX.Element {
       closeEmail()
   }
   function handleRowStarToggle(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(row.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
-      })
+    modifyThread(row.id, row.starred ? THREAD_ACTIONS.unstar : THREAD_ACTIONS.star)
       .then(() => handleThreadStarChanged(row.id, !row.starred))
       .catch((e: unknown) => recordError(e))
   }
@@ -434,6 +520,7 @@ function App(): React.JSX.Element {
     setCommittedQuery('')
     closeEmail()
     setError(null)
+    setBulkError(null)
     setThreads([])
     setPageToken(undefined)
     setActiveSearching(false)
@@ -463,12 +550,22 @@ function App(): React.JSX.Element {
       })
       .catch((e: unknown) => recordError(e))
   }
-  function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
+  function handleThreadsLabelChanged(
+    threadIds: string[],
+    labelId: string,
+    applied: boolean,
+    pruneView = true
+  ): void {
+    if (threadIds.length === 0) return
     refreshLabels()
-    if (activeLabel && !applied && activeLabel.id === labelId) {
+    if (pruneView && activeLabel && !applied && activeLabel.id === labelId) {
+      const removed = new Set(threadIds)
       invalidatePageCursor()
-      setThreads((prev) => prev.filter((row) => row.id !== threadId))
+      setThreads((prev) => prev.filter((row) => !removed.has(row.id)))
     }
+  }
+  function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
+    handleThreadsLabelChanged([threadId], labelId, applied)
   }
   function handleFolderSelect(folder: MailFolder): void {
     if (folder === activeFolder && activeLabel === null) return
@@ -479,6 +576,7 @@ function App(): React.JSX.Element {
     setCommittedQuery('')
     closeEmail()
     setError(null)
+    setBulkError(null)
     setThreads([])
     setPageToken(undefined)
     setActiveSearching(false)
@@ -908,30 +1006,48 @@ function App(): React.JSX.Element {
               </button>
             </div>
           )}
-          <form
-            className="search-bar"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault()
-              handleSearchSubmit()
-            }}
-          >
-            <input
-              type="search"
-              placeholder="Search emails…"
-              aria-label="Search emails"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') handleClearSearch()
+          <div className="list-header">
+            <form
+              className="search-bar"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleSearchSubmit()
               }}
-            />
-            {searchInput && (
-              <button type="button" onClick={handleClearSearch} aria-label="Clear search">
-                Clear
-              </button>
+            >
+              <input
+                type="search"
+                placeholder="Search emails…"
+                aria-label="Search emails"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') handleClearSearch()
+                }}
+              />
+              {searchInput && (
+                <button type="button" onClick={handleClearSearch} aria-label="Clear search">
+                  Clear
+                </button>
+              )}
+            </form>
+            {selectable && displayedThreads.length > 0 && (
+              <BulkActionBar
+                folder={activeFolder}
+                labels={labels}
+                selectedRows={selectedRows}
+                allSelected={listSelection.allSelected}
+                busy={bulkBusy}
+                error={bulkError}
+                onToggleAll={listSelection.toggleAll}
+                onClear={() => {
+                  listSelection.clear()
+                  setBulkError(null)
+                }}
+                onRun={handleBulkRun}
+              />
             )}
-          </form>
+          </div>
           {isSearchActive && !searching && !hasPendingInput && (
             <p className="snippet" role="status">
               {displayedThreads.length > 0
@@ -945,6 +1061,12 @@ function App(): React.JSX.Element {
                 key={listRowKey(row)}
                 row={row}
                 folder={activeFolder}
+                selectable={selectable}
+                selected={listSelection.keys.has(listRowKey(row))}
+                selectionDisabled={bulkBusy}
+                onSelectToggle={(target, extendRange) =>
+                  listSelection.toggle(listRowKey(target), extendRange)
+                }
                 onOpen={handleSelect}
                 onReadToggle={handleRowReadToggle}
                 onStarToggle={handleRowStarToggle}
@@ -1000,6 +1122,7 @@ function App(): React.JSX.Element {
                 thread={selectedThread}
                 folder={activeFolder}
                 labels={labels}
+                labelRevision={labelRevision}
                 onThreadRemoved={handleThreadRemoved}
                 onThreadReadChanged={handleThreadReadChanged}
                 onThreadStarChanged={handleThreadStarChanged}

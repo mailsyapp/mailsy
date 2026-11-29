@@ -6,6 +6,10 @@ import { senderNameOf } from '../lib/format'
 type MailListRowProps = {
   row: ThreadSummary
   folder: MailFolder
+  selectable: boolean
+  selected: boolean
+  selectionDisabled: boolean
+  onSelectToggle: (row: ThreadSummary, extendRange: boolean) => void
   onOpen: (row: ThreadSummary) => void
   onReadToggle: (row: ThreadSummary) => void
   onStarToggle: (row: ThreadSummary) => void
@@ -17,6 +21,10 @@ type MailListRowProps = {
 export function MailListRow({
   row,
   folder,
+  selectable,
+  selected,
+  selectionDisabled,
+  onSelectToggle,
   onOpen,
   onReadToggle,
   onStarToggle,
@@ -25,7 +33,29 @@ export function MailListRow({
   onDeleteDraft
 }: MailListRowProps): React.JSX.Element {
   return (
-    <li className={row.unreadCount > 0 ? 'unread' : undefined}>
+    <li
+      className={
+        [
+          row.unreadCount > 0 ? 'unread' : '',
+          selectable ? 'selectable' : '',
+          selected ? 'selected' : ''
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
+    >
+      {selectable && (
+        <input
+          type="checkbox"
+          className="row-select"
+          aria-label={`Select ${row.subject || '(no subject)'}`}
+          checked={selected}
+          disabled={selectionDisabled}
+          onChange={(event) =>
+            onSelectToggle(row, (event.nativeEvent as MouseEvent).shiftKey === true)
+          }
+        />
+      )}
       <button
         type="button"
         onClick={() => onOpen(row)}

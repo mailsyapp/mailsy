@@ -480,6 +480,9 @@
   }
   const sent = []
   const mods = []
+  const modifyAttempts = []
+  const modifyFailures = new Map()
+  let modifyDelayMs = 0
   const saves = []
   const deletedDrafts = []
   // Recorded draft writes and discards for the autosave proof: each save
@@ -570,6 +573,19 @@
 
   window.__sent = sent
   window.__mods = mods
+  // Bulk-action knobs: a Gmail modify can be rejected per thread (rate
+  // limit, deleted thread) and takes real time, so the driver can make one
+  // target fail or hold the batch long enough to observe the busy state.
+  // __modAttempts records every call that reached the boundary, failed or
+  // not; __mods stays the list of writes that landed.
+  window.__modAttempts = modifyAttempts
+  window.__failModify = (id, message) => {
+    if (message) modifyFailures.set(id, message)
+    else modifyFailures.delete(id)
+  }
+  window.__setModifyDelay = (ms) => {
+    modifyDelayMs = ms
+  }
   window.__saves = saves
   window.__seedIds = seed.map((m) => m.id)
   window.__draftSaves = draftSaves
@@ -943,6 +959,9 @@
           ? seed.filter((m) => m.threadId === request.id)
           : seed.filter((m) => m.id === request.id)
       if (targets.length === 0) throw new Error(`mock: no ${request.kind} ${request.id}`)
+      modifyAttempts.push({ ...request })
+      if (modifyDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, modifyDelayMs))
+      if (modifyFailures.has(request.id)) throw new Error(modifyFailures.get(request.id))
       for (const target of targets) {
         const labelIds = target.labelIds ?? []
         for (const id of request.addLabelIds ?? []) {

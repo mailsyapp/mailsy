@@ -1084,3 +1084,81 @@ button {
   padding: 2px 8px;
   font-size: 12px;
 }
+
+.list-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+
+.list-header .search-bar {
+  position: static;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid #eee;
+}
+
+.bulk-bar button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.bulk-bar p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+
+.bulk-select-all {
+  display: inline-flex;
+  align-items: center;
+}
+
+.bulk-count {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bulk-labels-list {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.bulk-label-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emails li {
+  position: relative;
+}
+
+.emails li.selected {
+  background: #e8f0fe;
+}
+
+.emails li.selectable {
+  padding-left: 28px;
+}
+
+.row-select {
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  margin: 0;
+}
