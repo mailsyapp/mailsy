@@ -4101,6 +4101,39 @@ try {
     await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
     await expectCount(0, 'leaving the search clears its selection', 'the search selection leaked into the folder list')
 
+    // Archiving from a search result drops the thread from the search and
+    // from the local preview pool, so retyping cannot bring it back.
+    await page.evaluate(() => {
+      window.__deliverMail({ subject: 'Zephyr rollout plan', prepend: true })
+      window.__pushSync({ kind: 'reset' })
+    })
+    await inbox.getByText('Zephyr rollout plan', { exact: true }).waitFor({ timeout: 5000 })
+    await box.fill('zephyr')
+    await box.press('Enter')
+    await page.getByText(/results? for “zephyr”/).waitFor({ timeout: 10000 })
+    await rowBox(inbox, 'Zephyr rollout plan').check()
+    mark = (await mods()).length
+    await action('archive').click()
+    await inbox.getByText('Zephyr rollout plan', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    await box.fill('zephy')
+    await page.waitForTimeout(400)
+    const lingering = await inbox.getByText('Zephyr rollout plan', { exact: true }).count()
+    await box.fill('zephyr')
+    await box.press('Enter')
+    await page.waitForTimeout(400)
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 1 &&
+        carries(batch, [], ['INBOX']) &&
+        lingering === 0 &&
+        (await inbox.getByText('Zephyr rollout plan', { exact: true }).count()) === 0 &&
+        (await selectedCount()) === 0,
+      'a conversation archived from a search stays out of the preview and the cached search',
+      `the archived conversation lingered in search (preview=${lingering}) ${JSON.stringify(batch)}`
+    )
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+
     // Folder change clears the selection in both directions.
     await rowBox(inbox, 'Launch checklist').check()
     await rail.getByRole('button', { name: 'Spam', exact: true }).click()

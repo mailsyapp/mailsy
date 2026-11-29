@@ -440,6 +440,21 @@ function App(): React.JSX.Element {
   }
   function handleThreadRemoved(threadId: string): void {
     invalidatePageCursor()
+    const keeps = (row: ThreadSummary): boolean => row.draftId !== undefined || row.id !== threadId
+    if (!activeLabel) {
+      setUnfilteredByFolder((prev) => {
+        const rows = prev.get(activeFolder)
+        if (!rows || rows.every(keeps)) return prev
+        return new Map(prev).set(activeFolder, rows.filter(keeps))
+      })
+    }
+    const cachedPages = searchPageCacheRef.current.get(viewKey)
+    if (cachedPages) {
+      for (const [query, page] of cachedPages) {
+        if (!page.threads.every(keeps))
+          cachedPages.set(query, { ...page, threads: page.threads.filter(keeps) })
+      }
+    }
     removeListRow(listRowKey({ id: threadId }))
   }
 
