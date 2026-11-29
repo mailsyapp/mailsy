@@ -1028,6 +1028,8 @@ button {
   border: 1px solid #ddd;
   border-radius: 8px;
   max-width: 420px;
+  max-height: 320px;
+  overflow-y: auto;
 }
 
 .labels-menu-item {
@@ -1128,6 +1130,11 @@ button {
 
 .bulk-labels-list {
   flex-basis: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  max-height: 260px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;

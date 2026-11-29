@@ -1092,6 +1092,7 @@ function App(): React.JSX.Element {
                 selectable={selectable}
                 selected={listSelection.keys.has(listRowKey(row))}
                 selectionDisabled={bulkBusy}
+                actionsDisabled={bulkBusy}
                 onSelectToggle={(target, extendRange) =>
                   listSelection.toggle(listRowKey(target), extendRange)
                 }

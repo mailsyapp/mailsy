@@ -189,12 +189,22 @@ export function EmailDetail({
   const [starError, setStarError] = useState<string | null>(null)
 
   const [labelsMenuOpen, setLabelsMenuOpen] = useState(false)
+  const labelsMenuRef = useRef<HTMLDivElement>(null)
   useSubscription(labelsMenuOpen, () => {
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setLabelsMenuOpen(false)
     }
+    const closeOnOutsideClick = (event: PointerEvent): void => {
+      if (!(event.target instanceof Node)) return
+      if (labelsMenuRef.current?.contains(event.target)) return
+      setLabelsMenuOpen(false)
+    }
     window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape)
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+    }
   })
   const [togglingLabel, setTogglingLabel] = useState<string | null>(null)
   const [labelError, setLabelError] = useState<string | null>(null)
@@ -421,7 +431,7 @@ export function EmailDetail({
         <div className="snippet">{thread.snippet}</div>
       )}
 
-      <div className="labels-menu">
+      <div className="labels-menu" ref={labelsMenuRef}>
         <button
           type="button"
           onClick={() => setLabelsMenuOpen(!labelsMenuOpen)}

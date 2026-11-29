@@ -19,6 +19,11 @@ external sync deltas landing on selected rows. Builds on [bulk-actions](bulk-act
   `2 of 4`, and the failures stay selected for retry.
 - A pushed sync delta carrying another client's label change for a selected
   thread keeps the selection and updates the row's state.
+- While a bulk batch is in flight the row write controls lock, and an
+  identical write clicked from the open detail pane coalesces into the
+  in-flight request: exactly one boundary write reaches `__modAttempts`.
+- The bulk labels menu closes on an outside click and when an apply/remove is
+  chosen; the detail labels menu closes on an outside click.
 
 ## Run it
 

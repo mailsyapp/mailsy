@@ -9,6 +9,7 @@ type MailListRowProps = {
   selectable: boolean
   selected: boolean
   selectionDisabled: boolean
+  actionsDisabled: boolean
   onSelectToggle: (row: ThreadSummary, extendRange: boolean) => void
   onOpen: (row: ThreadSummary) => void
   onReadToggle: (row: ThreadSummary) => void
@@ -24,6 +25,7 @@ export function MailListRow({
   selectable,
   selected,
   selectionDisabled,
+  actionsDisabled,
   onSelectToggle,
   onOpen,
   onReadToggle,
@@ -69,28 +71,29 @@ export function MailListRow({
         <div className="snippet email-text">{row.snippet}</div>
       </button>
       {folder === 'spam' && (
-        <button type="button" onClick={() => onNotSpam(row)}>
+        <button type="button" disabled={actionsDisabled} onClick={() => onNotSpam(row)}>
           not spam
         </button>
       )}
       {folder === 'snoozed' && (
-        <button type="button" onClick={() => onUnsnooze(row)}>
+        <button type="button" disabled={actionsDisabled} onClick={() => onUnsnooze(row)}>
           unsnooze
         </button>
       )}
       {folder === 'drafts' && (
-        <button type="button" onClick={() => onDeleteDraft(row)}>
+        <button type="button" disabled={actionsDisabled} onClick={() => onDeleteDraft(row)}>
           delete draft
         </button>
       )}
       {folder !== 'drafts' && (
         <>
-          <button type="button" onClick={() => onReadToggle(row)}>
+          <button type="button" disabled={actionsDisabled} onClick={() => onReadToggle(row)}>
             {row.unreadCount > 0 ? 'mark read' : 'mark unread'}
           </button>
           <button
             type="button"
             className={`star-toggle${row.starred ? ' starred' : ''}`}
+            disabled={actionsDisabled}
             onClick={() => onStarToggle(row)}
             title={row.starred ? 'Unstar' : 'Star'}
             aria-label={row.starred ? 'Unstar' : 'Star'}

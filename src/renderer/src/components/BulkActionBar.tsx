@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { MailFolder, MailLabel, ThreadSummary } from '../../../shared/types'
 import { useSubscription } from '../hooks/useSubscription'
 import { folderAllowsAction, type ThreadAction } from '../lib/threadActions'
@@ -32,13 +32,30 @@ export function BulkActionBar({
   const [labelsMenuOpen, setLabelsMenuOpen] = useState(false)
   const count = selectedRows.length
   const labelsOpen = labelsMenuOpen && count > 0
+  const labelsToggleRef = useRef<HTMLButtonElement>(null)
+  const labelsListRef = useRef<HTMLDivElement>(null)
   useSubscription(labelsOpen, () => {
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setLabelsMenuOpen(false)
     }
+    const closeOnOutsideClick = (event: PointerEvent): void => {
+      if (!(event.target instanceof Node)) return
+      if (labelsToggleRef.current?.contains(event.target)) return
+      if (labelsListRef.current?.contains(event.target)) return
+      setLabelsMenuOpen(false)
+    }
     window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape)
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+    }
   })
+
+  function runLabel(label: MailLabel, applied: boolean): void {
+    setLabelsMenuOpen(false)
+    onRun({ kind: 'label', label, applied })
+  }
   const anyUnread = selectedRows.some((row) => row.unreadCount > 0)
   const anyRead = selectedRows.some((row) => row.unreadCount === 0)
   const anyStarred = selectedRows.some((row) => row.starred)
@@ -86,12 +103,18 @@ export function BulkActionBar({
             type="button"
             disabled={busy}
             aria-expanded={labelsOpen}
+            ref={labelsToggleRef}
             onClick={() => setLabelsMenuOpen(!labelsOpen)}
           >
             labels
           </button>
           {labelsOpen && (
-            <div className="bulk-labels-list" role="group" aria-label="Label selected">
+            <div
+              className="bulk-labels-list"
+              role="group"
+              aria-label="Label selected"
+              ref={labelsListRef}
+            >
               {labels.length === 0 && <p className="snippet">No user labels yet.</p>}
               {labels.map((label) => (
                 <div key={label.id} className="labels-menu-item">
@@ -104,7 +127,7 @@ export function BulkActionBar({
                     type="button"
                     disabled={busy}
                     aria-label={`Apply ${label.name}`}
-                    onClick={() => onRun({ kind: 'label', label, applied: true })}
+                    onClick={() => runLabel(label, true)}
                   >
                     apply
                   </button>
@@ -112,7 +135,7 @@ export function BulkActionBar({
                     type="button"
                     disabled={busy}
                     aria-label={`Remove ${label.name}`}
-                    onClick={() => onRun({ kind: 'label', label, applied: false })}
+                    onClick={() => runLabel(label, false)}
                   >
                     remove
                   </button>

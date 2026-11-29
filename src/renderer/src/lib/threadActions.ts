@@ -19,8 +19,25 @@ export function userLabelChange(labelId: string, applied: boolean): LabelChange 
   return applied ? { addLabelIds: [labelId] } : { removeLabelIds: [labelId] }
 }
 
+const inFlightWrites = new Map<string, Promise<void>>()
+
+function writeKey(threadId: string, change: LabelChange): string {
+  const add = [...(change.addLabelIds ?? [])].sort().join(',')
+  const remove = [...(change.removeLabelIds ?? [])].sort().join(',')
+  return `${threadId}|${add}|${remove}`
+}
+
 export function modifyThread(threadId: string, change: LabelChange): Promise<void> {
-  return window.api.modifyLabels({ kind: 'thread', id: threadId, ...change })
+  const key = writeKey(threadId, change)
+  const pending = inFlightWrites.get(key)
+  if (pending) return pending
+  const request = window.api
+    .modifyLabels({ kind: 'thread', id: threadId, ...change })
+    .finally(() => {
+      inFlightWrites.delete(key)
+    })
+  inFlightWrites.set(key, request)
+  return request
 }
 
 const REPORT_SPAM_FOLDERS: MailFolder[] = ['inbox', 'all', 'starred', 'label']

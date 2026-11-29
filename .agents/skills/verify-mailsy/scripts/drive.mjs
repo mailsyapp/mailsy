@@ -4047,6 +4047,8 @@ try {
       `bulk label apply writes are wrong ${JSON.stringify(batch)}`
     )
     await snapshot(page, 'bulk-actions-labels')
+    // The menu closes when a choice is made, so the removal reopens it.
+    await action('labels').click()
     mark = (await mods()).length
     await labelMenu.getByRole('button', { name: 'Remove Receipts', exact: true }).click()
     await page.waitForFunction((from) => window.__mods.length === from + 2, mark, { timeout: 5000 })
@@ -4056,12 +4058,10 @@ try {
       'bulk remove took the user label off each selected thread',
       `bulk label remove writes are wrong ${JSON.stringify(batch)}`
     )
-    // Escape closes the menu without writing anything, like Gmail's popovers.
-    assert(
-      (await labelMenu.count()) === 1,
-      'the labels menu is still open after the writes',
-      'the labels menu closed during the writes'
-    )
+    // Escape closes a reopened menu without writing anything, like Gmail's
+    // popovers; the apply/remove choices above closed it themselves.
+    await action('labels').click()
+    await labelMenu.waitFor({ timeout: 5000 })
     mark = (await mods()).length
     await page.keyboard.press('Escape')
     await labelMenu.waitFor({ state: 'detached', timeout: 5000 })
@@ -4811,6 +4811,72 @@ try {
     // from the transcript's accounting by measuring from here.
     await action('clear selection').click()
     await expectCount(0, 'the edge-case selection clears', 'the edge-case selection did not clear')
+
+    // While a bulk batch is in flight the row write controls lock, and an
+    // identical write from the open detail pane coalesces into the in-flight
+    // request instead of spending a second Gmail write.
+    await inbox.getByText('Deploy window', { exact: true }).click()
+    await page.getByRole('region', { name: 'Email content' }).getByRole('button', { name: 'not starred' }).waitFor({ timeout: 5000 })
+    await rowBox(inbox, 'Deploy window').check()
+    await page.evaluate(() => window.__setModifyDelay(1500))
+    mark = await page.evaluate(() => window.__modAttempts.length)
+    await action('star').click()
+    await bar.getByText('Working…').waitFor({ timeout: 5000 })
+    const rowStar = inbox.getByRole('listitem').filter({ hasText: 'Deploy window' }).getByRole('button', { name: 'Star', exact: true })
+    assert(
+      await rowStar.isDisabled(),
+      'the row star button locks while a bulk batch is in flight',
+      'the row star button stayed enabled during a bulk batch'
+    )
+    await page.getByRole('region', { name: 'Email content' }).getByRole('button', { name: 'not starred' }).click()
+    await bar.getByText('Working…').waitFor({ state: 'detached', timeout: 8000 })
+    await page.evaluate(() => window.__setModifyDelay(0))
+    const starAttempts = await page.evaluate((from) =>
+      window.__modAttempts.slice(from).filter((attempt) =>
+        attempt.id === 'thread-deploy' && (attempt.addLabelIds || []).includes('STARRED')).length, mark)
+    assert(
+      starAttempts === 1,
+      'a detail star click during the in-flight bulk star coalesces into one boundary write',
+      `the concurrent duplicate cost ${starAttempts} writes`
+    )
+    mark = (await mods()).length
+    await action('unstar').click()
+    await page.waitForFunction((from) => window.__mods.length >= from + 1, mark, { timeout: 5000 })
+    await action('clear selection').click()
+
+    // The labels menus close on outside clicks and the bulk menu closes when
+    // an apply/remove is chosen, so a repeat click cannot fire a second batch.
+    await rowBox(inbox, 'Launch checklist').check()
+    await action('labels').click()
+    await bar.getByRole('group', { name: 'Label selected' }).waitFor({ timeout: 5000 })
+    await page.getByRole('searchbox', { name: 'Search emails' }).click()
+    assert(
+      (await bar.getByRole('group', { name: 'Label selected' }).count()) === 0,
+      'clicking outside closes the bulk labels menu',
+      'the bulk labels menu stayed open after an outside click'
+    )
+    await action('labels').click()
+    mark = (await mods()).length
+    await bar.getByRole('button', { name: 'Apply Receipts' }).click()
+    assert(
+      (await bar.getByRole('group', { name: 'Label selected' }).count()) === 0,
+      'choosing apply closes the bulk labels menu',
+      'the bulk labels menu stayed open after apply'
+    )
+    await page.waitForFunction((from) => window.__mods.length > from, mark, { timeout: 5000 })
+    await action('clear selection').click()
+
+    await inbox.getByText('Standup notes', { exact: true }).click()
+    const detail = page.getByRole('region', { name: 'Email content' })
+    await detail.getByRole('button', { name: 'Labels', exact: true }).waitFor({ timeout: 5000 })
+    await detail.getByRole('button', { name: 'Labels', exact: true }).click()
+    await detail.getByRole('group', { name: 'Apply labels' }).waitFor({ timeout: 5000 })
+    await page.getByRole('searchbox', { name: 'Search emails' }).click()
+    assert(
+      (await detail.getByRole('group', { name: 'Apply labels' }).count()) === 0,
+      'clicking outside closes the detail labels menu',
+      'the detail labels menu stayed open after an outside click'
+    )
     await snapshot(page, 'bulk-actions-edge')
     return 'bulk-actions-edge'
   })
