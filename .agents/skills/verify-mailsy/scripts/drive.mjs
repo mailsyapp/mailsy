@@ -4259,6 +4259,32 @@ try {
     await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
     await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
 
+    // Entering the destination folder while the delete is in flight: the
+    // trashed thread shows up there once the write lands.
+    await rowBox(inbox, 'Launch checklist').check()
+    await page.evaluate(() => window.__setModifyDelay(800))
+    mark = (await mods()).length
+    await action('delete').click()
+    await rail.getByRole('button', { name: 'Trash', exact: true }).click()
+    const trashView = page.getByRole('complementary', { name: 'Trash', exact: true })
+    await trashView.waitFor({ timeout: 5000 })
+    assert(
+      (await mods()).length === mark &&
+        (await trashView.getByText('Launch checklist', { exact: true }).count()) === 0,
+      'Trash was entered while the delete was still in flight',
+      'the delete settled before Trash was entered'
+    )
+    await trashView.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
+    await page.evaluate(() => window.__setModifyDelay(0))
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 1 && carries(batch, ['TRASH'], ['INBOX']),
+      'a delete that settles after entering Trash lists the thread there',
+      `the trashed thread never appeared in Trash ${JSON.stringify(batch)}`
+    )
+    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await inbox.getByRole('listitem').first().waitFor({ timeout: 5000 })
+
     // Pagination: select-all covers the loaded rows only; a newly loaded
     // page arrives unselected and select-all extends to it on request.
     await page.evaluate(() => {

@@ -272,6 +272,15 @@ function App(): React.JSX.Element {
         }
       }
     }
+    const removed = change.removeLabelIds ?? []
+    const entersView =
+      (viewLabel !== null && added.includes(viewLabel)) ||
+      removed.includes('SPAM') ||
+      removed.includes('TRASH')
+    const listed = new Set(threads.map((row) => row.id))
+    if (entersView && result.succeeded.some((threadId) => !listed.has(threadId))) {
+      loadFirstPage('recheck')
+    }
     if (result.failed.length === 0) return
     const first = result.failed[0].error
     if (isDeadGrantError(first)) {
