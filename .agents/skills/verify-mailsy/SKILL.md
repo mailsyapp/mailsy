@@ -95,6 +95,8 @@ ls artifacts/<run-id>/   # proof still here — a cleanup that eats the proof fa
 
 Remove `/tmp/verify-mailsy-$RUN_ID/` only via `serve.sh stop`. Fixture mutations reset automatically: the mock holds all state in memory, so every server restart starts from the seed mailbox.
 
+If a real `window.confirm` never appears while driving the scaffold through `chromium.connectOverCDP`, check for orphaned `node /tmp/*.cjs` or probe processes still connected to Chrome: a connected Playwright driver auto-dismisses dialogs even after its own test step failed or timed out. Kill the stale driver process and retry before treating a missing dialog as an app bug.
+
 ## Packaged Electron with fixtures (Linux)
 
 Build the real production renderer, preload, main process and ASAR with

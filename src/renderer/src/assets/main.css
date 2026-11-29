@@ -1023,6 +1023,7 @@ button {
 .labels-menu-list {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid #ddd;
