@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MailFolder, MailLabel, ThreadSummary } from '../../../shared/types'
+import { useSubscription } from '../hooks/useSubscription'
 import { folderAllowsAction, type ThreadAction } from '../lib/threadActions'
 
 export type BulkOperation =
@@ -31,6 +32,13 @@ export function BulkActionBar({
   const [labelsMenuOpen, setLabelsMenuOpen] = useState(false)
   const count = selectedRows.length
   const labelsOpen = labelsMenuOpen && count > 0
+  useSubscription(labelsOpen, () => {
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setLabelsMenuOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  })
   const anyUnread = selectedRows.some((row) => row.unreadCount > 0)
   const anyRead = selectedRows.some((row) => row.unreadCount === 0)
   const anyStarred = selectedRows.some((row) => row.starred)

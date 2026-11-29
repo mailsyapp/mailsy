@@ -38,7 +38,10 @@ case "$cmd" in
       echo "port $PORT already answers and is not ours — pick another VERIFY_MAILSY_PORT" >&2
       exit 1
     fi
-    (cd "$REPO" && VERIFY_MAILSY_PORT="$PORT" nohup node_modules/.bin/vite \
+    # Run vite's entrypoint as the node process itself: the .bin shim is a
+    # launcher whose pid would wrap the real server, and the child process
+    # outlives a kill of the shim (no pgrep on Git Bash to find it).
+    (cd "$REPO" && VERIFY_MAILSY_PORT="$PORT" nohup node node_modules/vite/bin/vite.js \
       -c "$SKILL_DIR/scaffold/vite.verify.config.mjs" >"$LOG_FILE" 2>&1 &
       echo $! >"$PID_FILE")
     for _ in $(seq 1 100); do
@@ -58,12 +61,16 @@ case "$cmd" in
       exit 0
     fi
     PID="$(cat "$PID_FILE")"
-    # The recorded pid can be a launcher shim wrapping the vite node process;
-    # kill direct children (ours, via the recorded pid) first, or the child
-    # outlives the shutdown and keeps serving the port.
-    for CHILD in $(pgrep -P "$PID" 2>/dev/null); do
-      kill "$CHILD" 2>/dev/null || true
-    done
+    # Kill direct children first where they can be listed (pgrep is absent
+    # from Git Bash); on Windows taskkill takes the whole process tree.
+    if command -v pgrep >/dev/null 2>&1; then
+      for CHILD in $(pgrep -P "$PID" 2>/dev/null); do
+        kill "$CHILD" 2>/dev/null || true
+      done
+    fi
+    if command -v taskkill >/dev/null 2>&1; then
+      taskkill //PID "$PID" //T //F >/dev/null 2>&1 || true
+    fi
     if kill -0 "$PID" 2>/dev/null; then
       kill "$PID" 2>/dev/null || true
       for _ in $(seq 1 50); do

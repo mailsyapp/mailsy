@@ -483,6 +483,8 @@
   const modifyAttempts = []
   const modifyFailures = new Map()
   let modifyDelayMs = 0
+  let modifyInFlight = 0
+  let maxModifyInFlight = 0
   const saves = []
   const deletedDrafts = []
   // Recorded draft writes and discards for the autosave proof: each save
@@ -585,6 +587,12 @@
   }
   window.__setModifyDelay = (ms) => {
     modifyDelayMs = ms
+  }
+  // Bulk writes run through a bounded worker pool; the peak in-flight count
+  // proves both the parallelism and the cap.
+  window.__maxModifyInFlight = () => maxModifyInFlight
+  window.__resetMaxModifyInFlight = () => {
+    maxModifyInFlight = modifyInFlight
   }
   window.__saves = saves
   window.__seedIds = seed.map((m) => m.id)
@@ -960,24 +968,30 @@
           : seed.filter((m) => m.id === request.id)
       if (targets.length === 0) throw new Error(`mock: no ${request.kind} ${request.id}`)
       modifyAttempts.push({ ...request })
-      if (modifyDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, modifyDelayMs))
-      if (modifyFailures.has(request.id)) throw new Error(modifyFailures.get(request.id))
-      for (const target of targets) {
-        const labelIds = target.labelIds ?? []
-        for (const id of request.addLabelIds ?? []) {
-          if (!labelIds.includes(id)) labelIds.push(id)
+      modifyInFlight += 1
+      if (modifyInFlight > maxModifyInFlight) maxModifyInFlight = modifyInFlight
+      try {
+        if (modifyDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, modifyDelayMs))
+        if (modifyFailures.has(request.id)) throw new Error(modifyFailures.get(request.id))
+        for (const target of targets) {
+          const labelIds = target.labelIds ?? []
+          for (const id of request.addLabelIds ?? []) {
+            if (!labelIds.includes(id)) labelIds.push(id)
+          }
+          for (const id of request.removeLabelIds ?? []) {
+            const i = labelIds.indexOf(id)
+            if (i !== -1) labelIds.splice(i, 1)
+          }
+          if (labelIds.includes('INBOX')) {
+            const snoozed = labelIds.indexOf('SNOOZED')
+            if (snoozed !== -1) labelIds.splice(snoozed, 1)
+          }
+          target.labelIds = labelIds
         }
-        for (const id of request.removeLabelIds ?? []) {
-          const i = labelIds.indexOf(id)
-          if (i !== -1) labelIds.splice(i, 1)
-        }
-        if (labelIds.includes('INBOX')) {
-          const snoozed = labelIds.indexOf('SNOOZED')
-          if (snoozed !== -1) labelIds.splice(snoozed, 1)
-        }
-        target.labelIds = labelIds
+        mods.push({ ...request })
+      } finally {
+        modifyInFlight -= 1
       }
-      mods.push({ ...request })
     }
   }
 

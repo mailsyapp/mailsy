@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useReaction } from '../hooks/useReaction'
+import { useSubscription } from '../hooks/useSubscription'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -188,6 +189,13 @@ export function EmailDetail({
   const [starError, setStarError] = useState<string | null>(null)
 
   const [labelsMenuOpen, setLabelsMenuOpen] = useState(false)
+  useSubscription(labelsMenuOpen, () => {
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setLabelsMenuOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  })
   const [togglingLabel, setTogglingLabel] = useState<string | null>(null)
   const [labelError, setLabelError] = useState<string | null>(null)
 
