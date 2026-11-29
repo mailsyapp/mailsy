@@ -4667,6 +4667,154 @@ try {
     return 'bulk-actions-scale'
   })
 
+  journeys.set('bulk-actions-edge', async () => {
+    const rail = page.getByRole('navigation', { name: 'Mail folders' })
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    const bar = page.getByRole('toolbar', { name: 'Bulk actions' })
+    const rowBox = (view, subject) =>
+      view.getByRole('checkbox', { name: `Select ${subject}`, exact: true })
+    const action = (name) => bar.getByRole('button', { name, exact: true })
+    const count = bar.getByRole('status')
+    const mods = () => page.evaluate(() => window.__mods)
+    const modsSince = async (from) => (await mods()).slice(from)
+    const selectedCount = async () =>
+      (await count.count()) === 0 ? 0 : Number.parseInt(await count.first().innerText(), 10)
+    const expectCount = async (expected, okMsg, failMsg) => {
+      const deadline = Date.now() + 5000
+      let seen = await selectedCount()
+      while (seen !== expected && Date.now() < deadline) {
+        await page.waitForTimeout(50)
+        seen = await selectedCount()
+      }
+      assert(seen === expected, okMsg, `${failMsg} (saw ${seen} selected)`)
+    }
+
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+    const rangeBoxes = inbox.getByRole('listitem').getByRole('checkbox')
+
+    // A shift-click with no prior anchor is a plain toggle, not a range.
+    await rangeBoxes.nth(0).click({ modifiers: ['Shift'] })
+    await expectCount(1, 'a first shift-click toggles only its own row', 'a first shift-click selected a range')
+    await action('clear selection').click()
+
+    // The range extends upward exactly as it does downward.
+    await rangeBoxes.nth(3).click()
+    await rangeBoxes.nth(0).click({ modifiers: ['Shift'] })
+    await expectCount(4, 'shift-click upward selects the range between two rows', 'upward shift-click did not select the range')
+    for (const index of [0, 1, 2, 3]) {
+      assert(
+        await rangeBoxes.nth(index).isChecked(),
+        `row ${index + 1} of the upward range is checked`,
+        `row ${index + 1} of the upward range is not checked`
+      )
+    }
+    await action('clear selection').click()
+
+    // A double-click on a verb still writes once per thread: the busy state
+    // disables the toolbar before the second click lands.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Q3 budget draft').check()
+    await page.evaluate(() => window.__setModifyDelay(300))
+    let mark = (await mods()).length
+    await action('star').dblclick()
+    await page.waitForFunction((from) => window.__mods.length >= from + 2, mark, { timeout: 5000 })
+    await page.waitForTimeout(400)
+    let batch = await modsSince(mark)
+    assert(
+      batch.length === 2,
+      'a double-clicked verb writes once per selected thread',
+      `a double-click produced ${batch.length} writes for 2 threads`
+    )
+    mark = (await mods()).length
+    await action('unstar').click()
+    await page.waitForFunction((from) => window.__mods.length >= from + 2, mark, { timeout: 5000 })
+    await page.evaluate(() => window.__setModifyDelay(0))
+    await action('clear selection').click()
+
+    // A batch in which every write fails leaves everything as it was: the
+    // rows stay listed and selected, and the alert carries the count.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Q3 budget draft').check()
+    await page.evaluate(() => {
+      window.__failModify('thread-launch', 'mock: rate limit')
+      window.__failModify('thread-budget', 'mock: rate limit')
+    })
+    mark = (await mods()).length
+    await action('star').click()
+    await bar.getByRole('alert').waitFor({ timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 0 &&
+        (await selectedCount()) === 2 &&
+        (await rowBox(inbox, 'Launch checklist').isChecked()) &&
+        (await rowBox(inbox, 'Q3 budget draft').isChecked()) &&
+        (await bar.getByRole('alert').innerText()).includes('2 of 2'),
+      'a fully failed batch writes nothing, keeps the selection and reports 2 of 2',
+      `a fully failed batch misbehaved ${JSON.stringify(batch)}`
+    )
+    await page.evaluate(() => {
+      window.__failModify('thread-launch')
+      window.__failModify('thread-budget')
+    })
+    await action('clear selection').click()
+
+    // A mixed batch: two of four writes fail; the successes apply, the
+    // failures stay selected, and the alert counts only the failures.
+    for (const subject of ['Deploy window', 'Standup notes', 'Budget approval needed by Friday', 'Trail shoes flash sale']) {
+      await rowBox(inbox, subject).check()
+    }
+    await page.evaluate(() => {
+      window.__failModify('thread-deploy', 'mock: rate limit')
+      window.__failModify('thread-standup', 'mock: rate limit')
+    })
+    mark = (await mods()).length
+    await action('star').click()
+    await bar.getByRole('alert').waitFor({ timeout: 5000 })
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 2 &&
+        batch.every((mod) => ['thread-important-1', 'thread-promotions-1'].includes(mod.id)) &&
+        (await bar.getByRole('alert').innerText()).includes('2 of 4'),
+      'a half failed batch applies the successes and reports 2 of 4',
+      `a half failed batch misbehaved ${JSON.stringify(batch)}`
+    )
+    await page.evaluate(() => {
+      window.__failModify('thread-deploy')
+      window.__failModify('thread-standup')
+    })
+    await action('clear selection').click()
+
+    // Another client changing a selected thread through a pushed delta keeps
+    // the selection and updates the row's state.
+    await rowBox(inbox, 'Launch checklist').check()
+    await rowBox(inbox, 'Q3 budget draft').check()
+    await page.evaluate(async () => {
+      await (window.__packagedFixtureApi ?? window.api).modifyLabels({
+        kind: 'thread', id: 'thread-launch', addLabelIds: ['STARRED']
+      })
+      const result = await (window.__packagedFixtureApi ?? window.api).listFolder({ maxResults: 30 })
+      const row = result.threads.find((thread) => thread.id === 'thread-launch')
+      const detail = await (window.__packagedFixtureApi ?? window.api).getThread('thread-launch')
+      const messages = detail.messages ?? detail
+      const labelIds = [...new Set(messages.flatMap((message) => message.labelIds ?? []))]
+      window.__pushSync({ kind: 'delta', historyId: 'mock-cursor', threads: [{ ...row, labelIds }], deletedThreadIds: [] })
+    })
+    await inbox.getByRole('button', { name: 'Unstar', exact: true }).first().waitFor({ timeout: 5000 })
+    assert(
+      (await selectedCount()) === 2 &&
+        (await rowBox(inbox, 'Launch checklist').isChecked()) &&
+        (await rowBox(inbox, 'Q3 budget draft').isChecked()),
+      'a pushed label change on a selected thread keeps the selection and updates the row',
+      'a pushed label change dropped the selection or the row state'
+    )
+    // The mod above came through the boundary directly, not the UI; drop it
+    // from the transcript's accounting by measuring from here.
+    await action('clear selection').click()
+    await expectCount(0, 'the edge-case selection clears', 'the edge-case selection did not clear')
+    await snapshot(page, 'bulk-actions-edge')
+    return 'bulk-actions-edge'
+  })
+
   journeys.set('refresh', async () => {
     // The live refresh channel: the Refresh button must acknowledge a
     // click instantly, dedupe in-flight clicks, and surface failures;

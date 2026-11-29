@@ -60,6 +60,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Bulk actions](./bulk-actions.md) covers row checkboxes, select-all/clear, the selected count, bulk archive/delete/spam/read/star/label writes, confirmation, partial failure, and the selection across sync, refresh, pagination, search and folder changes.
 - [Bulk actions folder matrix](./bulk-actions-folders.md) covers the folder-dependent verb availability in every folder and the effects that only exist outside the Inbox (unstar in Starred, star in Trash, label removal inside its label view).
 - [Bulk actions at scale](./bulk-actions-scale.md) covers select-all across every paginated page and whole-mailbox batches through the bounded worker pool.
+- [Bulk actions edge cases](./bulk-actions-edge.md) covers anchorless and upward shift-ranges, double-clicked verbs, fully and partially failed batches, and external sync deltas landing on selected rows.
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
 - [Folder rail](./sidebar.md) covers the rail's thirteen folder affordances: one each, the labels surface hidden in the default view, and folder clicks opening their views.
