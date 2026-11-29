@@ -453,7 +453,7 @@ function App(): React.JSX.Element {
       const next = unread ? row.messageIds.length : 0
       return row.unreadCount === next ? row : { ...row, unreadCount: next }
     }
-    if (unread) setKeptUnreadThreadId(threadId)
+    if (unread && selectionRef.current === `thread:${threadId}`) setKeptUnreadThreadId(threadId)
     updateThreadLists((rows) => rows.map(updateRead))
     setOpened((prev) => {
       if (!prev) return prev

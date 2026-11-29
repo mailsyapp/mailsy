@@ -4213,14 +4213,20 @@ try {
     await inbox.getByText('Standup notes', { exact: true }).click()
     await content.getByRole('heading', { name: 'Standup notes' }).waitFor({ timeout: 5000 })
     await content.getByRole('button', { name: 'mark as unread', exact: true }).waitFor({ timeout: 5000 })
+    const readPeers = inbox.locator('li:not(.unread)').filter({ hasNotText: 'Standup notes' })
+    const peerCount = await readPeers.count()
+    assert(peerCount >= 1, 'other read conversations are listed', 'no other read conversation')
     await rowBox(inbox, 'Standup notes').check()
+    for (let i = peerCount - 1; i >= 0; i--) await readPeers.nth(i).getByRole('checkbox').check()
     mark = (await mods()).length
     await action('mark as unread').click()
     await content.getByRole('button', { name: 'mark as read', exact: true }).waitFor({ timeout: 5000 })
     await page.waitForTimeout(400)
     batch = await modsSince(mark)
+    await action('clear selection').click()
+    await rowBox(inbox, 'Standup notes').check()
     assert(
-      batch.length === 1 &&
+      batch.length === peerCount + 1 &&
         carries(batch, ['UNREAD'], []) &&
         (await inbox.locator('li.unread').filter({ hasText: 'Standup notes' }).count()) === 1 &&
         (await content.getByRole('button', { name: 'mark as read', exact: true }).count()) === 1,
