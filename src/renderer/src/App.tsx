@@ -448,7 +448,12 @@ function App(): React.JSX.Element {
         return new Map(prev).set(activeFolder, rows.filter(keeps))
       })
     }
-    searchPageCacheRef.current.delete(viewKey)
+    const cachedPages = searchPageCacheRef.current.get(viewKey)
+    if (cachedPages) {
+      for (const [query, page] of cachedPages) {
+        if (!page.threads.every(keeps)) cachedPages.delete(query)
+      }
+    }
     removeListRow(listRowKey({ id: threadId }))
   }
 
