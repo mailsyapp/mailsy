@@ -1,17 +1,45 @@
 #!/usr/bin/env node
-// Kill whatever listens on a TCP port, cross-platform. serve.sh cannot rely
-// on the recorded pid alone on Windows: Git Bash wraps native processes, so
-// the pid file names an MSYS shim whose death leaves the node server alive.
-// Usage: node kill-port.mjs <port>
+// Kill a scaffold server by the TCP port it listens on, cross-platform.
+// serve.sh cannot rely on the recorded pid alone on Windows: Git Bash wraps
+// native processes, so the pid file names an MSYS shim whose death leaves
+// the node server alive. The port alone is not proof of ownership though —
+// the server can die and the port be reused — so a listener is killed only
+// when its own command line carries the expected marker (the vite config
+// path the scaffold was started with).
+// Usage: node kill-port.mjs <port> <cmdline-marker>
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
-const port = process.argv[2]
-if (!port || Number.isNaN(Number(port))) {
-  console.error('usage: kill-port.mjs <port>')
+const [, , port, marker] = process.argv
+if (!port || Number.isNaN(Number(port)) || !marker) {
+  console.error('usage: kill-port.mjs <port> <cmdline-marker>')
   process.exit(2)
 }
 
+function commandLineOf(pid) {
+  try {
+    if (process.platform === 'win32') {
+      return execFileSync(
+        'powershell',
+        ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`],
+        { encoding: 'utf8' }
+      ).trim()
+    }
+    if (process.platform === 'linux') {
+      return readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ')
+    }
+    return execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
 function kill(pid, label) {
+  const commandLine = commandLineOf(pid)
+  if (!commandLine.includes(marker)) {
+    console.log(`pid ${pid} on ${port} is not the scaffold server (${commandLine.slice(0, 120) || 'command line unreadable'}) — leaving it alone`)
+    return
+  }
   try {
     if (process.platform === 'win32') {
       execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' })

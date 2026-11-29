@@ -86,7 +86,7 @@ case "$cmd" in
     # itself, so the port is the authority: anything still listening after
     # the kill is ours to take down.
     if curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null; then
-      node "$HERE/kill-port.mjs" "$PORT" >/dev/null 2>&1 || true
+      node "$HERE/kill-port.mjs" "$PORT" vite.verify.config.mjs >/dev/null 2>&1 || true
       for _ in $(seq 1 20); do
         curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null || break
         sleep 0.2
