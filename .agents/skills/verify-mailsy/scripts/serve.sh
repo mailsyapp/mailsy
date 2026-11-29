@@ -82,6 +82,19 @@ case "$cmd" in
     else
       echo "pid $PID already dead"
     fi
+    # The recorded pid can be an MSYS wrapper rather than the node server
+    # itself, so the port is the authority: anything still listening after
+    # the kill is ours to take down.
+    if curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null; then
+      node "$HERE/kill-port.mjs" "$PORT" >/dev/null 2>&1 || true
+      for _ in $(seq 1 20); do
+        curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null || break
+        sleep 0.2
+      done
+      if curl -sf -o /dev/null "http://127.0.0.1:${PORT}/" 2>/dev/null; then
+        echo "warning: port $PORT still answers after stop" >&2
+      fi
+    fi
     rm -rf "$RUN_DIR"
     ;;
   *)
