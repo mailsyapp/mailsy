@@ -4207,6 +4207,52 @@ try {
     await page.evaluate(() => window.__failModify('thread-launch'))
     await action('clear selection').click()
 
+    // A bulk mark as unread on the conversation open in the detail pane
+    // sticks: the pane's read-on-open does not undo it.
+    const content = page.getByRole('region', { name: 'Email content' })
+    await inbox.getByText('Standup notes', { exact: true }).click()
+    await content.getByRole('heading', { name: 'Standup notes' }).waitFor({ timeout: 5000 })
+    await content.getByRole('button', { name: 'mark as unread', exact: true }).waitFor({ timeout: 5000 })
+    await rowBox(inbox, 'Standup notes').check()
+    mark = (await mods()).length
+    await action('mark as unread').click()
+    await content.getByRole('button', { name: 'mark as read', exact: true }).waitFor({ timeout: 5000 })
+    await page.waitForTimeout(400)
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 1 &&
+        carries(batch, ['UNREAD'], []) &&
+        (await inbox.locator('li.unread').filter({ hasText: 'Standup notes' }).count()) === 1 &&
+        (await content.getByRole('button', { name: 'mark as read', exact: true }).count()) === 1,
+      'bulk mark as unread on the open conversation stays unread in the row and the detail pane',
+      `the open conversation was re-read after a bulk mark as unread ${JSON.stringify(batch)}`
+    )
+
+    // Leaving the folder while a bulk delete is in flight: the destination
+    // view reconciles once the writes land, so the trashed thread is not
+    // left listed there.
+    await page.evaluate(() => window.__setModifyDelay(800))
+    mark = (await mods()).length
+    await action('delete').click()
+    await rail.getByRole('button', { name: 'All Mail', exact: true }).click()
+    const allMail = page.getByRole('complementary', { name: 'All Mail', exact: true })
+    await allMail.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
+    assert(
+      (await mods()).length === mark,
+      'the folder change happened while the delete was still in flight',
+      'the delete settled before the folder change'
+    )
+    await allMail.getByText('Standup notes', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    await page.evaluate(() => window.__setModifyDelay(0))
+    batch = await modsSince(mark)
+    assert(
+      batch.length === 1 && carries(batch, ['TRASH'], ['INBOX']) && (await selectedCount()) === 0,
+      'a delete that settles after a folder change still removes the thread from the new view',
+      `the trashed thread stayed listed after the folder change ${JSON.stringify(batch)}`
+    )
+    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
+
     // Pagination: select-all covers the loaded rows only; a newly loaded
     // page arrives unselected and select-all extends to it on request.
     await page.evaluate(() => {

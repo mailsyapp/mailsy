@@ -23,7 +23,8 @@ import {
   modifyThread,
   modifyThreads,
   userLabelChange,
-  type BulkModifyResult
+  type BulkModifyResult,
+  type LabelChange
 } from './lib/threadActions'
 import { useListSelection } from './hooks/useListSelection'
 import { OAuthCredentialsSetup } from './components/OAuthCredentialsSetup'
@@ -64,6 +65,11 @@ const BULK_VERBS: Record<BulkOperation['kind'], string> = {
   star: 'star',
   unstar: 'unstar',
   label: 'change labels on'
+}
+function bulkChangeOf(operation: BulkOperation): LabelChange {
+  return operation.kind === 'label'
+    ? userLabelChange(operation.label.id, operation.applied)
+    : THREAD_ACTIONS[operation.kind]
 }
 function conversations(count: number): string {
   return `${count} conversation${count === 1 ? '' : 's'}`
@@ -127,6 +133,7 @@ function App(): React.JSX.Element {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkError, setBulkError] = useState<string | null>(null)
   const [labelRevision, setLabelRevision] = useState(0)
+  const [keptUnreadThreadId, setKeptUnreadThreadId] = useState<string | null>(null)
   function replaceListRequest(): number {
     if (pageRequestRef.current !== null) {
       pageRequestRef.current = null
@@ -176,6 +183,7 @@ function App(): React.JSX.Element {
     selectionRef.current = null
     selectedDraftRef.current = null
     setOpened(null)
+    setKeptUnreadThreadId(null)
     selectedSnoozedByMailsyRef.current = false
     setDraftDetail(null)
     setDraftDetailLoading(false)
@@ -240,13 +248,18 @@ function App(): React.JSX.Element {
   function handleBulkSettled(
     operation: BulkOperation,
     result: BulkModifyResult,
-    total: number,
-    startedScope: string
+    total: number
   ): void {
     setBulkBusy(false)
-    const sameView = startedScope === selectionScope
+    const change = bulkChangeOf(operation)
+    const viewLabel = viewLabelOf(activeFolder, activeLabel?.id ?? null)
+    const added = change.addLabelIds ?? []
+    const leavesView =
+      (viewLabel !== null && (change.removeLabelIds ?? []).includes(viewLabel)) ||
+      ((added.includes('TRASH') || added.includes('SPAM')) &&
+        (viewLabel === null || !added.includes(viewLabel)))
     if (operation.kind === 'label') {
-      handleThreadsLabelChanged(result.succeeded, operation.label.id, operation.applied, sameView)
+      handleThreadsLabelChanged(result.succeeded, operation.label.id, operation.applied)
       if (result.succeeded.length > 0) setLabelRevision((revision) => revision + 1)
     } else {
       for (const threadId of result.succeeded) {
@@ -254,7 +267,7 @@ function App(): React.JSX.Element {
           handleThreadReadChanged(threadId, operation.kind === 'markUnread')
         } else if (operation.kind === 'star' || operation.kind === 'unstar') {
           handleThreadStarChanged(threadId, operation.kind === 'star')
-        } else if (sameView) {
+        } else if (leavesView) {
           handleThreadRemoved(threadId)
         }
       }
@@ -284,16 +297,12 @@ function App(): React.JSX.Element {
     )
       return
     const session = sessionAbortRef.current.signal
-    const startedScope = selectionScope
-    const change =
-      operation.kind === 'label'
-        ? userLabelChange(operation.label.id, operation.applied)
-        : THREAD_ACTIONS[operation.kind]
+    const change = bulkChangeOf(operation)
     setBulkBusy(true)
     setBulkError(null)
     void modifyThreads(threadIds, change).then((result) => {
       if (session.aborted) return
-      bulkSettledRef.current(operation, result, threadIds.length, startedScope)
+      bulkSettledRef.current(operation, result, threadIds.length)
     })
   }
   function handleSelect(row: ThreadSummary): void {
@@ -444,6 +453,7 @@ function App(): React.JSX.Element {
       const next = unread ? row.messageIds.length : 0
       return row.unreadCount === next ? row : { ...row, unreadCount: next }
     }
+    if (unread) setKeptUnreadThreadId(threadId)
     updateThreadLists((rows) => rows.map(updateRead))
     setOpened((prev) => {
       if (!prev) return prev
@@ -550,15 +560,10 @@ function App(): React.JSX.Element {
       })
       .catch((e: unknown) => recordError(e))
   }
-  function handleThreadsLabelChanged(
-    threadIds: string[],
-    labelId: string,
-    applied: boolean,
-    pruneView = true
-  ): void {
+  function handleThreadsLabelChanged(threadIds: string[], labelId: string, applied: boolean): void {
     if (threadIds.length === 0) return
     refreshLabels()
-    if (pruneView && activeLabel && !applied && activeLabel.id === labelId) {
+    if (activeLabel && !applied && activeLabel.id === labelId) {
       const removed = new Set(threadIds)
       invalidatePageCursor()
       setThreads((prev) => prev.filter((row) => !removed.has(row.id)))
@@ -1123,6 +1128,7 @@ function App(): React.JSX.Element {
                 folder={activeFolder}
                 labels={labels}
                 labelRevision={labelRevision}
+                keptUnread={keptUnreadThreadId === selectedThread.id}
                 onThreadRemoved={handleThreadRemoved}
                 onThreadReadChanged={handleThreadReadChanged}
                 onThreadStarChanged={handleThreadStarChanged}

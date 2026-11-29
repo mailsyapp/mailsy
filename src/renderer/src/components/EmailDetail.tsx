@@ -38,6 +38,7 @@ type EmailDetailProps = {
   folder: MailFolder
   labels: MailLabel[]
   labelRevision: number
+  keptUnread: boolean
   onThreadRemoved: (threadId: string) => void
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
@@ -154,6 +155,7 @@ export function EmailDetail({
   folder,
   labels,
   labelRevision,
+  keptUnread,
   onThreadRemoved,
   onThreadReadChanged,
   onThreadStarChanged,
@@ -193,6 +195,7 @@ export function EmailDetail({
 
   useReaction([thread.id, thread.unreadCount], () => {
     if (thread.unreadCount === 0 || !thread.id || autoReadRef.current === thread.id) return
+    if (keptUnread) return
     autoReadRef.current = thread.id
     modifyThread(thread.id, THREAD_ACTIONS.markRead)
       .then(() => onThreadReadChanged(thread.id, false))
