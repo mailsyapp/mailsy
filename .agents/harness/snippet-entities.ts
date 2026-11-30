@@ -37,7 +37,18 @@ const compiled = await build({
   platform: 'node',
   format: 'cjs',
   packages: 'external',
-  write: false
+  write: false,
+  plugins: [
+    {
+      name: 'gmail-session-fixture',
+      setup(builder): void {
+        builder.onResolve({ filter: /^\.\.\/auth$/ }, () => ({ path: 'auth', namespace: 'fixture' }))
+        builder.onLoad({ filter: /^auth$/, namespace: 'fixture' }, () => ({
+          contents: 'export const getMailSession = () => Symbol.for("snippet-harness"); export const isSignedIn = () => true; export const invalidateStoredGrant = () => {}'
+        }))
+      }
+    }
+  ]
 })
 const mapperModule = { exports: {} as typeof import('../../src/main/mail/message.ts') }
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(
@@ -57,7 +68,7 @@ const message = (snippet: string): gmail_v1.Schema$Message => ({
 })
 assert.equal(mappers.toEmailSummary('m1', message(escaped)).snippet, plain, 'list rows decode the Gmail snippet')
 assert.equal(
-  (await mappers.toEmailDetail({} as never, message(escaped))).snippet,
+  (await mappers.toEmailDetail({} as never, message(escaped), Symbol.for('snippet-harness'))).snippet,
   plain,
   'opened messages decode the Gmail snippet'
 )
