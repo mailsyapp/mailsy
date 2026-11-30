@@ -63,7 +63,7 @@ node scripts/drive.mjs --feature inbox --run-id "$RUN_ID" --port "$VERIFY_MAILSY
 node scripts/drive.mjs --feature search --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"
 ```
 
-Available `--feature` values mirror the map: `sign-in`, `sign-out`, `inbox`, `search`, `search-state`, `read-thread`, `compose-send`, `compose-new`, `drafts`, `draft-autosave`, `draft-attachments-safe`, `forward-attachments`, `delete-draft`, `delete-to-trash`, `archive`, `mark-read`, `starred`, `all-mail`, `reply-all`, `cc-bcc`, `spam`, `snooze`, `snooze-emulation`, `snooze-wake`, `category-views`, `unread-bold`, `sidebar`, `sidebar-expanded`, `labels`, `refresh`, `pagination`, `background-work`, `attachments`, `inline-images`, `signature`, `rich-text`, `implicit-submit`. Each journey uses stable handles only — ARIA roles and accessible names (`Search emails` searchbox, `Inbox`/`Drafts` complementary landmarks, `Clear search` button, `reply`/`forward` buttons, `Send` button, `Compose email`/`Draft` headings, `Email content` region). No coordinates, no tab order.
+Available `--feature` values mirror the map: `sign-in`, `sign-out`, `inbox`, `search`, `search-state`, `read-thread`, `compose-send`, `compose-new`, `drafts`, `draft-autosave`, `draft-attachments-safe`, `forward-attachments`, `delete-draft`, `delete-to-trash`, `archive`, `bulk-actions`, `bulk-actions-folders`, `bulk-actions-scale`, `bulk-actions-edge`, `mark-read`, `starred`, `all-mail`, `reply-all`, `cc-bcc`, `spam`, `snooze`, `snooze-emulation`, `snooze-wake`, `category-views`, `unread-bold`, `sidebar`, `sidebar-expanded`, `labels`, `refresh`, `pagination`, `background-work`, `attachments`, `inline-images`, `signature`, `rich-text`, `implicit-submit`. Each journey uses stable handles only — ARIA roles and accessible names (`Search emails` searchbox, `Inbox`/`Drafts` complementary landmarks, `Clear search` button, `reply`/`forward` buttons, `Send` button, `Compose email`/`Draft` headings, `Email content` region). No coordinates, no tab order.
 
 Proof standards (every run):
 
@@ -95,6 +95,8 @@ ls artifacts/<run-id>/   # proof still here — a cleanup that eats the proof fa
 
 Remove `/tmp/verify-mailsy-$RUN_ID/` only via `serve.sh stop`. Fixture mutations reset automatically: the mock holds all state in memory, so every server restart starts from the seed mailbox.
 
+If a real `window.confirm` never appears while driving the scaffold through `chromium.connectOverCDP`, check for orphaned `node /tmp/*.cjs` or probe processes still connected to Chrome: a connected Playwright driver auto-dismisses dialogs even after its own test step failed or timed out. Kill the stale driver process and retry before treating a missing dialog as an app bug.
+
 ## Packaged Electron with fixtures (Linux)
 
 Build the real production renderer, preload, main process and ASAR with
@@ -111,7 +113,7 @@ node .agents/skills/verify-mailsy/scripts/drive.mjs --feature signature \
   --run-id packaged-signature --executable "$PWD/dist/linux-unpacked/mailsy"
 ```
 
-All 37 mapped features are supported, including `sign-in --signed-out`.
+All 41 mapped features are supported, including `sign-in --signed-out`.
 `drive.mjs` registers each feature's journey by ID and checks the executed
 journey's ID against the request; unknown IDs and mismatches fail the run.
 Run each with its own run ID. Their journey assertions and

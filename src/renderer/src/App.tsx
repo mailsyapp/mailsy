@@ -8,6 +8,7 @@ import type {
   MailFolder,
   MailLabel
 } from '../../shared/types'
+import { SNOOZE_LABEL_NAME } from '../../shared/types'
 import { EmailDetail } from './components/EmailDetail'
 import { applyMailDelta, listRowKey, mergeIncoming, viewLabelOf } from './lib/syncApply'
 import { hasGmailOperator, previewMatches, rerankByFuse } from './lib/search'
@@ -18,6 +19,16 @@ import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
 import { FolderRail } from './components/FolderRail'
 import { MailListRow } from './components/MailListRow'
+import { BulkActionBar, type BulkOperation } from './components/BulkActionBar'
+import {
+  THREAD_ACTIONS,
+  modifyThread,
+  modifyThreads,
+  userLabelChange,
+  type BulkModifyResult,
+  type LabelChange
+} from './lib/threadActions'
+import { useListSelection } from './hooks/useListSelection'
 import { OAuthCredentialsSetup } from './components/OAuthCredentialsSetup'
 import { LeftSendNotices } from './components/UndoSendNotice'
 import { useIntersection } from './hooks/useIntersection'
@@ -39,6 +50,32 @@ function formatFetchError(e: unknown): string {
     return 'Gmail rate limit hit — wait about a minute, then press Enter to retry your search.'
   }
   return message
+}
+function formatBulkError(e: unknown): string {
+  const message = errorMessage(e)
+  if (/quota|rate.?limit|429|userRateLimitExceeded/i.test(message)) {
+    return 'Gmail rate limit hit — wait about a minute, then try again.'
+  }
+  return message
+}
+const BULK_VERBS: Record<BulkOperation['kind'], string> = {
+  archive: 'archive',
+  delete: 'delete',
+  reportSpam: 'report as spam',
+  notSpam: 'mark as not spam',
+  markRead: 'mark as read',
+  markUnread: 'mark as unread',
+  star: 'star',
+  unstar: 'unstar',
+  label: 'change labels on'
+}
+function bulkChangeOf(operation: BulkOperation): LabelChange {
+  return operation.kind === 'label'
+    ? userLabelChange(operation.label.id, operation.applied)
+    : THREAD_ACTIONS[operation.kind]
+}
+function conversations(count: number): string {
+  return `${count} conversation${count === 1 ? '' : 's'}`
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
@@ -84,6 +121,7 @@ function App(): React.JSX.Element {
     q: string
   } | null>(null)
   const searchPageCacheRef = useRef(new Map<string, Map<string, ThreadPage>>())
+  const staleSearchesRef = useRef(new Set<string>())
   const [unfilteredByFolder, setUnfilteredByFolder] = useState(
     new Map<MailFolder, ThreadSummary[]>()
   )
@@ -97,6 +135,10 @@ function App(): React.JSX.Element {
   const listedThreadsRef = useLatest(threads)
   const refreshRequestRef = useRef<symbol | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+  const [labelRevision, setLabelRevision] = useState(0)
+  const [keptUnreadThreadId, setKeptUnreadThreadId] = useState<string | null>(null)
   function replaceListRequest(): number {
     if (pageRequestRef.current !== null) {
       pageRequestRef.current = null
@@ -131,6 +173,7 @@ function App(): React.JSX.Element {
     const viewCache = searchPageCacheRef.current.get(viewKey) ?? new Map<string, ThreadPage>()
     searchPageCacheRef.current.set(viewKey, viewCache)
     viewCache.set(query, page)
+    staleSearchesRef.current.delete(`${viewKey}\n${query}`)
     if (viewCache.size > 20) viewCache.delete(viewCache.keys().next().value!)
   }
   const hasMore = nextPageToken !== null
@@ -146,6 +189,7 @@ function App(): React.JSX.Element {
     selectionRef.current = null
     selectedDraftRef.current = null
     setOpened(null)
+    setKeptUnreadThreadId(null)
     selectedSnoozedByMailsyRef.current = false
     setDraftDetail(null)
     setDraftDetailLoading(false)
@@ -199,6 +243,87 @@ function App(): React.JSX.Element {
     (isSearchActive && opened?.query === committedQuery && (!selectedIsDraft || opened.row.draftId)
       ? opened.row
       : null)
+  const selectable = activeFolder !== 'drafts'
+  const applicableLabels = useMemo(
+    () => labels.filter((label) => label.name.toLowerCase() !== SNOOZE_LABEL_NAME.toLowerCase()),
+    [labels]
+  )
+  const selectionScope = `${viewKey}\n${committedQuery}`
+  const visibleRowKeys = useMemo(
+    () => (selectable ? displayedThreads.map(listRowKey) : []),
+    [displayedThreads, selectable]
+  )
+  const listSelection = useListSelection(selectionScope, visibleRowKeys)
+  const selectedRows = displayedThreads.filter((row) => listSelection.keys.has(listRowKey(row)))
+  function handleBulkSettled(
+    operation: BulkOperation,
+    result: BulkModifyResult,
+    total: number
+  ): void {
+    setBulkBusy(false)
+    const change = bulkChangeOf(operation)
+    const viewLabel = viewLabelOf(activeFolder, activeLabel?.id ?? null)
+    const added = change.addLabelIds ?? []
+    const leavesView =
+      (viewLabel !== null && (change.removeLabelIds ?? []).includes(viewLabel)) ||
+      ((added.includes('TRASH') || added.includes('SPAM')) &&
+        (viewLabel === null || !added.includes(viewLabel)))
+    if (operation.kind === 'label') {
+      handleThreadsLabelChanged(result.succeeded, operation.label.id, operation.applied)
+      if (result.succeeded.length > 0) setLabelRevision((revision) => revision + 1)
+    } else {
+      for (const threadId of result.succeeded) {
+        if (operation.kind === 'markRead' || operation.kind === 'markUnread') {
+          handleThreadReadChanged(threadId, operation.kind === 'markUnread')
+        } else if (operation.kind === 'star' || operation.kind === 'unstar') {
+          handleThreadStarChanged(threadId, operation.kind === 'star')
+        } else if (leavesView) {
+          handleThreadRemoved(threadId)
+        }
+      }
+    }
+    const removed = change.removeLabelIds ?? []
+    const entersView =
+      (viewLabel !== null && added.includes(viewLabel)) ||
+      removed.includes('SPAM') ||
+      removed.includes('TRASH')
+    const listed = new Set(threads.map((row) => row.id))
+    if (entersView && result.succeeded.some((threadId) => !listed.has(threadId))) {
+      loadFirstPage('recheck')
+    }
+    if (result.failed.length === 0) return
+    const first = result.failed[0].error
+    if (isDeadGrantError(first)) {
+      recordError(first)
+      return
+    }
+    setBulkError(
+      `Couldn’t ${BULK_VERBS[operation.kind]} ${result.failed.length} of ${conversations(total)}: ${formatBulkError(first)}`
+    )
+  }
+  const bulkSettledRef = useLatest(handleBulkSettled)
+  function handleBulkRun(operation: BulkOperation): void {
+    if (bulkBusy || selectedRows.length === 0) return
+    const threadIds = selectedRows.map((row) => row.id)
+    if (
+      operation.kind === 'delete' &&
+      !window.confirm(`Move ${conversations(threadIds.length)} to Trash?`)
+    )
+      return
+    if (
+      operation.kind === 'reportSpam' &&
+      !window.confirm(`Report ${conversations(threadIds.length)} as spam and move to Spam?`)
+    )
+      return
+    const session = sessionAbortRef.current.signal
+    const change = bulkChangeOf(operation)
+    setBulkBusy(true)
+    setBulkError(null)
+    void modifyThreads(threadIds, change).then((result) => {
+      if (session.aborted) return
+      bulkSettledRef.current(operation, result, threadIds.length)
+    })
+  }
   function handleSelect(row: ThreadSummary): void {
     closeEmail()
     const rowKey = listRowKey(row)
@@ -262,6 +387,8 @@ function App(): React.JSX.Element {
     pendingSyncRef.current = null
     refreshRequestRef.current = null
     setSyncing(false)
+    setBulkBusy(false)
+    setBulkError(null)
     setSignedIn(false)
     setCommittedQuery('')
     setSearchInput('')
@@ -322,8 +449,26 @@ function App(): React.JSX.Element {
     setThreads((prev) => prev.filter((e) => listRowKey(e) !== rowKey))
     if (selectionRef.current === rowKey) closeEmail()
   }
+  function markSearchesStale(drops?: (row: ThreadSummary, view: string) => boolean): void {
+    for (const [view, pages] of searchPageCacheRef.current) {
+      for (const [query, page] of pages) {
+        staleSearchesRef.current.add(`${view}\n${query}`)
+        if (drops)
+          pages.set(query, { ...page, threads: page.threads.filter((row) => !drops(row, view)) })
+      }
+    }
+  }
   function handleThreadRemoved(threadId: string): void {
     invalidatePageCursor()
+    const keeps = (row: ThreadSummary): boolean => row.draftId !== undefined || row.id !== threadId
+    if (!activeLabel) {
+      setUnfilteredByFolder((prev) => {
+        const rows = prev.get(activeFolder)
+        if (!rows || rows.every(keeps)) return prev
+        return new Map(prev).set(activeFolder, rows.filter(keeps))
+      })
+    }
+    markSearchesStale((row) => !keeps(row))
     removeListRow(listRowKey({ id: threadId }))
   }
 
@@ -346,6 +491,7 @@ function App(): React.JSX.Element {
       const next = unread ? row.messageIds.length : 0
       return row.unreadCount === next ? row : { ...row, unreadCount: next }
     }
+    if (unread && selectionRef.current === `thread:${threadId}`) setKeptUnreadThreadId(threadId)
     updateThreadLists((rows) => rows.map(updateRead))
     setOpened((prev) => {
       if (!prev) return prev
@@ -355,23 +501,12 @@ function App(): React.JSX.Element {
   }
   function handleRowReadToggle(row: ThreadSummary): void {
     const unread = row.unreadCount > 0
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
-      })
+    modifyThread(row.id, unread ? THREAD_ACTIONS.markRead : THREAD_ACTIONS.markUnread)
       .then(() => handleThreadReadChanged(row.id, !unread))
       .catch((e: unknown) => recordError(e))
   }
   function handleRowNotSpam(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        addLabelIds: ['INBOX'],
-        removeLabelIds: ['SPAM']
-      })
+    modifyThread(row.id, THREAD_ACTIONS.notSpam)
       .then(() => handleThreadRemoved(row.id))
       .catch((e: unknown) => recordError(e))
   }
@@ -410,12 +545,7 @@ function App(): React.JSX.Element {
       closeEmail()
   }
   function handleRowStarToggle(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(row.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
-      })
+    modifyThread(row.id, row.starred ? THREAD_ACTIONS.unstar : THREAD_ACTIONS.star)
       .then(() => handleThreadStarChanged(row.id, !row.starred))
       .catch((e: unknown) => recordError(e))
   }
@@ -438,6 +568,7 @@ function App(): React.JSX.Element {
     setCommittedQuery('')
     closeEmail()
     setError(null)
+    setBulkError(null)
     setThreads([])
     setPageToken(undefined)
     setActiveSearching(false)
@@ -467,12 +598,20 @@ function App(): React.JSX.Element {
       })
       .catch((e: unknown) => recordError(e))
   }
-  function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
+  function handleThreadsLabelChanged(threadIds: string[], labelId: string, applied: boolean): void {
+    if (threadIds.length === 0) return
+    const removed = new Set(threadIds)
+    markSearchesStale(
+      applied ? undefined : (row, view) => view === `label:${labelId}` && removed.has(row.id)
+    )
     refreshLabels()
     if (activeLabel && !applied && activeLabel.id === labelId) {
       invalidatePageCursor()
-      setThreads((prev) => prev.filter((row) => row.id !== threadId))
+      setThreads((prev) => prev.filter((row) => !removed.has(row.id)))
     }
+  }
+  function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
+    handleThreadsLabelChanged([threadId], labelId, applied)
   }
   function handleFolderSelect(folder: MailFolder): void {
     if (folder === activeFolder && activeLabel === null) return
@@ -483,6 +622,7 @@ function App(): React.JSX.Element {
     setCommittedQuery('')
     closeEmail()
     setError(null)
+    setBulkError(null)
     setThreads([])
     setPageToken(undefined)
     setActiveSearching(false)
@@ -853,6 +993,7 @@ function App(): React.JSX.Element {
         labelId: activeLabel?.id ?? null,
         q: committedQuery
       }
+      if (staleSearchesRef.current.has(`${viewKey}\n${committedQuery}`)) loadFirstPage('recheck')
       return
     }
     loadFirstPage('load')
@@ -939,30 +1080,48 @@ function App(): React.JSX.Element {
               </button>
             </div>
           )}
-          <form
-            className="search-bar"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault()
-              handleSearchSubmit()
-            }}
-          >
-            <input
-              type="search"
-              placeholder="Search emails…"
-              aria-label="Search emails"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') handleClearSearch()
+          <div className="list-header">
+            <form
+              className="search-bar"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleSearchSubmit()
               }}
-            />
-            {searchInput && (
-              <button type="button" onClick={handleClearSearch} aria-label="Clear search">
-                Clear
-              </button>
+            >
+              <input
+                type="search"
+                placeholder="Search emails…"
+                aria-label="Search emails"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') handleClearSearch()
+                }}
+              />
+              {searchInput && (
+                <button type="button" onClick={handleClearSearch} aria-label="Clear search">
+                  Clear
+                </button>
+              )}
+            </form>
+            {selectable && displayedThreads.length > 0 && (
+              <BulkActionBar
+                folder={activeFolder}
+                labels={applicableLabels}
+                selectedRows={selectedRows}
+                allSelected={listSelection.allSelected}
+                busy={bulkBusy}
+                error={bulkError}
+                onToggleAll={listSelection.toggleAll}
+                onClear={() => {
+                  listSelection.clear()
+                  setBulkError(null)
+                }}
+                onRun={handleBulkRun}
+              />
             )}
-          </form>
+          </div>
           {isSearchActive && !searching && !hasPendingInput && (
             <p className="snippet" role="status">
               {displayedThreads.length > 0
@@ -976,6 +1135,13 @@ function App(): React.JSX.Element {
                 key={listRowKey(row)}
                 row={row}
                 folder={activeFolder}
+                selectable={selectable}
+                selected={listSelection.keys.has(listRowKey(row))}
+                selectionDisabled={bulkBusy}
+                actionsDisabled={bulkBusy}
+                onSelectToggle={(target, extendRange) =>
+                  listSelection.toggle(listRowKey(target), extendRange)
+                }
                 onOpen={handleSelect}
                 onReadToggle={handleRowReadToggle}
                 onStarToggle={handleRowStarToggle}
@@ -1033,7 +1199,9 @@ function App(): React.JSX.Element {
                 key={selectedThread.id}
                 thread={selectedThread}
                 folder={activeFolder}
-                labels={labels}
+                labels={applicableLabels}
+                labelRevision={labelRevision}
+                keptUnread={keptUnreadThreadId === selectedThread.id}
                 sessionSignal={sessionAbortRef.current.signal}
                 onThreadRemoved={handleThreadRemoved}
                 onThreadReadChanged={handleThreadReadChanged}

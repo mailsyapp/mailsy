@@ -70,7 +70,9 @@ for feature in ${features[@]+"${features[@]}"}; do
   else
     flags+=(--port "$VERIFY_MAILSY_PORT")
   fi
-  if timeout 180 node "$HERE/drive.mjs" --feature "$feature" --run-id "$feature_run_id" \
+  # run-with-timeout instead of the shell builtin: Git Bash on Windows
+  # resolves `timeout` to TIMEOUT.EXE, which takes no command to run.
+  if node "$HERE/run-with-timeout.mjs" 180 node "$HERE/drive.mjs" --feature "$feature" --run-id "$feature_run_id" \
     ${flags[@]+"${flags[@]}"} >"$ART/$feature.stdout" 2>&1; then
     echo "pass $feature"
     passed=$((passed + 1))
