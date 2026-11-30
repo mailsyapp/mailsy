@@ -32,7 +32,7 @@ function DraftForm({
   discardError
 }: {
   detail: EmailDetailData
-  draftId?: string
+  draftId: string
   sessionSignal: AbortSignal
   onSent: () => void
   onDraftDiscard: () => void
@@ -67,8 +67,8 @@ function DraftForm({
   })
   const autosave = useDraftAutosave(
     { ...request, ...attach.retained },
-    draftId ? { draftId, messageId: detail.id } : undefined,
-    draftId !== undefined,
+    { draftId, messageId: detail.id },
+    true,
     sessionSignal,
     edited || attach.edited,
     attach.adoptSaved
@@ -77,12 +77,9 @@ function DraftForm({
   function handleSend(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault()
     if (sent || !attach.ready || attach.adding || !hasRecipient(recipients)) return
-    const snapshot = draftId
-      ? request
-      : composeRequest({ recipients, subject, body, attachments: attach.attachments })
-    void send.start(snapshot, autosave, () => {
+    void send.start(request, autosave, () => {
       setSent(true)
-      if (draftId) onSent()
+      onSent()
     })
   }
   return (
@@ -153,13 +150,7 @@ function DraftForm({
           {sent ? 'Sent' : send.buttonLabel}
         </button>
       </div>
-      {sent && (
-        <p role="status">
-          {draftId
-            ? 'Message sent.'
-            : 'Sent as a new message; the original draft entry was left in place (unknown draft ID).'}
-        </p>
-      )}
+      {sent && <p role="status">Message sent.</p>}
     </form>
   )
 }
@@ -172,7 +163,7 @@ export function DraftEditor({
   onDraftDiscard,
   discardError
 }: DraftEditorProps): React.JSX.Element {
-  if (detailLoading || !detail) {
+  if (detailLoading || !detail?.draftId) {
     return (
       <div>
         <h2>{row.subject}</h2>
@@ -184,7 +175,7 @@ export function DraftEditor({
     <DraftForm
       key={detail.id}
       detail={detail}
-      draftId={row.draftId}
+      draftId={detail.draftId}
       sessionSignal={sessionSignal}
       onSent={onSent}
       onDraftDiscard={onDraftDiscard}
