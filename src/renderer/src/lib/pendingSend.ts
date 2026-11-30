@@ -1,5 +1,9 @@
 export const UNDO_SEND_DELAY_MS = 5000
 
+export function secondsLeft(sendAt: number, now: number): number {
+  return Math.max(1, Math.ceil((sendAt - now) / 1000))
+}
+
 export function holdSend(
   schedule: (delayMs: number, commit: () => void) => () => void,
   send: () => void
@@ -23,6 +27,7 @@ export type LeftSend = {
   id: number
   phase: LeftSendPhase
   draftId?: string
+  sendAt?: number
   error?: string
   undo: () => boolean
   onRemove?: () => void
@@ -50,7 +55,10 @@ export const leftSends = {
     publishLeftSends([...leftSendList, { ...send, id }])
     return id
   },
-  update(id: number, patch: Partial<Pick<LeftSend, 'phase' | 'draftId' | 'error'>>): void {
+  update(
+    id: number,
+    patch: Partial<Pick<LeftSend, 'phase' | 'draftId' | 'sendAt' | 'error'>>
+  ): void {
     publishLeftSends(leftSendList.map((send) => (send.id === id ? { ...send, ...patch } : send)))
   },
   remove(id: number): void {

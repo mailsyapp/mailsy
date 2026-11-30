@@ -67,7 +67,7 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
       {autosave.status === 'saving' && <p role="status">Saving draft...</p>}
       {autosave.status === 'saved' && <p role="status">Draft saved.</p>}
 
-      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} />}
+      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} sendAt={send.sendAt} />}
       <div className="composerActions">
         <button type="button" onClick={handleCancel} disabled={send.busy}>
           {sent ? 'Close' : 'Cancel'}

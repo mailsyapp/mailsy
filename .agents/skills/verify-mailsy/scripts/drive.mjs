@@ -912,6 +912,20 @@ try {
       const before = (await outbox()).length
       await hold()
       await snapshot(page, `undo-send-${name}-pending`)
+      const countdown = content.locator('.undoSendNotice [role="status"]')
+      const startText = await countdown.textContent()
+      await page.clock.fastForward(2100)
+      await page.waitForFunction(
+        () => document.querySelector('.undoSendNotice [role="status"]')?.textContent?.includes('3 seconds'),
+        null,
+        { timeout: 5000 }
+      ).catch(() => {})
+      const laterText = await countdown.textContent()
+      assert(
+        startText === 'Message will send in 5 seconds.' && laterText === 'Message will send in 3 seconds.',
+        `the ${name} Undo notice counts down (${startText} -> ${laterText})`,
+        `the ${name} Undo notice did not count down: ${JSON.stringify([startText, laterText])}`
+      )
       await page.locator('form.composer').evaluate((form) => {
         const dataTransfer = new DataTransfer()
         dataTransfer.items.add(new File(['late'], 'late-drop.txt', { type: 'text/plain' }))

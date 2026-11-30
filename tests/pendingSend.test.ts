@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { holdSend } from '../src/renderer/src/lib/pendingSend.ts'
+import { holdSend, secondsLeft } from '../src/renderer/src/lib/pendingSend.ts'
 
 function scheduleFixture(): {
   undo: () => boolean
@@ -84,4 +84,12 @@ test('leftSends runs onRemove once and forgetDraft clears only settled notices f
   assert.equal(released, 1)
   leftSends.remove(waiting)
   assert.deepEqual(leftSends.snapshot(), [])
+})
+
+test('the countdown rounds up and never shows zero', () => {
+  assert.equal(secondsLeft(5000, 0), 5)
+  assert.equal(secondsLeft(5000, 1), 5)
+  assert.equal(secondsLeft(5000, 2100), 3)
+  assert.equal(secondsLeft(5000, 4999), 1)
+  assert.equal(secondsLeft(5000, 6000), 1)
 })

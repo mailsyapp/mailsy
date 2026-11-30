@@ -92,7 +92,7 @@ export function ThreadReplyForm({
       </div>
       {send.error && <p role="alert">{send.error}</p>}
       {autosave.error && <p role="alert">Draft not saved: {autosave.error}</p>}
-      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} />}
+      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} sendAt={send.sendAt} />}
       <div className="composerActions">
         <button type="button" onClick={handleCancel} disabled={send.busy}>
           Cancel

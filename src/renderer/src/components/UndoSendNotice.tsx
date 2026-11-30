@@ -1,10 +1,23 @@
+import { useState } from 'react'
+import { useInterval } from '../hooks/useInterval'
 import { useLeftSends } from '../hooks/useLeftSends'
-import { leftSends, UNDO_SEND_DELAY_MS } from '../lib/pendingSend'
+import { leftSends, secondsLeft, UNDO_SEND_DELAY_MS } from '../lib/pendingSend'
 
-export function UndoSendNotice({ onUndo }: { onUndo: () => void }): React.JSX.Element {
+export function UndoSendNotice({
+  onUndo,
+  sendAt
+}: {
+  onUndo: () => void
+  sendAt?: number | null
+}): React.JSX.Element {
+  const [now, setNow] = useState(() => Date.now())
+  useInterval(sendAt != null, 250, () => setNow(Date.now()))
+  const seconds = sendAt == null ? UNDO_SEND_DELAY_MS / 1000 : secondsLeft(sendAt, now)
   return (
     <div className="undoSendNotice">
-      <span role="status">Message will send in {UNDO_SEND_DELAY_MS / 1000} seconds.</span>
+      <span role="status">
+        Message will send in {seconds} {seconds === 1 ? 'second' : 'seconds'}.
+      </span>
       <button type="button" onClick={onUndo}>
         Undo
       </button>
@@ -23,7 +36,7 @@ export function LeftSendNotices({
     <div className="leftSendNotices" role="region" aria-label="Outgoing messages">
       {sends.map((send) => {
         if (send.phase === 'waiting') {
-          return <UndoSendNotice key={send.id} onUndo={send.undo} />
+          return <UndoSendNotice key={send.id} onUndo={send.undo} sendAt={send.sendAt} />
         }
         if (send.phase === 'failed' || send.phase === 'undone') {
           return (

@@ -136,7 +136,7 @@ function DraftForm({
       {autosave.status === 'saved' && <p role="status">Draft saved.</p>}
       {discardError && <p role="alert">Delete failed: {discardError}</p>}
 
-      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} />}
+      {send.phase === 'waiting' && <UndoSendNotice onUndo={send.undo} sendAt={send.sendAt} />}
       <div className="composerActions">
         <button type="button" onClick={onDraftDiscard} disabled={send.busy || sent}>
           delete draft

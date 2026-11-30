@@ -1,6 +1,6 @@
 # Undo send
 
-Send holds the message for five seconds. Undo restores the editable composer without sending. Leaving the composer or closing the app during the hold keeps the message in Drafts instead of sending it automatically.
+Send holds the message for five seconds, and the notice counts the seconds down. Undo restores the editable composer without sending. Leaving the composer or closing the app during the hold keeps the message in Drafts instead of sending it automatically.
 
 ## Sub-features
 

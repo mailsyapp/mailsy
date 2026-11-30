@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { scheduleOutlivingUnmount } from '../hooks/useLeftSends'
 import { useOnUnmount } from '../hooks/useOnUnmount'
 import { errorMessage } from '../lib/format'
-import { holdSend, leftSends } from '../lib/pendingSend'
+import { holdSend, leftSends, UNDO_SEND_DELAY_MS } from '../lib/pendingSend'
 import type { SendEmailRequest } from '../../../shared/types'
 import type { DraftAutosave } from './useDraftAutosave'
 
@@ -20,12 +20,14 @@ export function useUndoSend(sessionSignal: AbortSignal): {
   phase: SendPhase
   busy: boolean
   buttonLabel: string
+  sendAt: number | null
   error: string | null
   start: (request: SendEmailRequest, autosave: DraftAutosave, onSent: () => void) => Promise<void>
   undo: () => void
 } {
   const [phase, setPhase] = useState<SendPhase>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [sendAt, setSendAt] = useState<number | null>(null)
   const active = useRef<SendAttempt | null>(null)
   useOnUnmount(() => {
     active.current?.leave()
@@ -41,6 +43,7 @@ export function useUndoSend(sessionSignal: AbortSignal): {
     let current: ActivePhase = 'preparing'
     let leftId: number | null = null
     let draftId: string | undefined
+    let deadline: number | undefined
     let cancel: (() => boolean) | null = null
     let settled = false
     const attempt: SendAttempt = {
@@ -60,6 +63,7 @@ export function useUndoSend(sessionSignal: AbortSignal): {
         leftId = leftSends.add({
           phase: current,
           draftId,
+          sendAt: deadline,
           undo: attempt.undo,
           onRemove: () => sessionSignal.removeEventListener('abort', abandon)
         })
@@ -69,8 +73,11 @@ export function useUndoSend(sessionSignal: AbortSignal): {
     const mounted = (): boolean => active.current === attempt
     function show(next: ActivePhase): void {
       current = next
-      if (mounted()) setPhase(next)
-      else if (leftId !== null) leftSends.update(leftId, { phase: next, draftId })
+      if (mounted()) {
+        setPhase(next)
+        setSendAt(deadline ?? null)
+      } else if (leftId !== null)
+        leftSends.update(leftId, { phase: next, draftId, sendAt: deadline })
     }
     function settle(failure?: unknown): void {
       if (settled) return
@@ -105,6 +112,7 @@ export function useUndoSend(sessionSignal: AbortSignal): {
       if (settled) return
       draftId = target.draftId
       autosave.suspend()
+      deadline = Date.now() + UNDO_SEND_DELAY_MS
       cancel = holdSend(scheduleOutlivingUnmount, () => {
         show('sending')
         window.api
@@ -129,6 +137,7 @@ export function useUndoSend(sessionSignal: AbortSignal): {
     phase,
     busy: phase !== 'idle',
     buttonLabel: BUTTON_LABELS[phase],
+    sendAt: phase === 'waiting' ? sendAt : null,
     error,
     start,
     undo: () => {
