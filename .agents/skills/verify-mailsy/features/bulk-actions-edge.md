@@ -24,6 +24,9 @@ external sync deltas landing on selected rows. Builds on [bulk-actions](bulk-act
   in-flight request: exactly one boundary write reaches `__modAttempts`.
 - The bulk labels menu closes on an outside click and when an apply/remove is
   chosen; the detail labels menu closes on an outside click.
+- A click below the open bulk labels menu closes it and still reaches the
+  control it lands on (the menus close on `click`, not `pointerdown`, so the
+  collapsing menu cannot move the target before mouse release).
 
 ## Run it
 

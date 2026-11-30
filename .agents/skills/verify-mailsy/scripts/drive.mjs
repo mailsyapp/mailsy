@@ -4170,6 +4170,9 @@ try {
     await box.fill('zephy')
     await page.waitForTimeout(400)
     const lingering = await inbox.getByText('Zephyr rollout plan', { exact: true }).count()
+    // Leave and re-enter the committed search so it is served from the cache.
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
     await box.fill('zephyr')
     await box.press('Enter')
     await page.waitForTimeout(400)
@@ -4622,6 +4625,7 @@ try {
     const peak = await page.evaluate(() => window.__maxModifyInFlight())
     assert(
       batch.length === total &&
+        new Set(batch.map((mod) => mod.id)).size === total &&
         batch.every(
           (mod) =>
             mod.kind === 'thread' &&
@@ -4652,6 +4656,7 @@ try {
     batch = (await mods()).slice(mark)
     assert(
       batch.length === total &&
+        new Set(batch.map((mod) => mod.id)).size === total &&
         batch.every(
           (mod) =>
             mod.kind === 'thread' &&
@@ -4717,12 +4722,13 @@ try {
     await page.evaluate(() => window.__setModifyDelay(300))
     let mark = (await mods()).length
     await action('star').dblclick()
+    const lockedDuringBatch = await action('star').isDisabled()
     await page.waitForFunction((from) => window.__mods.length >= from + 2, mark, { timeout: 5000 })
     await page.waitForTimeout(400)
     let batch = await modsSince(mark)
     assert(
-      batch.length === 2,
-      'a double-clicked verb writes once per selected thread',
+      batch.length === 2 && lockedDuringBatch,
+      'a double-clicked verb writes once per selected thread and the toolbar locks while it runs',
       `a double-click produced ${batch.length} writes for 2 threads`
     )
     mark = (await mods()).length
@@ -4799,7 +4805,11 @@ try {
       const labelIds = [...new Set(messages.flatMap((message) => message.labelIds ?? []))]
       window.__pushSync({ kind: 'delta', historyId: 'mock-cursor', threads: [{ ...row, labelIds }], deletedThreadIds: [] })
     })
-    await inbox.getByRole('button', { name: 'Unstar', exact: true }).first().waitFor({ timeout: 5000 })
+    await inbox
+      .getByRole('listitem')
+      .filter({ hasText: 'Launch checklist' })
+      .getByRole('button', { name: 'Unstar', exact: true })
+      .waitFor({ timeout: 5000 })
     assert(
       (await selectedCount()) === 2 &&
         (await rowBox(inbox, 'Launch checklist').isChecked()) &&
@@ -4864,6 +4874,20 @@ try {
       'the bulk labels menu stayed open after apply'
     )
     await page.waitForFunction((from) => window.__mods.length > from, mark, { timeout: 5000 })
+    await action('clear selection').click()
+
+    // The outside click that closes the menu still reaches its target; the
+    // collapsing menu must not pull the list out from under the pointer.
+    await rowBox(inbox, 'Launch checklist').check()
+    await action('labels').click()
+    await bar.getByRole('group', { name: 'Label selected' }).waitFor({ timeout: 5000 })
+    await rowBox(inbox, 'Q3 budget draft').click()
+    assert(
+      (await bar.getByRole('group', { name: 'Label selected' }).count()) === 0 &&
+        (await rowBox(inbox, 'Q3 budget draft').isChecked()),
+      'a click below the open bulk labels menu closes it and still reaches its target',
+      'a click below the open bulk labels menu was swallowed'
+    )
     await action('clear selection').click()
 
     await inbox.getByText('Standup notes', { exact: true }).click()
