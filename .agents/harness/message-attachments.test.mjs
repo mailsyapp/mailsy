@@ -7,8 +7,9 @@ register(
   `data:text/javascript,${encodeURIComponent(`
   export function resolve(specifier, context, nextResolve) {
     return nextResolve(
-      specifier === './mime' && context.parentURL?.endsWith('/src/main/mail/message.ts')
-        ? './mime.ts'
+      ['./mime', './entities'].includes(specifier) &&
+        context.parentURL?.endsWith('/src/main/mail/message.ts')
+        ? specifier + '.ts'
         : specifier,
       context
     )

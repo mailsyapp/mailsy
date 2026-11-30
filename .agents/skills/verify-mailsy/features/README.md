@@ -48,6 +48,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Search state](./search-state.md) covers cached star/unread flags, plain operator membership, and rejected writes.
 - [Read thread](./read-thread.md) covers conversation view, message count, and expand/collapse.
 - [Compose send](./compose-send.md) covers reply, forward, cancel, and send with outbox proof.
+- [Undo send](./undo-send.md) covers the five-second hold, Undo across composers, draft recovery on leave, and delivery after expiry.
 - [Reply all](./reply-all.md) covers the whole-participant reply from the detail pane: author plus To/Cc recipients with the own address excluded, and the unchanged single reply.
 - [Compose new](./compose-new.md) covers the toolbar Compose entry point: blank composer, blank-To send blocking, cancel-discard, and fresh send with no threading fields.
 - [All Mail](./all-mail.md) covers the All Mail rail entry listing every thread (archived included) and browsing/selecting from it.
@@ -68,5 +69,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Forward attachments](./forward-attachments.md) covers original-file chips and bytes, explicit removal, loading/failure recovery, and isolation from reply/reply-all.
 - [Inline images](./inline-images.md) covers the rich compose body on all three surfaces: a dropped/pasted image lands inside the text with editable text around it, the send and draft autosave carry the html, and received image attachments preview inline in the read view.
 - [Signature](./signature.md) covers the per-compose signature on all three composers: the stored text born from the first toggle, the block riding sends and autosaves, the fresh-compose auto-insert, and the draft round trip.
+- [Rich text](./rich-text.md) covers the Gmail-style formatting toolbar on all three composers: bold, italic, underline, links, both list kinds, quotes and remove formatting, with the html riding autosave, the draft round trip and every send.
+- [Implicit submit](./implicit-submit.md) covers Enter inside the composers' single-line inputs never submitting the form — on every surface it sends nothing and keeps the fields — while clicking `Send` still sends exactly once.
 - [Refresh](./refresh.md) covers the live refresh channel: the button's instant busy state and in-flight dedupe, surfaced sweep failures, and arrival of new mail through pushed delta and reset folds without a click.
 - [Pagination](./pagination.md) covers overlapping refresh and page loads, removals between pages, and distinct drafts that share a conversation.
