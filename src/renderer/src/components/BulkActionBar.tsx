@@ -38,17 +38,17 @@ export function BulkActionBar({
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setLabelsMenuOpen(false)
     }
-    const closeOnOutsideClick = (event: PointerEvent): void => {
+    const closeOnOutsideClick = (event: MouseEvent): void => {
       if (!(event.target instanceof Node)) return
       if (labelsToggleRef.current?.contains(event.target)) return
       if (labelsListRef.current?.contains(event.target)) return
       setLabelsMenuOpen(false)
     }
     window.addEventListener('keydown', closeOnEscape)
-    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('click', closeOnOutsideClick)
     return () => {
       window.removeEventListener('keydown', closeOnEscape)
-      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('click', closeOnOutsideClick)
     }
   })
 
