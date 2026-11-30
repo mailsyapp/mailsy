@@ -40,6 +40,7 @@ type EmailDetailProps = {
   labels: MailLabel[]
   labelRevision: number
   keptUnread: boolean
+  sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
@@ -157,6 +158,7 @@ export function EmailDetail({
   labels,
   labelRevision,
   keptUnread,
+  sessionSignal,
   onThreadRemoved,
   onThreadReadChanged,
   onThreadStarChanged,
@@ -534,6 +536,7 @@ export function EmailDetail({
         thread={thread}
         messages={messages}
         userEmail={threadData?.userEmail ?? ''}
+        sessionSignal={sessionSignal}
         onSent={(threadId) => {
           if (threadId) void loadThread(threadId, true)
         }}
