@@ -27,6 +27,13 @@ external sync deltas landing on selected rows. Builds on [bulk-actions](bulk-act
 - A click below the open bulk labels menu closes it and still reaches the
   control it lands on (the menus close on `click`, not `pointerdown`, so the
   collapsing menu cannot move the target before mouse release).
+- Neither labels menu offers Mailsy's internal `Snoozed by Mailsy` label: only
+  snooze writes it, because only snooze schedules the wake. The mock lists it
+  among the user labels, as Gmail does.
+- A cached search that lacked a conversation is refetched after an action makes
+  it match again: a thread reported as spam outside the app, searched with
+  `nimbus in:inbox` (no match, cached), then restored with bulk not spam, shows
+  up when the same search is re-entered.
 
 ## Run it
 

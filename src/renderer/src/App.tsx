@@ -8,6 +8,7 @@ import type {
   MailFolder,
   MailLabel
 } from '../../shared/types'
+import { SNOOZE_LABEL_NAME } from '../../shared/types'
 import { EmailDetail } from './components/EmailDetail'
 import { applyMailDelta, listRowKey, mergeIncoming, viewLabelOf } from './lib/syncApply'
 import { hasGmailOperator, previewMatches, rerankByFuse } from './lib/search'
@@ -238,6 +239,10 @@ function App(): React.JSX.Element {
       ? opened.row
       : null)
   const selectable = activeFolder !== 'drafts'
+  const applicableLabels = useMemo(
+    () => labels.filter((label) => label.name.toLowerCase() !== SNOOZE_LABEL_NAME.toLowerCase()),
+    [labels]
+  )
   const selectionScope = `${viewKey}\n${committedQuery}`
   const visibleRowKeys = useMemo(
     () => (selectable ? displayedThreads.map(listRowKey) : []),
@@ -448,12 +453,7 @@ function App(): React.JSX.Element {
         return new Map(prev).set(activeFolder, rows.filter(keeps))
       })
     }
-    const cachedPages = searchPageCacheRef.current.get(viewKey)
-    if (cachedPages) {
-      for (const [query, page] of cachedPages) {
-        if (!page.threads.every(keeps)) cachedPages.delete(query)
-      }
-    }
+    searchPageCacheRef.current.clear()
     removeListRow(listRowKey({ id: threadId }))
   }
 
@@ -585,6 +585,7 @@ function App(): React.JSX.Element {
   }
   function handleThreadsLabelChanged(threadIds: string[], labelId: string, applied: boolean): void {
     if (threadIds.length === 0) return
+    searchPageCacheRef.current.clear()
     refreshLabels()
     if (activeLabel && !applied && activeLabel.id === labelId) {
       const removed = new Set(threadIds)
@@ -1062,7 +1063,7 @@ function App(): React.JSX.Element {
             {selectable && displayedThreads.length > 0 && (
               <BulkActionBar
                 folder={activeFolder}
-                labels={labels}
+                labels={applicableLabels}
                 selectedRows={selectedRows}
                 allSelected={listSelection.allSelected}
                 busy={bulkBusy}
@@ -1150,7 +1151,7 @@ function App(): React.JSX.Element {
                 key={selectedThread.id}
                 thread={selectedThread}
                 folder={activeFolder}
-                labels={labels}
+                labels={applicableLabels}
                 labelRevision={labelRevision}
                 keptUnread={keptUnreadThreadId === selectedThread.id}
                 onThreadRemoved={handleThreadRemoved}

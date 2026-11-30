@@ -1082,7 +1082,9 @@
       id: 'label-receipts',
       name: 'Receipts',
       color: { backgroundColor: '#7627bb', textColor: '#ffffff' }
-    }
+    },
+    // Real Gmail lists Mailsy's parking label among the user labels.
+    { id: MAILSY_SNOOZE_LABEL, name: MAILSY_SNOOZE_LABEL }
   ]
   let mockCreatedLabelCount = 0
 

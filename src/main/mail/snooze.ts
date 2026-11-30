@@ -6,8 +6,9 @@ import { getGmailClient } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
 import { isNotFoundError } from './resilience'
+import { SNOOZE_LABEL_NAME } from '../../shared/types'
 
-export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
+export { SNOOZE_LABEL_NAME }
 
 type SnoozeSchedule = Map<string, number>
 

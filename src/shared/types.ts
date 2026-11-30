@@ -87,6 +87,8 @@ export interface MailLabel {
   messagesTotal: number
   threadsTotal: number
 }
+export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
+
 export const SESSION_EXPIRED_ERROR = 'Your Google session has expired. Sign in again.'
 export interface RecipientLines {
   to?: string

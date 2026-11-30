@@ -4901,6 +4901,67 @@ try {
       'clicking outside closes the detail labels menu',
       'the detail labels menu stayed open after an outside click'
     )
+
+    // Mailsy's parking label is written only by snooze, which also schedules
+    // the wake; neither labels menu offers it as an ordinary label.
+    await detail.getByRole('button', { name: 'Labels', exact: true }).click()
+    const detailMenu = detail.getByRole('group', { name: 'Apply labels' })
+    await detailMenu.getByRole('checkbox', { name: 'Receipts', exact: true }).waitFor({ timeout: 5000 })
+    assert(
+      (await detailMenu.getByText('Snoozed by Mailsy').count()) === 0,
+      'the detail labels menu hides the Snoozed by Mailsy label',
+      'the detail labels menu offers the Snoozed by Mailsy label'
+    )
+    await page.keyboard.press('Escape')
+    await rowBox(inbox, 'Standup notes').check()
+    await action('labels').click()
+    const bulkMenu = bar.getByRole('group', { name: 'Label selected' })
+    await bulkMenu.getByRole('button', { name: 'Apply Receipts', exact: true }).waitFor({ timeout: 5000 })
+    assert(
+      (await bulkMenu.getByText('Snoozed by Mailsy').count()) === 0,
+      'the bulk labels menu hides the Snoozed by Mailsy label',
+      'the bulk labels menu offers the Snoozed by Mailsy label'
+    )
+    await page.keyboard.press('Escape')
+    await action('clear selection').click()
+
+    // A cached search that lacked a conversation is refetched once an action
+    // makes the conversation match it again: not spam restores it to Inbox.
+    const box = page.getByRole('searchbox', { name: 'Search emails' })
+    const nimbusQuery = 'nimbus in:inbox'
+    await page.evaluate(async () => {
+      const api = window.__packagedFixtureApi ?? window.api
+      const { delta } = window.__deliverMail({ subject: 'Nimbus outage review', prepend: true })
+      await api.modifyLabels({
+        kind: 'thread', id: delta.threads[0].id, addLabelIds: ['SPAM'], removeLabelIds: ['INBOX']
+      })
+      window.__pushSync({ kind: 'reset' })
+    })
+    await box.fill(nimbusQuery)
+    await box.press('Enter')
+    await page.getByText(/results? for “nimbus in:inbox”|No (results|matches)/i).first().waitFor({ timeout: 10000 }).catch(() => {})
+    await page.waitForTimeout(400)
+    const nimbusBefore = await inbox.getByText('Nimbus outage review', { exact: true }).count()
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await rail.getByRole('button', { name: 'Spam', exact: true }).click()
+    const spamView = page.getByRole('complementary', { name: 'Spam', exact: true })
+    await rowBox(spamView, 'Nimbus outage review').check()
+    await action('not spam').click()
+    await spamView.getByText('Nimbus outage review', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
+    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+    await box.fill(nimbusQuery)
+    await box.press('Enter')
+    const restored = await inbox
+      .getByText('Nimbus outage review', { exact: true })
+      .waitFor({ timeout: 5000 })
+      .then(() => true, () => false)
+    assert(
+      nimbusBefore === 0 && restored,
+      'a cached Inbox search shows a conversation restored by not spam',
+      `the cached Inbox search missed the restored conversation (before=${nimbusBefore})`
+    )
+    await page.getByRole('button', { name: 'Clear search' }).click()
     await snapshot(page, 'bulk-actions-edge')
     return 'bulk-actions-edge'
   })
