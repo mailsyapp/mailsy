@@ -4937,6 +4937,9 @@ try {
     await inbox.getByText('Launch checklist', { exact: true }).click()
     const launchHeading = page.getByRole('heading', { name: 'Launch checklist' })
     await launchHeading.waitFor({ timeout: 10000 })
+    await detailView.getByRole('button', { name: 'reply', exact: true }).click()
+    const launchReply = detailView.locator('.body-editor')
+    await typeAtStart(launchReply, 'Keep this stale-search reply.\n\n')
     const toggleLaunchReceipts = async () => {
       await detailView.getByRole('button', { name: 'Labels', exact: true }).click()
       const labelBox = detailView
@@ -4951,9 +4954,11 @@ try {
     await page.getByText(/results? for “launch”/).waitFor({ timeout: 10000 })
     await page.waitForTimeout(400)
     assert(
-      await launchHeading.isVisible(),
-      'returning to a stale cached search keeps the open conversation open',
-      'returning to a stale cached search closed the open conversation'
+      (await launchHeading.isVisible()) &&
+        (await launchReply.count()) === 1 &&
+        (await bodyTextOf(launchReply)).includes('Keep this stale-search reply.'),
+      'returning to a stale cached search keeps the open conversation and its unsent reply',
+      'returning to a stale cached search closed the open conversation or lost its reply'
     )
     await toggleLaunchReceipts()
     await page.getByRole('button', { name: 'Clear search' }).click()

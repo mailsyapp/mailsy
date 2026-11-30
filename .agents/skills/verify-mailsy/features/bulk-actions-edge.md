@@ -36,9 +36,9 @@ external sync deltas landing on selected rows. Builds on [bulk-actions](bulk-act
   up when the same search is re-entered.
 - Returning to a stale cached search keeps the open conversation (and any
   unsent reply) open: `launch` and `checklist` are searched, Launch checklist
-  is opened from `checklist`, Receipts is toggled on and off from the detail
-  labels menu, and re-entering `launch` shows the cached rows and rechecks them
-  in the background instead of reloading the list.
+  is opened from `checklist` and an unsent reply is typed, Receipts is toggled
+  from the detail labels menu, and re-entering `launch` shows the cached rows
+  and rechecks them in the background; the reply text is still there.
 
 ## Run it
 

@@ -118,7 +118,7 @@ function App(): React.JSX.Element {
     q: string
   } | null>(null)
   const searchPageCacheRef = useRef(new Map<string, Map<string, ThreadPage>>())
-  const staleSearchPagesRef = useRef(new WeakSet<ThreadPage>())
+  const staleSearchesRef = useRef(new Set<string>())
   const [unfilteredByFolder, setUnfilteredByFolder] = useState(
     new Map<MailFolder, ThreadSummary[]>()
   )
@@ -170,6 +170,7 @@ function App(): React.JSX.Element {
     const viewCache = searchPageCacheRef.current.get(viewKey) ?? new Map<string, ThreadPage>()
     searchPageCacheRef.current.set(viewKey, viewCache)
     viewCache.set(query, page)
+    staleSearchesRef.current.delete(`${viewKey}\n${query}`)
     if (viewCache.size > 20) viewCache.delete(viewCache.keys().next().value!)
   }
   const hasMore = nextPageToken !== null
@@ -447,11 +448,8 @@ function App(): React.JSX.Element {
   function markSearchesStale(drops?: (row: ThreadSummary, view: string) => boolean): void {
     for (const [view, pages] of searchPageCacheRef.current) {
       for (const [query, page] of pages) {
-        const next = drops
-          ? { ...page, threads: page.threads.filter((row) => !drops(row, view)) }
-          : page
-        staleSearchPagesRef.current.add(next)
-        pages.set(query, next)
+        staleSearchesRef.current.add(`${view}\n${query}`)
+        if (drops) pages.set(query, { ...page, threads: page.threads.filter((row) => !drops(row, view)) })
       }
     }
   }
@@ -964,7 +962,7 @@ function App(): React.JSX.Element {
         labelId: activeLabel?.id ?? null,
         q: committedQuery
       }
-      if (staleSearchPagesRef.current.has(cached)) loadFirstPage('recheck')
+      if (staleSearchesRef.current.has(`${viewKey}\n${committedQuery}`)) loadFirstPage('recheck')
       return
     }
     loadFirstPage('load')
