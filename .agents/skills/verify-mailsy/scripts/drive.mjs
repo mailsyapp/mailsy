@@ -4925,9 +4925,42 @@ try {
     await page.keyboard.press('Escape')
     await action('clear selection').click()
 
+    // A label change marks cached searches stale; returning to one shows the
+    // cached rows and rechecks quietly, so the open conversation stays open.
+    const box = page.getByRole('searchbox', { name: 'Search emails' })
+    const detailView = page.getByRole('region', { name: 'Email content' })
+    for (const q of ['launch', 'checklist']) {
+      await box.fill(q)
+      await box.press('Enter')
+      await page.getByText(new RegExp(`results? for “${q}”`)).waitFor({ timeout: 10000 })
+    }
+    await inbox.getByText('Launch checklist', { exact: true }).click()
+    const launchHeading = page.getByRole('heading', { name: 'Launch checklist' })
+    await launchHeading.waitFor({ timeout: 10000 })
+    const toggleLaunchReceipts = async () => {
+      await detailView.getByRole('button', { name: 'Labels', exact: true }).click()
+      const labelBox = detailView
+        .getByRole('group', { name: 'Apply labels' })
+        .getByRole('checkbox', { name: 'Receipts', exact: true })
+      await labelBox.click()
+      await page.keyboard.press('Escape')
+    }
+    await toggleLaunchReceipts()
+    await box.fill('launch')
+    await box.press('Enter')
+    await page.getByText(/results? for “launch”/).waitFor({ timeout: 10000 })
+    await page.waitForTimeout(400)
+    assert(
+      await launchHeading.isVisible(),
+      'returning to a stale cached search keeps the open conversation open',
+      'returning to a stale cached search closed the open conversation'
+    )
+    await toggleLaunchReceipts()
+    await page.getByRole('button', { name: 'Clear search' }).click()
+    await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 10000 })
+
     // A cached search that lacked a conversation is refetched once an action
     // makes the conversation match it again: not spam restores it to Inbox.
-    const box = page.getByRole('searchbox', { name: 'Search emails' })
     const nimbusQuery = 'nimbus in:inbox'
     await page.evaluate(async () => {
       const api = window.__packagedFixtureApi ?? window.api
@@ -4939,8 +4972,7 @@ try {
     })
     await box.fill(nimbusQuery)
     await box.press('Enter')
-    await page.getByText(/results? for “nimbus in:inbox”|No (results|matches)/i).first().waitFor({ timeout: 10000 }).catch(() => {})
-    await page.waitForTimeout(400)
+    await page.getByText('No results for “nimbus in:inbox”', { exact: true }).waitFor({ timeout: 10000 })
     const nimbusBefore = await inbox.getByText('Nimbus outage review', { exact: true }).count()
     await page.getByRole('button', { name: 'Clear search' }).click()
     await rail.getByRole('button', { name: 'Spam', exact: true }).click()

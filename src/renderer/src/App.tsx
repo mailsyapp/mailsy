@@ -118,6 +118,7 @@ function App(): React.JSX.Element {
     q: string
   } | null>(null)
   const searchPageCacheRef = useRef(new Map<string, Map<string, ThreadPage>>())
+  const staleSearchPagesRef = useRef(new WeakSet<ThreadPage>())
   const [unfilteredByFolder, setUnfilteredByFolder] = useState(
     new Map<MailFolder, ThreadSummary[]>()
   )
@@ -443,6 +444,17 @@ function App(): React.JSX.Element {
     setThreads((prev) => prev.filter((e) => listRowKey(e) !== rowKey))
     if (selectionRef.current === rowKey) closeEmail()
   }
+  function markSearchesStale(drops?: (row: ThreadSummary, view: string) => boolean): void {
+    for (const [view, pages] of searchPageCacheRef.current) {
+      for (const [query, page] of pages) {
+        const next = drops
+          ? { ...page, threads: page.threads.filter((row) => !drops(row, view)) }
+          : page
+        staleSearchPagesRef.current.add(next)
+        pages.set(query, next)
+      }
+    }
+  }
   function handleThreadRemoved(threadId: string): void {
     invalidatePageCursor()
     const keeps = (row: ThreadSummary): boolean => row.draftId !== undefined || row.id !== threadId
@@ -453,7 +465,7 @@ function App(): React.JSX.Element {
         return new Map(prev).set(activeFolder, rows.filter(keeps))
       })
     }
-    searchPageCacheRef.current.clear()
+    markSearchesStale((row) => !keeps(row))
     removeListRow(listRowKey({ id: threadId }))
   }
 
@@ -585,10 +597,12 @@ function App(): React.JSX.Element {
   }
   function handleThreadsLabelChanged(threadIds: string[], labelId: string, applied: boolean): void {
     if (threadIds.length === 0) return
-    searchPageCacheRef.current.clear()
+    const removed = new Set(threadIds)
+    markSearchesStale(
+      applied ? undefined : (row, view) => view === `label:${labelId}` && removed.has(row.id)
+    )
     refreshLabels()
     if (activeLabel && !applied && activeLabel.id === labelId) {
-      const removed = new Set(threadIds)
       invalidatePageCursor()
       setThreads((prev) => prev.filter((row) => !removed.has(row.id)))
     }
@@ -950,6 +964,7 @@ function App(): React.JSX.Element {
         labelId: activeLabel?.id ?? null,
         q: committedQuery
       }
+      if (staleSearchPagesRef.current.has(cached)) loadFirstPage('recheck')
       return
     }
     loadFirstPage('load')
