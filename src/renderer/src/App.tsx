@@ -449,7 +449,8 @@ function App(): React.JSX.Element {
     for (const [view, pages] of searchPageCacheRef.current) {
       for (const [query, page] of pages) {
         staleSearchesRef.current.add(`${view}\n${query}`)
-        if (drops) pages.set(query, { ...page, threads: page.threads.filter((row) => !drops(row, view)) })
+        if (drops)
+          pages.set(query, { ...page, threads: page.threads.filter((row) => !drops(row, view)) })
       }
     }
   }
