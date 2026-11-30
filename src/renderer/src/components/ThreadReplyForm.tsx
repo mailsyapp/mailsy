@@ -10,6 +10,7 @@ import {
 import { useDraftAutosave } from './useDraftAutosave'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
+import { blockImplicitSubmit } from '../lib/composerForm'
 
 type ThreadReplyFormProps = {
   draft: SendEmailRequest
@@ -64,6 +65,7 @@ export function ThreadReplyForm({
     <form
       className={`composer${attach.dropping ? ' composer-dragging' : ''}`}
       onSubmit={handleSend}
+      onKeyDown={blockImplicitSubmit}
       {...(send.busy ? BLOCKED_DROP : attach.drop)}
     >
       <h2 id="composer-title">Compose email</h2>

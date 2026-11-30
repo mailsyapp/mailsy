@@ -13,6 +13,7 @@ import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { plainTextToHtml } from '../lib/emailHtml'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
+import { blockImplicitSubmit } from '../lib/composerForm'
 type DraftEditorProps = {
   row: ThreadSummary
   detail: EmailDetailData | null
@@ -88,6 +89,7 @@ function DraftForm({
     <form
       className={`composer composer-fill${attach.dropping ? ' composer-dragging' : ''}`}
       onSubmit={handleSend}
+      onKeyDown={blockImplicitSubmit}
       {...(send.busy ? BLOCKED_DROP : attach.drop)}
     >
       <h2 id="draft-editor-title">Draft</h2>
