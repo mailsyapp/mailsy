@@ -28,6 +28,7 @@ export interface BodyEditorHandle {
     html: string,
     options?: {
       focusCaret?: boolean
+      changeSource?: 'edit' | 'prefill' | 'signature'
     }
   ) => void
   removeSignatureBlock: () => void
@@ -41,7 +42,10 @@ export interface BodyEditorHandle {
 type BodyEditorProps = {
   initialHtml: string
   placeholder?: string
-  onChange: (content: { html: string; text: string }, source: 'edit' | 'prefill') => void
+  onChange: (
+    content: { html: string; text: string },
+    source: 'edit' | 'prefill' | 'signature'
+  ) => void
   onNonImageFiles: (files: File[]) => void
   onFormatState?: (state: FormatState) => void
   onRequestLink?: () => void
@@ -200,9 +204,13 @@ function eatAheadUnit(editor: HTMLDivElement, selection: Selection): boolean {
     node = node.parentElement as Node
   }
 }
-function reportNow(editor: HTMLDivElement, onChange: BodyEditorProps['onChange']): void {
+function reportNow(
+  editor: HTMLDivElement,
+  onChange: BodyEditorProps['onChange'],
+  source: 'edit' | 'prefill' | 'signature' = 'edit'
+): void {
   editor.toggleAttribute('data-empty', isVisuallyEmpty(editor))
-  onChange(readContent(editor), 'edit')
+  onChange(readContent(editor), source)
 }
 
 type FormatStateListener = ((state: FormatState) => void) | undefined
@@ -439,13 +447,14 @@ export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function
         html: string,
         options?: {
           focusCaret?: boolean
+          changeSource?: 'edit' | 'prefill' | 'signature'
         }
       ) => {
         const editor = editorRef.current
         if (!editor) return
         history.record(editor)
         insertSignatureBlockInto(editor, html, options?.focusCaret ?? true)
-        reportNow(editor, onChangeRef.current)
+        reportNow(editor, onChangeRef.current, options?.changeSource ?? 'signature')
       },
       removeSignatureBlock: () => {
         const editor = editorRef.current
@@ -453,7 +462,7 @@ export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function
         history.record(editor)
         removeSignatureBlocks(editor)
         editor.focus()
-        reportNow(editor, onChangeRef.current)
+        reportNow(editor, onChangeRef.current, 'signature')
       },
       hasSignatureBlock: () => Boolean(editorRef.current?.querySelector(SIGNATURE_OWNED_SELECTOR)),
       format: (command: FormatCommand) => {

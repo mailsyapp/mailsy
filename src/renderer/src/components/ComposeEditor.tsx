@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { RecipientFields } from './RecipientFields'
 import {
   composeRequest,
@@ -12,20 +12,38 @@ import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
 import { blockImplicitSubmit } from '../lib/composerForm'
+import { useReaction } from '../hooks/useReaction'
 type ComposeEditorProps = {
   onClose: () => void
+  attachmentWorkPendingRef: RefObject<boolean>
+  onAttachmentWorkChange: (pending: boolean) => void
   sessionSignal: AbortSignal
 }
-export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): React.JSX.Element {
+export function ComposeEditor({
+  onClose,
+  attachmentWorkPendingRef,
+  onAttachmentWorkChange,
+  sessionSignal
+}: ComposeEditorProps): React.JSX.Element {
   const [recipients, setRecipients] = useState<RecipientState>({ to: '', cc: '', bcc: '' })
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState<ComposeBody>({ html: '', text: '' })
+  const [edited, setEdited] = useState(false)
   const bodyRef = useRef<ComposerBodyHandle | null>(null)
   const [sent, setSent] = useState(false)
-  const attach = useComposerAttachments(undefined, bodyRef)
+  const attach = useComposerAttachments(undefined, bodyRef, attachmentWorkPendingRef)
+  const attachmentWorkPending = attach.adding || attach.loading
+  useReaction([attachmentWorkPending], () => {
+    attachmentWorkPendingRef.current = attachmentWorkPending
+    onAttachmentWorkChange(attachmentWorkPending)
+  })
   const request = composeRequest({ recipients, subject, body, attachments: attach.attachments })
-  const autosave = useDraftAutosave(request, undefined, true, sessionSignal)
+  const autosave = useDraftAutosave(request, undefined, edited || attach.edited, sessionSignal)
   const send = useUndoSend(sessionSignal)
+  function handleBodyChange(value: ComposeBody, source: 'edit' | 'prefill' | 'signature'): void {
+    if (source === 'edit') setEdited(true)
+    setBody(value)
+  }
   async function handleCancel(): Promise<void> {
     await autosave.flushPending()
     if (sessionSignal.aborted) return
@@ -53,15 +71,24 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
           to={recipients.to}
           cc={recipients.cc}
           bcc={recipients.bcc}
-          onChange={(patch) => setRecipients({ ...recipients, ...patch })}
+          onChange={(patch) => {
+            setEdited(true)
+            setRecipients({ ...recipients, ...patch })
+          }}
         />
 
         <label className="composerField">
           <span>Subject</span>
-          <input value={subject} onChange={(event) => setSubject(event.target.value)} />
+          <input
+            value={subject}
+            onChange={(event) => {
+              setEdited(true)
+              setSubject(event.target.value)
+            }}
+          />
         </label>
 
-        <ComposerBody ref={bodyRef} attach={attach} onBodyChange={setBody} autoSignature />
+        <ComposerBody ref={bodyRef} attach={attach} onBodyChange={handleBodyChange} autoSignature />
       </div>
 
       {send.error && <p role="alert">{send.error}</p>}

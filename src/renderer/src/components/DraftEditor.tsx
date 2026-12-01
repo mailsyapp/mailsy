@@ -121,7 +121,7 @@ function DraftForm({
           attach={attach}
           initialHtml={initialHtml}
           onBodyChange={(value, source) => {
-            if (source === 'edit') setEdited(true)
+            if (source !== 'prefill') setEdited(true)
             setBody(value)
           }}
         />

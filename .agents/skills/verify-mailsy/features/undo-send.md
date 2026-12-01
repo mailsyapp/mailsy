@@ -7,6 +7,7 @@ Send holds the message for five seconds, and the notice counts the seconds down.
 - `undo-pending-send` restores the recipient, subject, and body without sending.
 - `send-after-delay` delivers the message exactly once when the window expires.
 - `keep-draft-on-leave` lets the user reopen the unsent message from Drafts.
+- `compose-during-send` opens a blank fresh composer during the hold while the pending send still completes.
 
 ## How to get to it (user POV)
 
@@ -24,6 +25,7 @@ Preconditions:
 - **Undo.** Run `node scripts/drive.mjs --feature undo-send --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. It checks that Undo returns an editable message and sends nothing for new compose, reopened drafts, replies, and forwards.
 - **Leave and reopen.** The same run navigates to Drafts during a hold and checks that the message can be reopened without having been sent.
 - **Expire.** The run lets the final message send, reads back one matching outbox record, and saves screenshots of the banner, restored draft, and sent confirmation.
+- **Compose during send.** The same run starts a new message, holds it, presses `Compose`, checks that a blank composer opens, fast-forwards the clock, and reads back the original pending send in the outbox.
 
 ## Gotchas
 

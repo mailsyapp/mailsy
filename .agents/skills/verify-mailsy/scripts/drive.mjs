@@ -71,7 +71,8 @@ const KEYS = {
   lineEnd: MAC ? 'Meta+ArrowRight' : 'End',
   selectLineStart: MAC ? 'Shift+Meta+ArrowLeft' : 'Shift+Home',
   selectLineEnd: MAC ? 'Shift+Meta+ArrowRight' : 'Shift+End',
-  selectAll: MAC ? 'Meta+a' : 'Control+a'
+  selectAll: MAC ? 'Meta+a' : 'Control+a',
+  undo: MAC ? 'Meta+z' : 'Control+z'
 }
 
 // Checkbox state flips asynchronously after the boundary write resolves
@@ -1300,6 +1301,38 @@ try {
       'expiry delivers exactly once with the original contents using atomic draft send',
       'expiry lost the message or sent more than once'
     )
+
+    const beforeComposeDuringSend = (await outbox()).length
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await to.fill('compose-during-send@example.com')
+    await subject.fill('Compose during a pending send')
+    await editor.fill('This message keeps sending after a fresh compose opens.')
+    await hold()
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await subject.waitFor({ timeout: 5000 })
+    const pendingReplacementTo = await to.inputValue()
+    const pendingReplacementSubject = await subject.inputValue()
+    assert(
+      pendingReplacementTo === '' && pendingReplacementSubject === '',
+      `Compose during a pending send opens a blank composer (${JSON.stringify([pendingReplacementTo, pendingReplacementSubject])})`,
+      'Compose during a pending send kept the sending composer instead of starting fresh'
+    )
+    await outgoingUndo.waitFor({ timeout: 5000 })
+    await page.clock.fastForward(5500)
+    await page.waitForFunction(
+      (count) => window.__sent.length === count,
+      beforeComposeDuringSend + 1,
+      { timeout: 5000 }
+    )
+    const sentDuringFreshCompose = await outbox()
+    const pendingRecord = sentDuringFreshCompose[beforeComposeDuringSend]
+    assert(
+      pendingRecord?.to === 'compose-during-send@example.com' &&
+        pendingRecord.subject === 'Compose during a pending send' &&
+        pendingRecord.body.includes('This message keeps sending after a fresh compose opens.'),
+      'the pending send still completes after Compose opens a fresh draft',
+      'starting a fresh compose cancelled or corrupted the pending send'
+    )
     await snapshot(page, 'undo-send')
     return 'undo-send'
   })
@@ -1335,6 +1368,28 @@ try {
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
     const reopenedTo = await content.locator('.composerField input').first().inputValue()
     assert(reopenedTo === '', `reopened composer starts blank (${reopenedTo})`, 'discarded fields survived into the fresh composer')
+    // Compose is a fresh-start entry point even when the open composer already
+    // holds a draft: the old contents autosave, and the replacement is blank.
+    await content.locator('.composerField input').first().fill('parked@example.com')
+    await content.locator('.composerField input').nth(1).fill('Parked while composing')
+    await content.locator('.body-editor').fill('This draft is parked by starting another email.')
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    const replacementTo = await content.locator('.composerField input').first().inputValue()
+    const replacementSubject = await content.locator('.composerField input').nth(1).inputValue()
+    assert(
+      replacementTo === '' && replacementSubject === '',
+      `Compose during drafting opens a blank composer (${JSON.stringify([replacementTo, replacementSubject])})`,
+      'Compose during drafting kept the old composer instead of starting fresh'
+    )
+    await page.waitForFunction(() =>
+      window.__draftSaves.some((save) =>
+        save.to === 'parked@example.com' &&
+        save.subject === 'Parked while composing' &&
+        save.body.includes('This draft is parked by starting another email.')
+      )
+    , null, { timeout: 10000 })
+    assert(true, 'the replaced draft autosaves before the fresh composer continues', 'the replaced draft did not autosave')
     await content.locator('.composerField input').first().fill('ada@example.com')
     await content.locator('.composerField input').nth(1).fill('Fresh note from Mailsy')
     await content.locator('.body-editor').fill('First message sent from the fresh composer.')
@@ -2028,6 +2083,58 @@ try {
     await page.getByRole('button', { name: 'Compose', exact: true }).click()
     const content = page.getByRole('region', { name: 'Email content' })
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    // A compose restart waits for an in-flight file read, then autosaves the
+    // completed attachment instead of parking the draft without it.
+    await content.locator('.composerField input').first().fill('pending-file@example.com')
+    await content.locator('.composerField input').nth(1).fill('Restart after pending attachment')
+    await page.waitForFunction(() => {
+      const send = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')
+      return send?.disabled === false
+    }, null, { timeout: 10000 })
+    await page.evaluate(() => {
+      const original = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = function () {
+        if (this.name !== 'slow-restart.txt') return original.call(this)
+        return new Promise((resolve) => {
+          window.__releaseSlowAttachment = () => {
+            File.prototype.arrayBuffer = original
+            resolve(original.call(this))
+          }
+        })
+      }
+    })
+    await page.evaluate(() => {
+      const form = document.querySelector('form.composer')
+      const dt = new DataTransfer()
+      dt.items.add(new File(['slow attachment'], 'slow-restart.txt', { type: 'text/plain' }))
+      form.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }))
+    })
+    await page.waitForFunction(() => {
+      const send = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')
+      return send?.disabled === true
+    }, null, { timeout: 10000 })
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await page.waitForTimeout(250)
+    const deferredSubject = await content.locator('.composerField input').nth(1).inputValue()
+    assert(
+      deferredSubject === 'Restart after pending attachment',
+      'Compose waits for the in-flight attachment before restarting',
+      'Compose replaced the composer before its file finished loading'
+    )
+    await page.evaluate(() => window.__releaseSlowAttachment())
+    await page.waitForFunction(() => {
+      const inputs = [...document.querySelectorAll('.composerField input')]
+      return inputs[0]?.value === '' && inputs[1]?.value === ''
+    }, null, { timeout: 10000 })
+    assert(true, 'the queued compose restart opens a blank composer once the file lands', 'the queued compose restart never opened a blank composer')
+    await page.waitForFunction(() =>
+      window.__draftSaves.some((save) =>
+        save.to === 'pending-file@example.com' &&
+        save.subject === 'Restart after pending attachment' &&
+        save.attachments?.some((attachment) => attachment.filename === 'slow-restart.txt')
+      )
+    , null, { timeout: 10000 })
+    assert(true, 'the replaced draft autosaves with the completed attachment', 'the replaced draft autosaved without its attachment')
     // Drag entrance, hover state first: the form draws the dashed outline
     // while a file drag hovers over the whole composer box.
     await page.evaluate(() => {
@@ -4859,15 +4966,94 @@ try {
       'the auto-inserted body carries the stored text',
       'the auto-insert left the body empty'
     )
-    // The autosave round trip: the block rides the draft payload...
+    // Restarting an untouched signature-only composer parks no signature-only
+    // draft; the replacement auto-inserts the same block as fresh baseline.
+    const savesBeforeSignatureRestart = await page.evaluate(() => (window.__draftSaves ?? []).length)
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await waitForPressed(
+      toggle,
+      'true',
+      'the replacement composer auto-inserts the stored signature',
+      'the replacement auto-insert did not happen'
+    )
+    // Typing inside the auto-inserted signature is still a user edit: a
+    // compose restart parks that modified signature instead of dropping it.
     const autoBody = content.getByRole('textbox', { name: 'Message', exact: true })
+    await autoBody.evaluate((editor) => {
+      const signature = editor.querySelector('.mailsy-signature')
+      const target = [...signature.childNodes].find((node) =>
+        node.textContent.includes('Analytical Engine Dept.')
+      )
+      const range = document.createRange()
+      range.setStart(target, target.textContent.length)
+      range.collapse(true)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      editor.focus()
+    })
+    await page.keyboard.type(' edited')
+    assert(
+      await autoBody.evaluate((editor) =>
+        editor.querySelector('.mailsy-signature').textContent.includes('edited')
+      ),
+      'typing lands inside the auto-inserted signature',
+      'the signature-edit regression precondition was not met'
+    )
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await waitForPressed(
+      toggle,
+      'true',
+      'the edited-signature replacement auto-inserts the stored signature',
+      'the edited-signature replacement auto-insert did not happen'
+    )
+    await page.waitForFunction((count) =>
+      (window.__draftSaves ?? []).length === count + 1 &&
+      window.__draftSaves.some((save) =>
+        String(save.bodyHtml ?? '').includes('edited') &&
+        String(save.bodyHtml ?? '').includes('mailsy-signature')
+      )
+    , savesBeforeSignatureRestart, { timeout: 10000 })
+    assert(
+      true,
+      'a compose restart autosaves user edits made inside the signature',
+      'the edited signature draft was not autosaved'
+    )
+    const savesAfterEditedSignatureRestart = savesBeforeSignatureRestart + 1
+    // Undoing the automatic insertion returns the composer to empty; that
+    // empty state must not become a blank draft when Compose starts over.
+    // StrictMode's dev-only effect replay clears this programmatic insertion
+    // from editor history, so the keyboard undo proof is packaged-tier only.
+    if (EXECUTABLE) {
+      await autoBody.focus()
+      await page.keyboard.press(KEYS.undo)
+      assert(
+        (await autoBody.innerHTML()) === '',
+        'undo removes the automatic signature insertion',
+        `undo did not restore the empty composer: ${await autoBody.innerHTML()}`
+      )
+      await page.getByRole('button', { name: 'Compose', exact: true }).click()
+      await waitForPressed(
+        toggle,
+        'true',
+        'the post-undo replacement auto-inserts the stored signature',
+        'the post-undo replacement auto-insert did not happen'
+      )
+      await page.waitForTimeout(250)
+      assert(
+        (await page.evaluate(() => (window.__draftSaves ?? []).length)) ===
+          savesAfterEditedSignatureRestart,
+        'undoing the automatic signature then restarting saves no blank draft',
+        'undoing the automatic signature parked a blank draft'
+      )
+    }
+    // The autosave round trip: the block rides the draft payload...
     const firstSignatureHtml = await autoBody.innerHTML()
     const signatureOffset = () => autoBody.evaluate((editor) =>
       editor.querySelector('.mailsy-signature').getBoundingClientRect().top -
         editor.getBoundingClientRect().top
     )
     const firstSignatureOffset = await signatureOffset()
-    const savesBeforeRemoval = await page.evaluate(() => (window.__draftSaves ?? []).length)
     await toggle.click()
     assert(
       (await autoBody.innerHTML()) === '' &&
@@ -4879,8 +5065,8 @@ try {
     )
     await page.waitForTimeout(2500)
     assert(
-      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesBeforeRemoval,
-      'an untouched signature toggled off saves no draft after 2500ms',
+      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesAfterEditedSignatureRestart,
+      'an untouched signature restart or removal saves no draft after 2500ms',
       'an empty draft was autosaved after signature removal'
     )
     await snapshot(page, 'signature-empty')
