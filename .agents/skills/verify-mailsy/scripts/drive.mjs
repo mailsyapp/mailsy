@@ -1300,6 +1300,38 @@ try {
       'expiry delivers exactly once with the original contents using atomic draft send',
       'expiry lost the message or sent more than once'
     )
+
+    const beforeComposeDuringSend = (await outbox()).length
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await to.fill('compose-during-send@example.com')
+    await subject.fill('Compose during a pending send')
+    await editor.fill('This message keeps sending after a fresh compose opens.')
+    await hold()
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await subject.waitFor({ timeout: 5000 })
+    const pendingReplacementTo = await to.inputValue()
+    const pendingReplacementSubject = await subject.inputValue()
+    assert(
+      pendingReplacementTo === '' && pendingReplacementSubject === '',
+      `Compose during a pending send opens a blank composer (${JSON.stringify([pendingReplacementTo, pendingReplacementSubject])})`,
+      'Compose during a pending send kept the sending composer instead of starting fresh'
+    )
+    await outgoingUndo.waitFor({ timeout: 5000 })
+    await page.clock.fastForward(5500)
+    await page.waitForFunction(
+      (count) => window.__sent.length === count,
+      beforeComposeDuringSend + 1,
+      { timeout: 5000 }
+    )
+    const sentDuringFreshCompose = await outbox()
+    const pendingRecord = sentDuringFreshCompose[beforeComposeDuringSend]
+    assert(
+      pendingRecord?.to === 'compose-during-send@example.com' &&
+        pendingRecord.subject === 'Compose during a pending send' &&
+        pendingRecord.body.includes('This message keeps sending after a fresh compose opens.'),
+      'the pending send still completes after Compose opens a fresh draft',
+      'starting a fresh compose cancelled or corrupted the pending send'
+    )
     await snapshot(page, 'undo-send')
     return 'undo-send'
   })
@@ -1335,6 +1367,28 @@ try {
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
     const reopenedTo = await content.locator('.composerField input').first().inputValue()
     assert(reopenedTo === '', `reopened composer starts blank (${reopenedTo})`, 'discarded fields survived into the fresh composer')
+    // Compose is a fresh-start entry point even when the open composer already
+    // holds a draft: the old contents autosave, and the replacement is blank.
+    await content.locator('.composerField input').first().fill('parked@example.com')
+    await content.locator('.composerField input').nth(1).fill('Parked while composing')
+    await content.locator('.body-editor').fill('This draft is parked by starting another email.')
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    const replacementTo = await content.locator('.composerField input').first().inputValue()
+    const replacementSubject = await content.locator('.composerField input').nth(1).inputValue()
+    assert(
+      replacementTo === '' && replacementSubject === '',
+      `Compose during drafting opens a blank composer (${JSON.stringify([replacementTo, replacementSubject])})`,
+      'Compose during drafting kept the old composer instead of starting fresh'
+    )
+    await page.waitForFunction(() =>
+      window.__draftSaves.some((save) =>
+        save.to === 'parked@example.com' &&
+        save.subject === 'Parked while composing' &&
+        save.body.includes('This draft is parked by starting another email.')
+      )
+    , null, { timeout: 10000 })
+    assert(true, 'the replaced draft autosaves before the fresh composer continues', 'the replaced draft did not autosave')
     await content.locator('.composerField input').first().fill('ada@example.com')
     await content.locator('.composerField input').nth(1).fill('Fresh note from Mailsy')
     await content.locator('.body-editor').fill('First message sent from the fresh composer.')

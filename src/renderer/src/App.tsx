@@ -62,6 +62,7 @@ function App(): React.JSX.Element {
   const [activeLabel, setActiveLabel] = useState<MailLabel | null>(null)
   const [labels, setLabels] = useState<MailLabel[]>([])
   const [composing, setComposing] = useState(false)
+  const [composeSession, setComposeSession] = useState(0)
   const [draftDiscard, setDraftDiscard] = useState<{
     rowKey: string
     error: string | null
@@ -138,8 +139,8 @@ function App(): React.JSX.Element {
   const hasPendingInput = searchInput.trim() !== committedQuery
   const selectedKey = opened ? listRowKey(opened.row) : null
   function openCompose(): void {
-    if (composing) return
     closeEmail()
+    setComposeSession((session) => session + 1)
     setComposing(true)
   }
   function closeEmail(): void {
@@ -1010,7 +1011,11 @@ function App(): React.JSX.Element {
 
         <section className="email-content" aria-label="Email content">
           {composing ? (
-            <ComposeEditor onClose={closeEmail} sessionSignal={sessionAbortRef.current.signal} />
+            <ComposeEditor
+              key={composeSession}
+              onClose={closeEmail}
+              sessionSignal={sessionAbortRef.current.signal}
+            />
           ) : selectedThread ? (
             selectedIsDraft ? (
               <DraftEditor
