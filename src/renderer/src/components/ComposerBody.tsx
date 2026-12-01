@@ -13,7 +13,10 @@ export interface ComposerBodyHandle {
 }
 type ComposerBodyProps = {
   attach: ComposerAttachments
-  onBodyChange: (body: { html: string; text: string }, source: 'edit' | 'prefill') => void
+  onBodyChange: (
+    body: { html: string; text: string },
+    source: 'edit' | 'prefill' | 'signature'
+  ) => void
   initialHtml?: string
   remountKey?: string | number
   autoSignature?: boolean
@@ -49,7 +52,7 @@ export const ComposerBody = forwardRef<ComposerBodyHandle, ComposerBodyProps>(fu
         html: string
         text: string
       },
-      source: 'edit' | 'prefill'
+      source: 'edit' | 'prefill' | 'signature'
     ) => {
       setSignaturePresent(editorRef.current?.hasSignatureBlock() ?? false)
       onBodyChange(content, source)
@@ -61,7 +64,10 @@ export const ComposerBody = forwardRef<ComposerBodyHandle, ComposerBodyProps>(fu
     if ((initialHtml ?? '').trim() !== '') return
     const stored = loadSignature()
     if (stored.trim() === '') return
-    editorRef.current?.insertSignatureBlock(plainTextToHtml(stored), { focusCaret: false })
+    editorRef.current?.insertSignatureBlock(plainTextToHtml(stored), {
+      focusCaret: false,
+      changeSource: 'prefill'
+    })
   })
   return (
     <>

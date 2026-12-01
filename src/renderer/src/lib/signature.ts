@@ -17,14 +17,3 @@ export function saveSignature(text: string): void {
     return
   }
 }
-
-export function hasContentOutsideSignature(html: string): boolean {
-  const template = document.createElement('template')
-  template.innerHTML = html
-  for (const block of template.content.querySelectorAll(SIGNATURE_BLOCK_SELECTOR)) block.remove()
-  if ((template.content.textContent ?? '').trim() !== '') return true
-  return (
-    template.content.querySelector('img, video, audio, iframe, object, embed, input, table, hr') !==
-    null
-  )
-}

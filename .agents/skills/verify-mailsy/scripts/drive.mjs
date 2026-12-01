@@ -4975,8 +4975,51 @@ try {
       'the replacement composer auto-inserts the stored signature',
       'the replacement auto-insert did not happen'
     )
-    // The autosave round trip: the block rides the draft payload...
+    // Typing inside the auto-inserted signature is still a user edit: a
+    // compose restart parks that modified signature instead of dropping it.
     const autoBody = content.getByRole('textbox', { name: 'Message', exact: true })
+    await autoBody.evaluate((editor) => {
+      const signature = editor.querySelector('.mailsy-signature')
+      const target = [...signature.childNodes].find((node) =>
+        node.textContent.includes('Analytical Engine Dept.')
+      )
+      const range = document.createRange()
+      range.setStart(target, target.textContent.length)
+      range.collapse(true)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      editor.focus()
+    })
+    await page.keyboard.type(' edited')
+    assert(
+      await autoBody.evaluate((editor) =>
+        editor.querySelector('.mailsy-signature').textContent.includes('edited')
+      ),
+      'typing lands inside the auto-inserted signature',
+      'the signature-edit regression precondition was not met'
+    )
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await waitForPressed(
+      toggle,
+      'true',
+      'the edited-signature replacement auto-inserts the stored signature',
+      'the edited-signature replacement auto-insert did not happen'
+    )
+    await page.waitForFunction((count) =>
+      (window.__draftSaves ?? []).length === count + 1 &&
+      window.__draftSaves.some((save) =>
+        String(save.bodyHtml ?? '').includes('edited') &&
+        String(save.bodyHtml ?? '').includes('mailsy-signature')
+      )
+    , savesBeforeSignatureRestart, { timeout: 10000 })
+    assert(
+      true,
+      'a compose restart autosaves user edits made inside the signature',
+      'the edited signature draft was not autosaved'
+    )
+    const savesAfterEditedSignatureRestart = savesBeforeSignatureRestart + 1
+    // The autosave round trip: the block rides the draft payload...
     const firstSignatureHtml = await autoBody.innerHTML()
     const signatureOffset = () => autoBody.evaluate((editor) =>
       editor.querySelector('.mailsy-signature').getBoundingClientRect().top -
@@ -4994,7 +5037,7 @@ try {
     )
     await page.waitForTimeout(2500)
     assert(
-      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesBeforeSignatureRestart,
+      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesAfterEditedSignatureRestart,
       'an untouched signature restart or removal saves no draft after 2500ms',
       'an empty draft was autosaved after signature removal'
     )

@@ -12,7 +12,6 @@ import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
 import { blockImplicitSubmit } from '../lib/composerForm'
-import { hasContentOutsideSignature } from '../lib/signature'
 import { useReaction } from '../hooks/useReaction'
 type ComposeEditorProps = {
   onClose: () => void
@@ -41,8 +40,8 @@ export function ComposeEditor({
   const request = composeRequest({ recipients, subject, body, attachments: attach.attachments })
   const autosave = useDraftAutosave(request, undefined, edited || attach.edited, sessionSignal)
   const send = useUndoSend(sessionSignal)
-  function handleBodyChange(value: ComposeBody, source: 'edit' | 'prefill'): void {
-    if (source === 'edit' && hasContentOutsideSignature(value.html)) setEdited(true)
+  function handleBodyChange(value: ComposeBody, source: 'edit' | 'prefill' | 'signature'): void {
+    if (source === 'edit') setEdited(true)
     setBody(value)
   }
   async function handleCancel(): Promise<void> {

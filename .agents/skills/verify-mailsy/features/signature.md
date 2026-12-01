@@ -8,6 +8,7 @@ The signature is one stored text every composer can add to a message. The text p
 - `signature-edit` opens an inline editor for the stored text on the row: empty storage turns the first toggle into the editor (the text is born there), saving persists it, and saving while a block is present re-applies the new text in place of the old one.
 - `signature-auto` inserts the stored signature into every fresh compose automatically; a draft or a reply — which already carry their own content — never receive an unasked block.
 - `signature-restart-empty` treats an untouched auto-inserted signature as fresh-compose baseline: pressing Compose again starts over without parking a signature-only draft.
+- `signature-restart-edit` treats text typed inside the auto-inserted signature as a user edit: pressing Compose again starts over only after autosaving the modified signature draft.
 - `signature-roundtrip` carries the block through the autosave and the Drafts-folder restore (the reopened editor re-derives the pressed state from the stored html), and the send records it in both body forms.
 
 ## How to get to it (user POV)
@@ -30,7 +31,7 @@ Run `node scripts/drive.mjs --feature signature --run-id "$RUN_ID" --port "$VERI
 - **Toggle + typing.** The toggle inserts the block (pressed, body shows it); typing at the body start keeps the block at the end.
 - **Body boundary regression.** Click the body, press Ctrl+Home, type text, and toggle off: only the signature disappears. Capture `signature-removed` before restoring the signature for send.
 - **Send proof.** The outbox record carries the signature in both forms — `body` (plain text) and `bodyHtml` with the `mailsy-signature` block.
-- **Auto-insert.** A second fresh compose opens with the block already present, no toggle click. Pressing Compose again before any real edit still saves no signature-only draft, and the replacement auto-inserts the same baseline.
+- **Auto-insert.** A second fresh compose opens with the block already present, no toggle click. Pressing Compose again before any real edit still saves no signature-only draft, and the replacement auto-inserts the same baseline. Typing inside that baseline signature and pressing Compose again autosaves the modified signature draft before the blank replacement opens.
 - **Untouched removal.** Toggle the auto-inserted signature off without typing: the editor HTML is empty and its placeholder returns. After 2500ms the draft-save count is unchanged (`signature-empty`). Toggle on again: HTML and signature offset match the first insertion (`signature-reinserted`). Normal typing at the insertion caret also survives toggling off.
 - **Draft round trip.** The signed compose autosaves (`__draftSaves` grows); the Drafts row reopens with the block and its pressed state restored; toggling off clears this message only (storage keeps the text); the send carries no signature.
 - **Reply surface.** The reply composer starts unpressed, the toggle appends after the quote, and the send keeps `gmail_quote_container` beside the `mailsy-signature` block.
