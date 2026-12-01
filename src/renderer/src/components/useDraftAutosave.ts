@@ -13,6 +13,24 @@ import type {
 type AutosaveFields = Omit<SaveDraftRequest, 'draftId' | 'expectedMessageId' | 'copyOnConflict'>
 const AUTOSAVE_DEBOUNCE_MS = 1200
 const STALE_REFS_ERROR = 'Reload this draft before saving further unresolved attachments.'
+function hasDraftContent(fields: AutosaveFields): boolean {
+  if (
+    fields.to.trim() !== '' ||
+    (fields.cc ?? '').trim() !== '' ||
+    (fields.bcc ?? '').trim() !== '' ||
+    fields.subject.trim() !== '' ||
+    fields.body.trim() !== '' ||
+    (fields.attachments?.length ?? 0) > 0
+  )
+    return true
+  if (!fields.bodyHtml) return false
+  const template = document.createElement('template')
+  template.innerHTML = fields.bodyHtml
+  return (
+    template.content.querySelector('img, video, audio, iframe, object, embed, input, table, hr') !==
+    null
+  )
+}
 export interface DraftAutosave {
   flushPending: () => Promise<void>
   saveForSend: (
@@ -60,6 +78,10 @@ export function useDraftAutosave(
         if (staleRefsRef.current && writtenFields.retainAttachments?.refs.length)
           throw new Error(STALE_REFS_ERROR)
         const target = draftRef.current
+        if (!target && !hasDraftContent(writtenFields)) {
+          lastSavedRef.current = written
+          return
+        }
         setStatus('saving')
         return window.api
           .saveDraft({

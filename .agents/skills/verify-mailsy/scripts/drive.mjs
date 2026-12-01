@@ -71,7 +71,8 @@ const KEYS = {
   lineEnd: MAC ? 'Meta+ArrowRight' : 'End',
   selectLineStart: MAC ? 'Shift+Meta+ArrowLeft' : 'Shift+Home',
   selectLineEnd: MAC ? 'Shift+Meta+ArrowRight' : 'Shift+End',
-  selectAll: MAC ? 'Meta+a' : 'Control+a'
+  selectAll: MAC ? 'Meta+a' : 'Control+a',
+  undo: MAC ? 'Meta+z' : 'Control+z'
 }
 
 // Checkbox state flips asynchronously after the boundary write resolves
@@ -5019,6 +5020,33 @@ try {
       'the edited signature draft was not autosaved'
     )
     const savesAfterEditedSignatureRestart = savesBeforeSignatureRestart + 1
+    // Undoing the automatic insertion returns the composer to empty; that
+    // empty state must not become a blank draft when Compose starts over.
+    // StrictMode's dev-only effect replay clears this programmatic insertion
+    // from editor history, so the keyboard undo proof is packaged-tier only.
+    if (EXECUTABLE) {
+      await autoBody.focus()
+      await page.keyboard.press(KEYS.undo)
+      assert(
+        (await autoBody.innerHTML()) === '',
+        'undo removes the automatic signature insertion',
+        `undo did not restore the empty composer: ${await autoBody.innerHTML()}`
+      )
+      await page.getByRole('button', { name: 'Compose', exact: true }).click()
+      await waitForPressed(
+        toggle,
+        'true',
+        'the post-undo replacement auto-inserts the stored signature',
+        'the post-undo replacement auto-insert did not happen'
+      )
+      await page.waitForTimeout(250)
+      assert(
+        (await page.evaluate(() => (window.__draftSaves ?? []).length)) ===
+          savesAfterEditedSignatureRestart,
+        'undoing the automatic signature then restarting saves no blank draft',
+        'undoing the automatic signature parked a blank draft'
+      )
+    }
     // The autosave round trip: the block rides the draft payload...
     const firstSignatureHtml = await autoBody.innerHTML()
     const signatureOffset = () => autoBody.evaluate((editor) =>

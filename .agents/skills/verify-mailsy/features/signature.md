@@ -7,7 +7,7 @@ The signature is one stored text every composer can add to a message. The text p
 - `signature-toggle` adds or removes the marked signature block at the body's end; the button reads the body (pressed state), so hand-deleting the block is as legitimate as the remove click and the state follows either.
 - `signature-edit` opens an inline editor for the stored text on the row: empty storage turns the first toggle into the editor (the text is born there), saving persists it, and saving while a block is present re-applies the new text in place of the old one.
 - `signature-auto` inserts the stored signature into every fresh compose automatically; a draft or a reply — which already carry their own content — never receive an unasked block.
-- `signature-restart-empty` treats an untouched auto-inserted signature as fresh-compose baseline: pressing Compose again starts over without parking a signature-only draft.
+- `signature-restart-empty` treats an untouched auto-inserted signature as fresh-compose baseline: pressing Compose again starts over without parking a signature-only draft, including after undoing the insertion back to an empty composer.
 - `signature-restart-edit` treats text typed inside the auto-inserted signature as a user edit: pressing Compose again starts over only after autosaving the modified signature draft.
 - `signature-roundtrip` carries the block through the autosave and the Drafts-folder restore (the reopened editor re-derives the pressed state from the stored html), and the send records it in both body forms.
 
