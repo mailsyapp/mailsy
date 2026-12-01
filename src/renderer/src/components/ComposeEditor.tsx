@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { RecipientFields } from './RecipientFields'
 import {
   composeRequest,
@@ -13,18 +13,31 @@ import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
 import { blockImplicitSubmit } from '../lib/composerForm'
 import { hasContentOutsideSignature } from '../lib/signature'
+import { useReaction } from '../hooks/useReaction'
 type ComposeEditorProps = {
   onClose: () => void
+  attachmentWorkPendingRef: RefObject<boolean>
+  onAttachmentWorkChange: (pending: boolean) => void
   sessionSignal: AbortSignal
 }
-export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): React.JSX.Element {
+export function ComposeEditor({
+  onClose,
+  attachmentWorkPendingRef,
+  onAttachmentWorkChange,
+  sessionSignal
+}: ComposeEditorProps): React.JSX.Element {
   const [recipients, setRecipients] = useState<RecipientState>({ to: '', cc: '', bcc: '' })
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState<ComposeBody>({ html: '', text: '' })
   const [edited, setEdited] = useState(false)
   const bodyRef = useRef<ComposerBodyHandle | null>(null)
   const [sent, setSent] = useState(false)
-  const attach = useComposerAttachments(undefined, bodyRef)
+  const attach = useComposerAttachments(undefined, bodyRef, attachmentWorkPendingRef)
+  const attachmentWorkPending = attach.adding || attach.loading
+  useReaction([attachmentWorkPending], () => {
+    attachmentWorkPendingRef.current = attachmentWorkPending
+    onAttachmentWorkChange(attachmentWorkPending)
+  })
   const request = composeRequest({ recipients, subject, body, attachments: attach.attachments })
   const autosave = useDraftAutosave(request, undefined, edited || attach.edited, sessionSignal)
   const send = useUndoSend(sessionSignal)

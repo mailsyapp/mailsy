@@ -2082,6 +2082,58 @@ try {
     await page.getByRole('button', { name: 'Compose', exact: true }).click()
     const content = page.getByRole('region', { name: 'Email content' })
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    // A compose restart waits for an in-flight file read, then autosaves the
+    // completed attachment instead of parking the draft without it.
+    await content.locator('.composerField input').first().fill('pending-file@example.com')
+    await content.locator('.composerField input').nth(1).fill('Restart after pending attachment')
+    await page.waitForFunction(() => {
+      const send = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')
+      return send?.disabled === false
+    }, null, { timeout: 10000 })
+    await page.evaluate(() => {
+      const original = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = function () {
+        if (this.name !== 'slow-restart.txt') return original.call(this)
+        return new Promise((resolve) => {
+          window.__releaseSlowAttachment = () => {
+            File.prototype.arrayBuffer = original
+            resolve(original.call(this))
+          }
+        })
+      }
+    })
+    await page.evaluate(() => {
+      const form = document.querySelector('form.composer')
+      const dt = new DataTransfer()
+      dt.items.add(new File(['slow attachment'], 'slow-restart.txt', { type: 'text/plain' }))
+      form.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }))
+    })
+    await page.waitForFunction(() => {
+      const send = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Send')
+      return send?.disabled === true
+    }, null, { timeout: 10000 })
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await page.waitForTimeout(250)
+    const deferredSubject = await content.locator('.composerField input').nth(1).inputValue()
+    assert(
+      deferredSubject === 'Restart after pending attachment',
+      'Compose waits for the in-flight attachment before restarting',
+      'Compose replaced the composer before its file finished loading'
+    )
+    await page.evaluate(() => window.__releaseSlowAttachment())
+    await page.waitForFunction(() => {
+      const inputs = [...document.querySelectorAll('.composerField input')]
+      return inputs[0]?.value === '' && inputs[1]?.value === ''
+    }, null, { timeout: 10000 })
+    assert(true, 'the queued compose restart opens a blank composer once the file lands', 'the queued compose restart never opened a blank composer')
+    await page.waitForFunction(() =>
+      window.__draftSaves.some((save) =>
+        save.to === 'pending-file@example.com' &&
+        save.subject === 'Restart after pending attachment' &&
+        save.attachments?.some((attachment) => attachment.filename === 'slow-restart.txt')
+      )
+    , null, { timeout: 10000 })
+    assert(true, 'the replaced draft autosaves with the completed attachment', 'the replaced draft autosaved without its attachment')
     // Drag entrance, hover state first: the form draws the dashed outline
     // while a file drag hovers over the whole composer box.
     await page.evaluate(() => {

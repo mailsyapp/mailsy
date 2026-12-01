@@ -65,17 +65,22 @@ export function useComposerAttachments(
 
   bodyEditorRef?: RefObject<{
     insertImages: (files: File[]) => Promise<void>
-  } | null>
+  } | null>,
+  attachmentWorkPendingRef?: RefObject<boolean>
 ): ComposerAttachments {
   const [attachments, setAttachments] = useState<ComposeAttachment[]>([])
   const [error, setError] = useState<string | null>(null)
   const [edited, setEdited] = useState(false)
   const [picking, setPicking] = useState(false)
   const [pendingFiles, setPendingFiles] = useState(0)
-  const trackFiles = useCallback(<T>(work: Promise<T>): Promise<T> => {
-    setPendingFiles((count) => count + 1)
-    return work.finally(() => setPendingFiles((count) => count - 1))
-  }, [])
+  const trackFiles = useCallback(
+    <T>(work: Promise<T>): Promise<T> => {
+      if (attachmentWorkPendingRef) attachmentWorkPendingRef.current = true
+      setPendingFiles((count) => count + 1)
+      return work.finally(() => setPendingFiles((count) => count - 1))
+    },
+    [attachmentWorkPendingRef]
+  )
   const [loading, setLoading] = useState(Boolean(prefill?.refs.length))
   const [failed, setFailed] = useState<MessageAttachmentRef[]>([])
   const [unresolved, setUnresolved] = useState(prefill?.refs ?? [])
@@ -94,6 +99,7 @@ export function useComposerAttachments(
   }, [])
   const loadOriginals = useCallback(
     async (refs: MessageAttachmentRef[], isAlive: () => boolean): Promise<void> => {
+      if (attachmentWorkPendingRef) attachmentWorkPendingRef.current = true
       const messageId = messageIdRef.current
       if (!messageId) return
       const results = await Promise.all(
@@ -137,7 +143,7 @@ export function useComposerAttachments(
       setError(null)
       setLoading(false)
     },
-    [replaceAttachments]
+    [attachmentWorkPendingRef, replaceAttachments]
   )
   const adoptSaved = useCallback((result: SaveDraftResult): void => {
     if (!mountedRef.current || result.refsStale) return
@@ -207,6 +213,7 @@ export function useComposerAttachments(
   )
   const pick = useCallback(async (): Promise<void> => {
     if (picking || !ready) return
+    if (attachmentWorkPendingRef) attachmentWorkPendingRef.current = true
     setPicking(true)
     setError(null)
     try {
@@ -216,7 +223,7 @@ export function useComposerAttachments(
     } finally {
       setPicking(false)
     }
-  }, [picking, push, ready])
+  }, [attachmentWorkPendingRef, picking, push, ready])
   const addFiles = useCallback(
     async (files: File[]): Promise<void> => {
       if (files.length === 0) return
@@ -225,10 +232,16 @@ export function useComposerAttachments(
         return
       }
       setError(null)
-      const loaded = await trackFiles(Promise.all(files.map(fileToAttachment)))
-      push(loaded.filter((entry): entry is ComposeAttachment => entry !== null))
+      if (attachmentWorkPendingRef) attachmentWorkPendingRef.current = true
+      setPendingFiles((count) => count + 1)
+      try {
+        const loaded = await Promise.all(files.map(fileToAttachment))
+        push(loaded.filter((entry): entry is ComposeAttachment => entry !== null))
+      } finally {
+        setPendingFiles((count) => count - 1)
+      }
     },
-    [push, ready, trackFiles]
+    [attachmentWorkPendingRef, push, ready]
   )
   const drop = useMemo<DragHandlers>(
     () => ({

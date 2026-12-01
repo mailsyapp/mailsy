@@ -70,6 +70,8 @@ function App(): React.JSX.Element {
   const selectionRef = useRef<string | null>(null)
   const sessionAbortRef = useRef(new AbortController())
   const reopenDraftRef = useRef<string | null>(null)
+  const composeRestartPendingRef = useRef(false)
+  const composeAttachmentWorkPendingRef = useRef(false)
   const selectedDraftRef = useRef<{
     key: string
     id: string
@@ -138,12 +140,24 @@ function App(): React.JSX.Element {
   const isSearchActive = committedQuery.length > 0
   const hasPendingInput = searchInput.trim() !== committedQuery
   const selectedKey = opened ? listRowKey(opened.row) : null
-  function openCompose(): void {
+  function restartCompose(): void {
+    composeRestartPendingRef.current = false
     closeEmail()
     setComposeSession((session) => session + 1)
     setComposing(true)
   }
+  function openCompose(): void {
+    if (composing && composeAttachmentWorkPendingRef.current) {
+      composeRestartPendingRef.current = true
+      return
+    }
+    restartCompose()
+  }
+  function handleComposeAttachmentWorkChange(pending: boolean): void {
+    if (!pending && composeRestartPendingRef.current) restartCompose()
+  }
   function closeEmail(): void {
+    composeRestartPendingRef.current = false
     selectionRef.current = null
     selectedDraftRef.current = null
     setOpened(null)
@@ -1014,6 +1028,8 @@ function App(): React.JSX.Element {
             <ComposeEditor
               key={composeSession}
               onClose={closeEmail}
+              attachmentWorkPendingRef={composeAttachmentWorkPendingRef}
+              onAttachmentWorkChange={handleComposeAttachmentWorkChange}
               sessionSignal={sessionAbortRef.current.signal}
             />
           ) : selectedThread ? (
