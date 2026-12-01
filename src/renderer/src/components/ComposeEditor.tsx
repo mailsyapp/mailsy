@@ -12,6 +12,7 @@ import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
 import { blockImplicitSubmit } from '../lib/composerForm'
+import { hasContentOutsideSignature } from '../lib/signature'
 type ComposeEditorProps = {
   onClose: () => void
   sessionSignal: AbortSignal
@@ -20,12 +21,17 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
   const [recipients, setRecipients] = useState<RecipientState>({ to: '', cc: '', bcc: '' })
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState<ComposeBody>({ html: '', text: '' })
+  const [edited, setEdited] = useState(false)
   const bodyRef = useRef<ComposerBodyHandle | null>(null)
   const [sent, setSent] = useState(false)
   const attach = useComposerAttachments(undefined, bodyRef)
   const request = composeRequest({ recipients, subject, body, attachments: attach.attachments })
-  const autosave = useDraftAutosave(request, undefined, true, sessionSignal)
+  const autosave = useDraftAutosave(request, undefined, edited || attach.edited, sessionSignal)
   const send = useUndoSend(sessionSignal)
+  function handleBodyChange(value: ComposeBody, source: 'edit' | 'prefill'): void {
+    if (source === 'edit' && hasContentOutsideSignature(value.html)) setEdited(true)
+    setBody(value)
+  }
   async function handleCancel(): Promise<void> {
     await autosave.flushPending()
     if (sessionSignal.aborted) return
@@ -53,15 +59,24 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
           to={recipients.to}
           cc={recipients.cc}
           bcc={recipients.bcc}
-          onChange={(patch) => setRecipients({ ...recipients, ...patch })}
+          onChange={(patch) => {
+            setEdited(true)
+            setRecipients({ ...recipients, ...patch })
+          }}
         />
 
         <label className="composerField">
           <span>Subject</span>
-          <input value={subject} onChange={(event) => setSubject(event.target.value)} />
+          <input
+            value={subject}
+            onChange={(event) => {
+              setEdited(true)
+              setSubject(event.target.value)
+            }}
+          />
         </label>
 
-        <ComposerBody ref={bodyRef} attach={attach} onBodyChange={setBody} autoSignature />
+        <ComposerBody ref={bodyRef} attach={attach} onBodyChange={handleBodyChange} autoSignature />
       </div>
 
       {send.error && <p role="alert">{send.error}</p>}

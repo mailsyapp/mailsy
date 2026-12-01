@@ -4913,6 +4913,16 @@ try {
       'the auto-inserted body carries the stored text',
       'the auto-insert left the body empty'
     )
+    // Restarting an untouched signature-only composer parks no signature-only
+    // draft; the replacement auto-inserts the same block as fresh baseline.
+    const savesBeforeSignatureRestart = await page.evaluate(() => (window.__draftSaves ?? []).length)
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await waitForPressed(
+      toggle,
+      'true',
+      'the replacement composer auto-inserts the stored signature',
+      'the replacement auto-insert did not happen'
+    )
     // The autosave round trip: the block rides the draft payload...
     const autoBody = content.getByRole('textbox', { name: 'Message', exact: true })
     const firstSignatureHtml = await autoBody.innerHTML()
@@ -4921,7 +4931,6 @@ try {
         editor.getBoundingClientRect().top
     )
     const firstSignatureOffset = await signatureOffset()
-    const savesBeforeRemoval = await page.evaluate(() => (window.__draftSaves ?? []).length)
     await toggle.click()
     assert(
       (await autoBody.innerHTML()) === '' &&
@@ -4933,8 +4942,8 @@ try {
     )
     await page.waitForTimeout(2500)
     assert(
-      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesBeforeRemoval,
-      'an untouched signature toggled off saves no draft after 2500ms',
+      (await page.evaluate(() => (window.__draftSaves ?? []).length)) === savesBeforeSignatureRestart,
+      'an untouched signature restart or removal saves no draft after 2500ms',
       'an empty draft was autosaved after signature removal'
     )
     await snapshot(page, 'signature-empty')
