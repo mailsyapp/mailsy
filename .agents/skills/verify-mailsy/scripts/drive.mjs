@@ -3227,6 +3227,17 @@ try {
       'new compose preserves the manually typed bare address',
       'new compose rewrote the manually typed bare address'
     )
+    await to.pressSequentially('cecil@example.com')
+    await page.waitForFunction(
+      (query) => (window.__contactSearches ?? []).includes(query),
+      'cecil@example.com',
+      { timeout: 10000 }
+    )
+    assert(
+      (await suggestions('To').count()) === 0,
+      'new compose treats a fully typed contact address as manual text',
+      'new compose kept offering to rewrite a fully typed contact address'
+    )
 
     await composer.getByRole('button', { name: 'Cc', exact: true }).click()
     const cc = field('Cc')
