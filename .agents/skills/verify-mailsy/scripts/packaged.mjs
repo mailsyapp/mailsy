@@ -43,6 +43,7 @@ export async function launchPackaged({
         'gmail:list': 'listFolder',
         'gmail:get': 'getMessage',
         'gmail:thread': 'getThread',
+        'contacts:search': 'searchContacts',
         'gmail:sync': 'syncMail',
         'gmail:send': 'sendEmail',
         'gmail:send-draft': 'sendDraft',

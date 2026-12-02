@@ -51,6 +51,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Undo send](./undo-send.md) covers the five-second hold, Undo across composers, draft recovery on leave, and delivery after expiry.
 - [Reply all](./reply-all.md) covers the whole-participant reply from the detail pane: author plus To/Cc recipients with the own address excluded, and the unchanged single reply.
 - [Compose new](./compose-new.md) covers the toolbar Compose entry point: blank composer, blank-To send blocking, cancel-discard, and fresh send with no threading fields.
+- [Contact autocomplete](./contact-autocomplete.md) covers ranked contact suggestions in To, Cc, and Bcc with keyboard and mouse selection, preserved manual recipients, multiple recipients, and coverage across new compose, draft editing, reply, and forward.
 - [All Mail](./all-mail.md) covers the All Mail rail entry listing every thread (archived included) and browsing/selecting from it.
 - [Drafts](./drafts.md) covers the Drafts folder, the direct draft editor, draft send with threading headers, and row pruning.
 - [Draft autosave](./draft-autosave.md) covers compose/draft-edit autosave through the boundary, restore via the Drafts folder, cancel-discard, and the atomic send consuming the autosaved draft.
