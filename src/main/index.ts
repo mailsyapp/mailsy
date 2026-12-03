@@ -10,7 +10,7 @@ import {
   getOAuthCredentialsStatus
 } from './auth'
 import { pickAttachments, saveAttachmentFile } from './attachments'
-import { searchContacts } from './contacts'
+import { searchContacts, warmContactSearch } from './contacts'
 import { installApplicationMenu } from './editMenu'
 import {
   discardDraft,
@@ -74,7 +74,10 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-  ipcMain.handle('auth:sign-in', () => signIn())
+  ipcMain.handle('auth:sign-in', async () => {
+    await signIn()
+    warmContactSearch()
+  })
   ipcMain.handle('auth:save-credentials', (_e, creds) => saveOAuthCredentials(creds))
   ipcMain.handle('auth:credentials-status', () => getOAuthCredentialsStatus())
   ipcMain.handle('auth:is-signed-in', () => isSignedIn())
@@ -110,6 +113,7 @@ app.whenReady().then(() => {
   void sweepDueSnoozed().catch((e: unknown) => {
     console.warn('startup snooze catch-up skipped:', e)
   })
+  warmContactSearch()
   armSyncClock()
   createWindow()
   app.on('activate', function () {

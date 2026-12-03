@@ -4,6 +4,7 @@ import { rankContactSuggestions, type ContactSuggestion } from '../shared/contac
 import { withQuotaRetry } from './mail/resilience'
 
 const READ_MASK = 'names,emailAddresses'
+const WARMUP_SETTLE_MS = 5000
 const warnedContactErrors = new Set<string>()
 let warmups:
   | {
@@ -24,6 +25,10 @@ function personSuggestions(
       return email ? [{ name, email, source }] : []
     })
   })
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function warnOnce(label: string, error: unknown): void {
@@ -52,7 +57,7 @@ function warmPeople(people: PeopleClient, source: ContactSuggestion['source']): 
   const existing = warmups.promises[source]
   if (existing) return existing
   const promise = withQuotaRetry(() => searchPeopleRequest(people, '', source, 1))
-    .then(() => undefined)
+    .then(() => sleep(WARMUP_SETTLE_MS))
     .catch((error) => {
       if (warmups?.session === session && warmups.promises[source] === promise) {
         delete warmups.promises[source]
@@ -75,6 +80,19 @@ async function searchPeople(
   } catch (error) {
     warnOnce(`contact ${source} search failed`, error)
     return []
+  }
+}
+
+export function warmContactSearch(): void {
+  try {
+    const people = getPeopleClient()
+    for (const source of ['contacts', 'other'] as const) {
+      warmPeople(people, source).catch((error) => {
+        warnOnce(`contact ${source} warmup failed`, error)
+      })
+    }
+  } catch {
+    return
   }
 }
 
