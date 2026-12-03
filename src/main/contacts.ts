@@ -5,7 +5,12 @@ import { withQuotaRetry } from './mail/resilience'
 
 const READ_MASK = 'names,emailAddresses'
 const warnedContactErrors = new Set<string>()
-let warmup: { session: symbol; promise: Promise<void> } | undefined
+let warmups:
+  | {
+      session: symbol
+      promises: Partial<Record<ContactSuggestion['source'], Promise<void>>>
+    }
+  | undefined
 
 function personSuggestions(
   response: people_v1.Schema$SearchResponse,
@@ -29,25 +34,33 @@ function warnOnce(label: string, error: unknown): void {
   console.warn(`${label}:`, error)
 }
 
-function warmPeople(people: PeopleClient): Promise<void> {
-  const session = getMailSession()
-  if (!warmup || warmup.session !== session) {
-    const promise = Promise.all([
-      withQuotaRetry(() =>
-        people.people.searchContacts({ query: '', readMask: READ_MASK, pageSize: 1 })
-      ),
-      withQuotaRetry(() =>
-        people.otherContacts.search({ query: '', readMask: READ_MASK, pageSize: 1 })
-      )
-    ])
-      .then(() => undefined)
-      .catch((error) => {
-        if (warmup?.promise === promise) warmup = undefined
-        throw error
-      })
-    warmup = { session, promise }
+function searchPeopleRequest(
+  people: PeopleClient,
+  query: string,
+  source: ContactSuggestion['source'],
+  pageSize: number
+): Promise<{ data: people_v1.Schema$SearchResponse }> {
+  if (source === 'contacts') {
+    return people.people.searchContacts({ query, readMask: READ_MASK, pageSize })
   }
-  return warmup.promise
+  return people.otherContacts.search({ query, readMask: READ_MASK, pageSize })
+}
+
+function warmPeople(people: PeopleClient, source: ContactSuggestion['source']): Promise<void> {
+  const session = getMailSession()
+  if (!warmups || warmups.session !== session) warmups = { session, promises: {} }
+  const existing = warmups.promises[source]
+  if (existing) return existing
+  const promise = withQuotaRetry(() => searchPeopleRequest(people, '', source, 1))
+    .then(() => undefined)
+    .catch((error) => {
+      if (warmups?.session === session && warmups.promises[source] === promise) {
+        delete warmups.promises[source]
+      }
+      throw error
+    })
+  warmups.promises[source] = promise
+  return promise
 }
 
 async function searchPeople(
@@ -56,14 +69,8 @@ async function searchPeople(
   source: ContactSuggestion['source']
 ): Promise<ContactSuggestion[]> {
   try {
-    const response =
-      source === 'contacts'
-        ? await withQuotaRetry(() =>
-            people.people.searchContacts({ query, readMask: READ_MASK, pageSize: 10 })
-          )
-        : await withQuotaRetry(() =>
-            people.otherContacts.search({ query, readMask: READ_MASK, pageSize: 10 })
-          )
+    await warmPeople(people, source)
+    const response = await withQuotaRetry(() => searchPeopleRequest(people, query, source, 10))
     return personSuggestions(response.data, source)
   } catch (error) {
     warnOnce(`contact ${source} search failed`, error)
@@ -76,12 +83,6 @@ export async function searchContacts(input: unknown): Promise<ContactSuggestion[
   const query = input.trim().slice(0, 100)
   if (!query) return []
   const people = getPeopleClient()
-  try {
-    await warmPeople(people)
-  } catch (error) {
-    warnOnce('contact search warmup failed', error)
-    return []
-  }
   const [contacts, others] = await Promise.all([
     searchPeople(people, query, 'contacts'),
     searchPeople(people, query, 'other')
