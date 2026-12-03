@@ -59,6 +59,14 @@ test('contact formatting quotes separator characters without hiding the address'
     }),
     '"Lovelace, Ada" <ada@example.com>'
   )
+  assert.equal(
+    formatContactSuggestion({
+      name: 'J. Robert Oppenheimer',
+      email: 'robert@example.com',
+      source: 'contacts'
+    }),
+    '"J. Robert Oppenheimer" <robert@example.com>'
+  )
 })
 
 test('ranking prefers precise contact matches and dedupes by address', () => {

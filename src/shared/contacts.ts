@@ -53,5 +53,8 @@ export function formatContactSuggestion({ name, email }: ContactSuggestion): str
     .trim()
   if (!display) return address
   const escaped = display.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-  return /[",\\]/.test(display) ? `"${escaped}" <${address}>` : `${display} <${address}>`
+  const phrase = display
+    .split(/\s+/)
+    .every((word) => /^[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+$/u.test(word))
+  return phrase ? `${display} <${address}>` : `"${escaped}" <${address}>`
 }

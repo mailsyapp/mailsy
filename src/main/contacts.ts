@@ -1,11 +1,11 @@
 import type { people_v1 } from 'googleapis'
-import { getPeopleClient, type PeopleClient } from './auth'
+import { getMailSession, getPeopleClient, type PeopleClient } from './auth'
 import { rankContactSuggestions, type ContactSuggestion } from '../shared/contacts'
 import { withQuotaRetry } from './mail/resilience'
 
 const READ_MASK = 'names,emailAddresses'
 const warnedContactErrors = new Set<string>()
-let warmup: Promise<void> | undefined
+let warmup: { session: symbol; promise: Promise<void> } | undefined
 
 function personSuggestions(
   response: people_v1.Schema$SearchResponse,
@@ -30,20 +30,24 @@ function warnOnce(label: string, error: unknown): void {
 }
 
 function warmPeople(people: PeopleClient): Promise<void> {
-  warmup ??= Promise.all([
-    withQuotaRetry(() =>
-      people.people.searchContacts({ query: '', readMask: READ_MASK, pageSize: 1 })
-    ),
-    withQuotaRetry(() =>
-      people.otherContacts.search({ query: '', readMask: READ_MASK, pageSize: 1 })
-    )
-  ])
-    .then(() => undefined)
-    .catch((error) => {
-      warmup = undefined
-      throw error
-    })
-  return warmup
+  const session = getMailSession()
+  if (!warmup || warmup.session !== session) {
+    const promise = Promise.all([
+      withQuotaRetry(() =>
+        people.people.searchContacts({ query: '', readMask: READ_MASK, pageSize: 1 })
+      ),
+      withQuotaRetry(() =>
+        people.otherContacts.search({ query: '', readMask: READ_MASK, pageSize: 1 })
+      )
+    ])
+      .then(() => undefined)
+      .catch((error) => {
+        if (warmup?.promise === promise) warmup = undefined
+        throw error
+      })
+    warmup = { session, promise }
+  }
+  return warmup.promise
 }
 
 async function searchPeople(
