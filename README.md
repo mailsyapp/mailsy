@@ -29,7 +29,9 @@ you down with tabs, toolbars, and a slow, uncustomizeable experience.
 Mailsy gives you the mail you actually use in a small, quick desktop app.
 
 Mailsy is built with Electron, React, and TypeScript, and talks to the
-Gmail API over OAuth, it requests only the `gmail.modify` scope and stores
+Gmail and Google People APIs over OAuth. It requests `gmail.modify` for mail,
+`contacts.readonly` for saved-contact autocomplete, and
+`contacts.other.readonly` for previous-correspondent autocomplete, then stores
 your refresh token encrypted with your OS keychain. You can revoke access
 any time from your [Google account security settings](https://myaccount.google.com/permissions).
 
@@ -80,7 +82,7 @@ MAIN_VITE_GOOGLE_CLIENT_ID=<your client id>
 MAIN_VITE_GOOGLE_CLIENT_SECRET=<your client secret>
 ```
 
-To create your own: enable the Gmail API in the
+To create your own: enable the Gmail API and People API in the
 [Google Cloud Console](https://console.cloud.google.com/), create an OAuth
 client of type *Web application* with the authorized redirect URI
 `http://127.0.0.1:<port>`, and use the client ID/secret from there.

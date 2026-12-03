@@ -10,6 +10,7 @@ import {
   getOAuthCredentialsStatus
 } from './auth'
 import { pickAttachments, saveAttachmentFile } from './attachments'
+import { searchContacts, warmContactSearch } from './contacts'
 import { installApplicationMenu } from './editMenu'
 import {
   discardDraft,
@@ -73,7 +74,10 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-  ipcMain.handle('auth:sign-in', () => signIn())
+  ipcMain.handle('auth:sign-in', async () => {
+    await signIn()
+    warmContactSearch()
+  })
   ipcMain.handle('auth:save-credentials', (_e, creds) => saveOAuthCredentials(creds))
   ipcMain.handle('auth:credentials-status', () => getOAuthCredentialsStatus())
   ipcMain.handle('auth:is-signed-in', () => isSignedIn())
@@ -81,6 +85,7 @@ app.whenReady().then(() => {
   ipcMain.handle('gmail:list', (_event, options?: ListFolderOptions) => fetchFolder(options))
   ipcMain.handle('gmail:get', (_event, id: string, draftId?: string) => fetchMessage(id, draftId))
   ipcMain.handle('gmail:thread', (_event, threadId: string) => fetchThread(threadId))
+  ipcMain.handle('contacts:search', (_event, query: unknown) => searchContacts(query))
   ipcMain.handle('gmail:sync', (_event, reason: SyncReason) => syncMail(reason))
   ipcMain.handle('gmail:send', (_event, request: SendEmailRequest) => sendEmail(request))
   ipcMain.handle('gmail:send-draft', (_event, request: SendDraftRequest) => sendDraft(request))
@@ -108,6 +113,7 @@ app.whenReady().then(() => {
   void sweepDueSnoozed().catch((e: unknown) => {
     console.warn('startup snooze catch-up skipped:', e)
   })
+  warmContactSearch()
   armSyncClock()
   createWindow()
   app.on('activate', function () {

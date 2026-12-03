@@ -16,6 +16,7 @@ import type {
   ThreadPage
 } from '../shared/types'
 import type { SyncReason, SyncResult } from '../shared/sync'
+import type { ContactSuggestion } from '../shared/contacts'
 const api = {
   signIn: (): Promise<void> => ipcRenderer.invoke('auth:sign-in'),
   saveOAuthCredentials: (creds: OAuthCredentials): Promise<void> =>
@@ -39,6 +40,8 @@ const api = {
     ipcRenderer.invoke('gmail:get', id, draftId),
   getThread: (threadId: string): Promise<EmailThread> =>
     ipcRenderer.invoke('gmail:thread', threadId),
+  searchContacts: (query: string): Promise<ContactSuggestion[]> =>
+    ipcRenderer.invoke('contacts:search', query),
   sendEmail: (request: SendEmailRequest): Promise<void> =>
     ipcRenderer.invoke('gmail:send', request),
   sendDraft: (request: SendDraftRequest): Promise<void> =>
