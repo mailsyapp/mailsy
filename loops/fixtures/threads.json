@@ -232,12 +232,12 @@
             "who": "alice",
             "match": ["deck"],
             "status": "open",
-            "deadline": "2026-03-12"
+            "deadline": ["2026-03-11", "2026-03-12"]
           }
         ],
         "triage": ["reply", "schedule"]
       },
-      "note": "Only the deck is mine; booking the room is Ben's. 'before Thursday' is accepted as the stated deadline."
+      "note": "Only the deck is mine; booking the room is Ben's. 'before Thursday' is a stated deadline; Wednesday or Thursday are both accepted readings."
     },
     {
       "id": "request-no-deadline",

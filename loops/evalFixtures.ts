@@ -31,7 +31,8 @@ interface ExpectedLoop {
   who: string
   match: string[]
   status: 'open' | 'closed' | 'dropped' | 'resolved'
-  deadline: string | null
+  // A list means any of these days is an acceptable reading of the stated deadline.
+  deadline: string | string[] | null
 }
 
 export interface FixtureThread {
@@ -165,9 +166,10 @@ export async function runThread(
     if (!statusOk)
       score.wrongStatus.push(`"${found.action}" is ${found.status}, expected ${expected.status}`)
     const deadlineChecked = expected.status !== 'resolved'
-    if (deadlineChecked && found.deadline !== expected.deadline) {
+    const accepted = Array.isArray(expected.deadline) ? expected.deadline : [expected.deadline]
+    if (deadlineChecked && !accepted.includes(found.deadline)) {
       score.wrongDeadline.push(
-        `"${found.action}" has deadline ${found.deadline ?? 'none'}, expected ${expected.deadline ?? 'none'}`
+        `"${found.action}" has deadline ${found.deadline ?? 'none'}, expected ${accepted.map((day) => day ?? 'none').join(' or ')}`
       )
     }
   }

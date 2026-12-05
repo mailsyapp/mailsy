@@ -23,6 +23,8 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
             body: JSON.stringify({
               model: options.model,
               temperature: 0,
+              // Some gateways reserve the model's full output budget when this is unset.
+              max_tokens: 4000,
               response_format: { type: 'json_object' },
               messages: [
                 { role: 'system', content: request.system },

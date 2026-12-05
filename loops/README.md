@@ -31,6 +31,8 @@ Settings are read from the shell, the repo `.env`, or `~/.mailsy-loops/.env`:
 | `MAILSY_BACKFILL_DAYS`                                   | first-sync window              | `30`                                               |
 | `MAILSY_LOOPS_DIR`                                       | data folder                    | `~/.mailsy-loops`                                  |
 
+For Hack Club AI (keys starting `sk-hc-`): `MAILSY_LLM_BASE_URL=https://ai.hackclub.com/proxy/v1`
+
 For a local model, for example Ollama: `MAILSY_LLM_BASE_URL=http://localhost:11434/v1`
 and `MAILSY_LLM_MODEL=<model>`; no key is needed.
 
