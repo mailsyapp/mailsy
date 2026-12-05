@@ -30,8 +30,12 @@ const USAGE = `mailsy: open loops from your Gmail (read-only)
   mailsy logout                                 delete the stored Gmail token
 `
 
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g
+
 const out = (line = ''): void => {
-  process.stdout.write(`${line}\n`)
+  // Mail content is untrusted: strip control characters so it cannot drive the terminal.
+  process.stdout.write(`${line.replace(CONTROL_CHARS, '')}\n`)
 }
 
 export function duration(ms: number): string {
@@ -96,11 +100,23 @@ async function cmdSync(config: Config, db: Db, args: string[]): Promise<void> {
     await signIn(config, out)
   }
   const llm = noLlm ? null : createProvider(config)
-  const gmail = createGmailReader(getAuthClient(config))
+  let gmail = createGmailReader(getAuthClient(config))
   for (;;) {
     const firstRun = !getSyncState(db)?.backfill_done_at
     const previousSync = getSyncState(db)?.last_sync_at ?? null
-    const result = await syncMail(db, gmail, { backfillDays: config.backfillDays, log: out })
+    let result
+    try {
+      result = await syncMail(db, gmail, { backfillDays: config.backfillDays, log: out })
+    } catch (error) {
+      if (!/invalid_grant/.test(String((error as Error).message))) throw error
+      out(
+        'Google no longer accepts the stored sign-in (it expired or was revoked). Signing in again...'
+      )
+      signOut(config)
+      await signIn(config, out)
+      gmail = createGmailReader(getAuthClient(config))
+      result = await syncMail(db, gmail, { backfillDays: config.backfillDays, log: out })
+    }
     out(
       `Sync (${result.mode}) for ${result.accountEmail}: ${result.stored} new of ${result.listed} listed.`
     )

@@ -151,10 +151,7 @@ export function automatedSignal(
   return null
 }
 
-export function normalizeMessage(
-  msg: gmail_v1.Schema$Message,
-  accountEmail: string
-): NormalizedMessage {
+export function normalizeMessage(msg: gmail_v1.Schema$Message): NormalizedMessage {
   const headers = msg.payload?.headers ?? []
   const bodies: MessageBodies = { text: '', html: '', inlineImages: [], attachments: [] }
   if (msg.payload) collectBodies(msg.payload, bodies)
@@ -162,7 +159,7 @@ export function normalizeMessage(
   const raw = bodies.text.trim() ? bodies.text : htmlToText(bodies.html)
   const labelIds = msg.labelIds ?? []
   const from = parseAddressList(header(headers, 'From'))[0] ?? { name: '', email: '' }
-  const isFromMe = labelIds.includes('SENT') || from.email === accountEmail.toLowerCase()
+  const isFromMe = labelIds.includes('SENT')
   const headerDate = Date.parse(header(headers, 'Date'))
   const internal = Number(msg.internalDate)
   const automatedReason = isFromMe ? null : automatedSignal(headers, from, labelIds)

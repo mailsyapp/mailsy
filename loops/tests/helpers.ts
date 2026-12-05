@@ -58,8 +58,7 @@ export function seededDb(mails: Mail[]): Db {
     ME.email,
     ME.name
   )
-  for (const mail of mails)
-    storeMessage(db, normalizeMessage(gmailMessage(mail), ME.email), ME.email)
+  for (const mail of mails) storeMessage(db, normalizeMessage(gmailMessage(mail)), ME.email)
   return db
 }
 

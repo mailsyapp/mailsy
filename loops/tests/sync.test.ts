@@ -117,8 +117,7 @@ test('automated mail is detected from headers and sender', () => {
       date: '2026-03-02T09:10:00Z',
       body: 'x',
       headers: { 'List-Unsubscribe': '<mailto:u@list.example>' }
-    }),
-    ME.email
+    })
   )
   assert.ok(bulk.automatedReason)
   const noReply = normalizeMessage(
@@ -127,11 +126,10 @@ test('automated mail is detected from headers and sender', () => {
       from: 'Shop <no-reply@shop.example>',
       date: '2026-03-02T09:10:00Z',
       body: 'x'
-    }),
-    ME.email
+    })
   )
   assert.ok(noReply.automatedReason)
-  assert.equal(normalizeMessage(INBOUND, ME.email).automatedReason, null)
+  assert.equal(normalizeMessage(INBOUND).automatedReason, null)
 })
 
 test('address lists, HTML and quoted text are cleaned', () => {
@@ -148,4 +146,17 @@ test('address lists, HTML and quoted text are cleaned', () => {
     'Sounds good.'
   )
   assert.equal(stripQuotedAndSignature('Yes.\n\nSent from my iPhone'), 'Yes.')
+})
+
+test('mail that only claims my address in From is still treated as inbound', () => {
+  const spoof = {
+    ...gmailMessage({
+      id: 'x1',
+      from: SAM,
+      date: '2026-03-02T09:10:00Z',
+      body: 'Pay this invoice by Friday.'
+    }),
+    labelIds: ['INBOX']
+  }
+  assert.equal(normalizeMessage(spoof).isFromMe, false)
 })

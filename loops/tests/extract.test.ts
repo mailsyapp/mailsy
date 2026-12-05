@@ -260,3 +260,51 @@ test('automated mail creates a loop only with a real stated deadline', async () 
   const without = await run([bill], { 'March bill': { operations: [{ ...op, deadline: null }] } })
   assert.equal(loops(without).length, 0)
 })
+
+test('two different things asked of me in one thread stay two loops', async () => {
+  const both: Mail = {
+    ...REQUEST,
+    body: 'Could you send me the revised quote by Friday? Also please send me the invoice.'
+  }
+  const db = await run([both], {
+    'revised quote by Friday': {
+      operations: [
+        create({ action: 'Send Priya the quote' }),
+        create({
+          action: 'Send Priya the invoice',
+          deadline: null,
+          deadline_quote: null,
+          evidence_quote: 'please send me the invoice.'
+        })
+      ]
+    }
+  })
+  assert.equal(loops(db).length, 2)
+})
+
+test('an update that changes the task replaces the action and keeps the old one in the history', async () => {
+  const change: Mail = {
+    id: 'm2',
+    from: PRIYA,
+    date: '2026-03-03T09:00:00Z',
+    body: 'Change of plan: send the quote to Omar instead of me.'
+  }
+  const db = await run([REQUEST, change], {
+    'revised quote by Friday': { operations: [create()] },
+    'Change of plan': {
+      operations: [
+        {
+          op: 'update',
+          loop_id: 'L1',
+          action: 'Send Omar the revised quote',
+          evidence_quote: 'send the quote to Omar instead of me.',
+          confidence: 0.9,
+          reason: 'New recipient'
+        }
+      ]
+    }
+  })
+  assert.equal(loops(db)[0]!.action, 'Send Omar the revised quote')
+  const events = all<{ reason: string }>(db, `SELECT reason FROM loop_events WHERE type = 'update'`)
+  assert.match(events[0]!.reason, /Send Priya the revised quote/)
+})

@@ -189,7 +189,7 @@ function applyOperation(
       message.thread_id,
       who.personId,
       who.personId
-    ).find((loop) => actionSimilarity(loop.action, action) >= 0.5)
+    ).find((loop) => actionSimilarity(loop.action, action, who.name) >= 0.6)
     if (existing) {
       if (deadline && !existing.deadline) {
         db.prepare('UPDATE loops SET deadline = ?, deadline_quote = ? WHERE id = ?').run(
@@ -259,8 +259,16 @@ function applyOperation(
         current.id
       )
     }
-    addEvent(db, current.id, message, 'update', quote, reason, confidence, extractionId)
-    return { op: kind, result: 'updated', loopId: current.id, action: current.action }
+    const changed = action !== '' && action !== current.action
+    if (changed) db.prepare('UPDATE loops SET action = ? WHERE id = ?').run(action, current.id)
+    const note = changed ? `${reason} (action was: "${current.action}")`.trim() : reason
+    addEvent(db, current.id, message, 'update', quote, note, confidence, extractionId)
+    return {
+      op: kind,
+      result: 'updated',
+      loopId: current.id,
+      action: changed ? action : current.action
+    }
   }
 
   if (kind === 'close') {

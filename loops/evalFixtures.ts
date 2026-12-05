@@ -123,7 +123,7 @@ export async function runThread(
   fixture.messages.forEach((message, index) => {
     storeMessage(
       db,
-      normalizeMessage(toGmailMessage(fixture, message, index, fixtures.me), me.email),
+      normalizeMessage(toGmailMessage(fixture, message, index, fixtures.me)),
       me.email
     )
   })

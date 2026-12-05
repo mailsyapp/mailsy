@@ -14,20 +14,28 @@ export function getLoop(db: Db, idText: string): LoopRow {
 
 export function correctLoop(db: Db, loop: LoopRow, kind: Correction, now = Date.now()): string {
   return transaction(db, () => {
-    const recorded = db
-      .prepare('INSERT OR IGNORE INTO corrections (loop_id, kind, created_at) VALUES (?, ?, ?)')
-      .run(loop.id, kind, now)
-    if (recorded.changes === 0) return `L${loop.id} was already corrected as ${kind}.`
+    const repeat = one(
+      db,
+      'SELECT 1 FROM corrections WHERE loop_id = ? AND kind = ?',
+      loop.id,
+      kind
+    )
+    if (repeat && (kind === 'wrong' || kind === 'not-a-loop')) {
+      return `L${loop.id} was already corrected as ${kind}.`
+    }
+    if (kind === 'closed' && loop.status !== 'open') return `L${loop.id} is already ${loop.status}.`
+    if (kind === 'reopen' && loop.status === 'open') return `L${loop.id} is already open.`
+    db.prepare('INSERT INTO corrections (loop_id, kind, created_at) VALUES (?, ?, ?)').run(
+      loop.id,
+      kind,
+      now
+    )
     const event = (reason: string): void => {
       db.prepare(
         `INSERT INTO loop_events (loop_id, type, reason, at) VALUES (?, 'correct', ?, ?)`
       ).run(loop.id, reason, now)
     }
     if (kind === 'closed') {
-      if (loop.status !== 'open') {
-        db.prepare('DELETE FROM corrections WHERE loop_id = ? AND kind = ?').run(loop.id, kind)
-        return `L${loop.id} is already ${loop.status}.`
-      }
       db.prepare(
         `UPDATE loops SET status = 'closed', closed_how = 'manual', closed_at = ? WHERE id = ?`
       ).run(now, loop.id)
@@ -35,15 +43,10 @@ export function correctLoop(db: Db, loop: LoopRow, kind: Correction, now = Date.
       return `L${loop.id} closed by hand.`
     }
     if (kind === 'reopen') {
-      if (loop.status === 'open') {
-        db.prepare('DELETE FROM corrections WHERE loop_id = ? AND kind = ?').run(loop.id, kind)
-        return `L${loop.id} is already open.`
-      }
       db.prepare(
         `UPDATE loops SET status = 'open', closed_how = NULL, closed_at = NULL,
            closed_by_message_id = NULL, closing_quote = NULL WHERE id = ?`
       ).run(loop.id)
-      db.prepare(`DELETE FROM corrections WHERE loop_id = ? AND kind = 'closed'`).run(loop.id)
       event(`I reopened this loop; it had been ${loop.status} (${loop.closed_how ?? 'unknown'})`)
       return `L${loop.id} reopened.`
     }

@@ -217,3 +217,13 @@ test('reopening a wrongly auto-closed loop is counted against automatic closing'
   assert.equal(report.autoClosesReopened, 1)
   assert.equal(report.closedAuto, 1)
 })
+
+test('a loop can be closed and reopened by hand more than once', async () => {
+  const db = await world()
+  for (let round = 0; round < 2; round++) {
+    assert.match(correctLoop(db, getLoop(db, 'L3'), 'closed'), /closed by hand/)
+    assert.match(correctLoop(db, getLoop(db, 'L3'), 'reopen'), /reopened/)
+  }
+  assert.equal(getLoop(db, 'L3').status, 'open')
+  assert.match(correctLoop(db, getLoop(db, 'L3'), 'reopen'), /already open/)
+})

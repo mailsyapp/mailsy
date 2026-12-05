@@ -91,7 +91,7 @@ async function fetchAndStore(
         if (done % 100 === 0) log(`  fetched ${done}/${missing.length}`)
         if (!raw) continue
         if ((raw.labelIds ?? []).some((label) => SKIPPED_LABELS.includes(label))) continue
-        if (storeMessage(db, normalizeMessage(raw, accountEmail), accountEmail)) stored++
+        if (storeMessage(db, normalizeMessage(raw), accountEmail)) stored++
       } catch (error) {
         failure = error
       }

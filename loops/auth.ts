@@ -61,6 +61,14 @@ export function signIn(config: Config, log: (line: string) => void): Promise<voi
         server.on('request', async (req, res) => {
           const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`)
           const code = url.searchParams.get('code')
+          const denied = url.searchParams.get('error')
+          if (denied && url.searchParams.get('state') === state) {
+            res.end('Sign-in was cancelled. You can close this tab.')
+            server.close()
+            server.closeAllConnections()
+            reject(new Error(`Google sign-in was not completed (${denied}).`))
+            return
+          }
           if (!code || url.searchParams.get('state') !== state) {
             res.end('Waiting for Google...')
             return

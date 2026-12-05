@@ -5,7 +5,7 @@ export const CLOSE_SAME_THREAD_MIN = 0.75
 export const CLOSE_OTHER_THREAD_MIN = 0.9
 
 const DEADLINE_CUE =
-  /\b(due|overdue|past due|expir\w+|renew\w*|deadline|final notice|action required|respond by|reply by|rsvp|submit\w* by|pay(ment)? by|no later than|must be (paid|received|submitted|completed))\b/i
+  /\b(due|overdue|past due|expir\w+|renew\w*|deadline|final notice|action required|respond by|reply by|rsvp|submit\w* by|pay(ment)? by|no later than|(by|before|until) (today|tomorrow|tonight|eod|cob|end of|close of|this|next|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|the \d|\d)\w*|must be (paid|received|submitted|completed))\b/i
 
 export function hasDeadlineCue(message: Pick<MessageRow, 'subject' | 'body_text'>): boolean {
   return DEADLINE_CUE.test(`${message.subject}\n${message.body_text}`)
@@ -75,9 +75,12 @@ function tokens(text: string): Set<string> {
   )
 }
 
-export function actionSimilarity(a: string, b: string): number {
-  const left = tokens(a)
-  const right = tokens(b)
+// Words of the counterparty's name are ignored, so "Send Priya the quote" and
+// "Send Priya the invoice" stay two loops.
+export function actionSimilarity(a: string, b: string, ignore = ''): number {
+  const skip = tokens(ignore)
+  const left = new Set([...tokens(a)].filter((token) => !skip.has(token)))
+  const right = new Set([...tokens(b)].filter((token) => !skip.has(token)))
   if (left.size === 0 || right.size === 0) return 0
   let shared = 0
   for (const token of left) if (right.has(token)) shared++

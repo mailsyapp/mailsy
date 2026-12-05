@@ -110,9 +110,9 @@ CREATE TABLE IF NOT EXISTS corrections (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   loop_id INTEGER NOT NULL REFERENCES loops(id),
   kind TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  UNIQUE (loop_id, kind)
+  created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS corrections_loop ON corrections(loop_id);
 `
 
 export function openDb(file: string): Db {
