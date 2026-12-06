@@ -17,6 +17,7 @@ import type { SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
 import { FolderRail } from './components/FolderRail'
+import { LoopsView } from './components/loops/LoopsView'
 import { MailListRow } from './components/MailListRow'
 import { OAuthCredentialsSetup } from './components/OAuthCredentialsSetup'
 import { LeftSendNotices } from './components/UndoSendNotice'
@@ -59,6 +60,7 @@ function App(): React.JSX.Element {
   const [searchInput, setSearchInput] = useState('')
   const [committedQuery, setCommittedQuery] = useState('')
   const [activeFolder, setActiveFolder] = useState<MailFolder>('inbox')
+  const [loopsOpen, setLoopsOpen] = useState(false)
   const [activeLabel, setActiveLabel] = useState<MailLabel | null>(null)
   const [labels, setLabels] = useState<MailLabel[]>([])
   const [composing, setComposing] = useState(false)
@@ -430,6 +432,7 @@ function App(): React.JSX.Element {
     refreshLabels()
   })
   function handleLabelSelect(label: MailLabel): void {
+    setLoopsOpen(false)
     if (activeLabel?.id === label.id) return
     replaceListRequest()
     setActiveLabel(label)
@@ -475,6 +478,8 @@ function App(): React.JSX.Element {
     }
   }
   function handleFolderSelect(folder: MailFolder): void {
+    setLoopsOpen(false)
+    setLoopsOpen(false)
     if (folder === activeFolder && activeLabel === null) return
     replaceListRequest()
     setActiveFolder(folder)
@@ -917,13 +922,17 @@ function App(): React.JSX.Element {
           activeFolder={activeFolder}
           activeLabelId={activeLabel?.id ?? null}
           labels={labels}
+          loopsActive={loopsOpen}
+          onOpenLoops={() => setLoopsOpen(true)}
           onSelect={handleFolderSelect}
           onSelectLabel={handleLabelSelect}
           onCreateLabel={handleCreateLabel}
           onDeleteLabel={handleDeleteLabel}
         />
+        {loopsOpen && <LoopsView />}
         <aside
           className="email-sidebar"
+          hidden={loopsOpen}
           aria-label={activeLabel ? activeLabel.name : FOLDER_CONFIG[activeFolder].label}
           ref={sidebarRef}
         >
@@ -1008,7 +1017,7 @@ function App(): React.JSX.Element {
           )}
         </aside>
 
-        <section className="email-content" aria-label="Email content">
+        <section className="email-content" aria-label="Email content" hidden={loopsOpen}>
           {composing ? (
             <ComposeEditor onClose={closeEmail} sessionSignal={sessionAbortRef.current.signal} />
           ) : selectedThread ? (

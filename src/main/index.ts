@@ -39,6 +39,22 @@ import type {
   SendDraftRequest
 } from '../shared/types'
 import type { SyncReason } from '../shared/sync'
+import type { LoopCorrection, LoopsModelSettings, NewLoopRequest } from '../shared/loops'
+import {
+  closeLoopsDb,
+  loopsAdd,
+  loopsCorrect,
+  loopsDecide,
+  loopsDetail,
+  loopsList,
+  loopsPeople,
+  loopsPersonLoops,
+  loopsReport,
+  loopsSaveModel,
+  loopsStatus,
+  loopsSuggestions,
+  loopsSync
+} from './loops'
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 900,
@@ -105,6 +121,23 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('gmail:snooze-restore', (_event, threadId: string) => restoreThread(threadId))
   ipcMain.handle('gmail:snooze-tick', () => sweepDueSnoozed())
+  ipcMain.handle('loops:status', () => loopsStatus())
+  ipcMain.handle('loops:save-model', (_event, settings: LoopsModelSettings) =>
+    loopsSaveModel(settings)
+  )
+  ipcMain.handle('loops:sync', () => loopsSync())
+  ipcMain.handle('loops:list', (_event, includeResolved: boolean) => loopsList(includeResolved))
+  ipcMain.handle('loops:detail', (_event, id: number) => loopsDetail(id))
+  ipcMain.handle('loops:correct', (_event, id: number, kind: LoopCorrection) =>
+    loopsCorrect(id, kind)
+  )
+  ipcMain.handle('loops:add', (_event, input: NewLoopRequest) => loopsAdd(input))
+  ipcMain.handle('loops:suggestions', (_event, autoFiled: boolean) => loopsSuggestions(autoFiled))
+  ipcMain.handle('loops:decide', (_event, id: number, choice: string) => loopsDecide(id, choice))
+  ipcMain.handle('loops:people', () => loopsPeople())
+  ipcMain.handle('loops:person-loops', (_event, personId: number) => loopsPersonLoops(personId))
+  ipcMain.handle('loops:report', (_event, days: number) => loopsReport(days))
+  app.on('will-quit', closeLoopsDb)
   void sweepDueSnoozed().catch((e: unknown) => {
     console.warn('startup snooze catch-up skipped:', e)
   })

@@ -73,3 +73,4 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Implicit submit](./implicit-submit.md) covers Enter inside the composers' single-line inputs never submitting the form — on every surface it sends nothing and keeps the fields — while clicking `Send` still sends exactly once.
 - [Refresh](./refresh.md) covers the live refresh channel: the button's instant busy state and in-flight dedupe, surfaced sweep failures, and arrival of new mail through pushed delta and reset folds without a click.
 - [Pagination](./pagination.md) covers overlapping refresh and page loads, removals between pages, and distinct drafts that share a conversation.
+- [Open loops](./open-loops.md) covers the commitments view: loop columns with evidence, corrections, the decide queue, people, the report and the shared inbox sign-in.

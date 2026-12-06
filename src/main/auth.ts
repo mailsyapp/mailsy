@@ -34,7 +34,7 @@ function validateOAuthCredentials(input: unknown): OAuthCredentials {
   }
   return { clientId: clientId.trim(), clientSecret: clientSecret.trim() }
 }
-function resolveOAuthCredentials(): OAuthCredentials | null {
+export function resolveOAuthCredentials(): OAuthCredentials | null {
   if (CLIENT_ID && CLIENT_SECRET) return { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }
   try {
     return validateOAuthCredentials(
@@ -108,12 +108,15 @@ export function signIn(): Promise<void> {
   })
 }
 export type GmailClient = ReturnType<typeof google.gmail>
-export function getGmailClient(): GmailClient {
+export function getOAuthClient(): OAuth2Client {
   const refreshToken = loadRefreshToken()
   if (!refreshToken) throw new Error('Not signed in yet')
   const client = makeClient()
   client.setCredentials({ refresh_token: refreshToken })
-  return google.gmail({ version: 'v1', auth: client })
+  return client
+}
+export function getGmailClient(): GmailClient {
+  return google.gmail({ version: 'v1', auth: getOAuthClient() })
 }
 export function signOut(): void {
   const refreshToken = loadRefreshToken()

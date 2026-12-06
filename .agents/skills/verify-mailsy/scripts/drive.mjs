@@ -2911,6 +2911,183 @@ try {
     await snapshot(page, 'starred')
     return 'starred'
   })
+  journeys.set('open-loops', async () => {
+    const recorded = (name) => page.evaluate((key) => window[key], name)
+    await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
+    await page.getByRole('button', { name: 'Open loops', exact: true }).click()
+    const view = page.getByRole('region', { name: 'Open loops' })
+    await view.getByRole('heading', { name: 'Open loops' }).waitFor({ timeout: 10000 })
+    assert(
+      (await page.getByRole('complementary', { name: 'Inbox' }).count()) === 0 &&
+        (await page.getByRole('region', { name: 'Email content' }).count()) === 0,
+      'the mail list and detail pane give way to the open loops view',
+      'the inbox stayed visible behind open loops'
+    )
+    const owe = view.getByRole('region', { name: 'I owe' })
+    const owed = view.getByRole('region', { name: 'Owed to me' })
+    const quote = owe.getByRole('article', { name: 'L1: Send Priya the revised quote' })
+    await quote.waitFor({ timeout: 10000 })
+    assert(
+      (await quote.getByText('Could you send me the revised quote by Friday?').count()) === 1 &&
+        (await quote.getByText(/^Due /).count()) === 1 &&
+        (await quote.getByText('Priya Shah', { exact: true }).count()) === 1,
+      'an i_owe loop shows its evidence quote, counterparty and deadline',
+      'L1 is missing its evidence, counterparty or deadline'
+    )
+    const flagged = owe.getByRole('article', { name: 'L2: Review the contract draft for Marcus' })
+    assert(
+      (await flagged.getByText('Low confidence 62%').count()) === 1 &&
+        (await flagged.getByText(/^Overdue since /).count()) === 1,
+      'a low-confidence loop is kept and flagged, and a past deadline reads overdue',
+      'L2 is missing its low-confidence flag or overdue deadline'
+    )
+    assert(
+      (await owed.getByRole('article').count()) === 1 &&
+        (await owed.getByRole('article', { name: 'L3: Priya to confirm the delivery date' }).count()) === 1,
+      'owed-to-me loops sit in their own column and closed loops stay hidden',
+      'the Owed to me column does not hold exactly the one open loop'
+    )
+    await snapshot(page, 'open-loops-list')
+
+    await quote.getByRole('button', { name: 'Why?' }).click()
+    const history = quote.getByRole('list', { name: 'History of L1' })
+    await history.getByText('Explicit request addressed to me.').waitFor({ timeout: 10000 })
+    assert(true, 'Why? explains how the loop was created', 'the loop history did not open')
+
+    await flagged.getByRole('button', { name: 'Wrong', exact: true }).click()
+    await flagged.waitFor({ state: 'detached', timeout: 10000 })
+    await view.getByRole('status').filter({ hasText: 'L2 dropped and recorded as wrong.' }).waitFor({ timeout: 10000 })
+    await quote.getByRole('button', { name: 'Done', exact: true }).click()
+    await quote.waitFor({ state: 'detached', timeout: 10000 })
+    assert(
+      JSON.stringify(await recorded('__loopCorrections')) ===
+        JSON.stringify([{ id: 2, kind: 'wrong' }, { id: 1, kind: 'closed' }]),
+      'Wrong and Done record their corrections and the loops leave the open list',
+      `corrections recorded ${JSON.stringify(await recorded('__loopCorrections'))}`
+    )
+    assert(
+      (await view.getByRole('tab', { name: /^Loops/ }).textContent()).includes('1'),
+      'the Loops tab count follows the open list',
+      'the Loops tab count did not drop to 1'
+    )
+
+    await view.getByRole('checkbox', { name: 'Show closed' }).check()
+    const nda = owed.getByRole('article', { name: 'L4: Marcus to send the signed NDA' })
+    await nda.waitFor({ timeout: 10000 })
+    assert(
+      (await nda.getByText('Closed automatically').count()) === 1 &&
+        (await nda.getByText('Signed NDA attached.').count()) === 1,
+      'an automatically closed loop shows its closing evidence',
+      'L4 is missing its closing quote or badge'
+    )
+    await nda.getByRole('button', { name: 'Reopen' }).click()
+    await nda.getByRole('button', { name: 'Done', exact: true }).waitFor({ timeout: 10000 })
+    assert(
+      (await recorded('__loopCorrections')).at(-1).kind === 'reopen',
+      'Reopen records the correction and the loop is open again',
+      'reopen was not recorded'
+    )
+
+    await view.getByRole('button', { name: 'Add a missed loop' }).click()
+    const form = view.getByRole('form', { name: 'Add a missed loop' })
+    await form.getByLabel('Who owes it').selectOption('owed_to_me')
+    await form.getByLabel('Person').fill('Dana Ortiz')
+    await form.getByLabel('Action').fill('Dana to send the venue contract')
+    await form.getByRole('button', { name: 'Add loop' }).click()
+    await owed.getByRole('article', { name: 'L5: Dana to send the venue contract' }).waitFor({ timeout: 10000 })
+    assert(
+      JSON.stringify(await recorded('__loopAdds')) ===
+        JSON.stringify([{ direction: 'owed_to_me', person: 'Dana Ortiz', action: 'Dana to send the venue contract', deadline: null }]),
+      'a missed loop added by hand is stored and listed',
+      `adds recorded ${JSON.stringify(await recorded('__loopAdds'))}`
+    )
+
+    await view.getByRole('button', { name: 'Sync loops' }).click()
+    await view.getByRole('status').filter({ hasText: '2 new messages, 1 loops created, 0 closed, 1 suggestions.' }).waitFor({ timeout: 10000 })
+    assert((await recorded('__loopSyncs')) === 1, 'Sync loops runs one sync and reports it', 'sync was not recorded once')
+
+    await view.getByRole('tab', { name: /^Decide/ }).click()
+    const reply = view.getByRole('article', { name: 'Decision for Revised quote' })
+    await reply.waitFor({ timeout: 10000 })
+    assert(
+      (await reply.getByText('Priya asks for the revised quote by Friday.').count()) === 1 &&
+        (await reply.getByText('Could you send me the revised quote by Friday?').count()) === 1 &&
+        (await view.getByRole('article', { name: 'Decision for Your receipt #4821' }).count()) === 0,
+      'each new message shows a suggestion with its reason and evidence; auto-filed mail is held back',
+      'the decide queue is missing a reason or evidence, or lists auto-filed mail'
+    )
+    await snapshot(page, 'open-loops-decide')
+    await reply.getByRole('button', { name: 'Accept: Reply' }).click()
+    await reply.waitFor({ state: 'detached', timeout: 10000 })
+    await view.getByRole('article', { name: 'Decision for Lunch next month?' }).getByRole('button', { name: 'Drop', exact: true }).click()
+    await view.getByText('Nothing left to decide today.').waitFor({ timeout: 10000 })
+    assert(
+      JSON.stringify(await recorded('__loopDecisions')) ===
+        JSON.stringify([{ id: 1, choice: 'reply' }, { id: 2, choice: 'drop' }]),
+      'accepting and overriding a suggestion both record my decision',
+      `decisions recorded ${JSON.stringify(await recorded('__loopDecisions'))}`
+    )
+    await view.getByRole('checkbox', { name: 'Review auto-filed mail' }).check()
+    const receipt = view.getByRole('article', { name: 'Decision for Your receipt #4821' })
+    await receipt.getByText('receipts', { exact: true }).waitFor({ timeout: 10000 })
+    assert(
+      (await receipt.getByText('Automated purchase receipt with no action needed.').count()) === 1,
+      'auto-filed mail shows its bucket and why it was filed',
+      'the auto-filed receipt is missing its reason'
+    )
+
+    await view.getByRole('tab', { name: 'People' }).click()
+    const priyaRow = view.getByRole('row', { name: /Priya Shah/ })
+    await priyaRow.waitFor({ timeout: 10000 })
+    assert(
+      (await priyaRow.getByRole('cell').allTextContents()).slice(0, 3).join(',') === '0,1,1' &&
+        (await priyaRow.getByText('4h (6 replies)').count()) === 1,
+      'the people rollup counts open and closed loops and shows my typical reply time',
+      `Priya's row reads ${JSON.stringify(await priyaRow.getByRole('cell').allTextContents())}`
+    )
+    await priyaRow.getByRole('button', { name: 'Priya Shah' }).click()
+    await view.getByRole('region', { name: 'Loops with Priya Shah' }).getByRole('article', { name: 'L3: Priya to confirm the delivery date' }).waitFor({ timeout: 10000 })
+    assert(true, "selecting a person lists that person's loops", 'the person loops did not open')
+    await snapshot(page, 'open-loops-people')
+
+    await view.getByRole('tab', { name: 'Report' }).click()
+    const precision = view.getByRole('term').filter({ hasText: 'Loop precision' }).locator('xpath=..')
+    await precision.waitFor({ timeout: 10000 })
+    assert(
+      (await precision.getByText('75.0%').count()) === 1 &&
+        (await precision.getByText(/Below the 85% target/).count()) === 1,
+      'the report shows loop precision against the 85% target after one loop was marked wrong',
+      `precision tile reads ${await precision.textContent()}`
+    )
+    assert(
+      (await view.getByText('1 of 2 decided. 1 messages auto-filed.').count()) === 1,
+      'the report counts accepted suggestions',
+      'suggestion acceptance is missing from the report'
+    )
+    await snapshot(page, 'open-loops-report')
+
+    assert(
+      (await view.getByRole('button', { name: /Connect Gmail|Disconnect/ }).count()) === 0 &&
+        (await view.getByText('me@example.com', { exact: false }).count()) === 1,
+      'open loops uses the inbox sign-in and offers no second Google connection',
+      'open loops still shows its own connect or disconnect control'
+    )
+    assert(
+      (await recorded('__signOutClicked')) !== true && (await recorded('__mods')).length === 0 && (await recorded('__sent')).length === 0,
+      'the inbox sign-in is untouched and no mail was modified or sent',
+      'open loops touched the inbox session or mail'
+    )
+
+    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await page.getByRole('complementary', { name: 'Inbox' }).getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    assert(
+      (await page.getByRole('region', { name: 'Open loops' }).count()) === 0,
+      'choosing a folder returns to the inbox',
+      'open loops stayed over the inbox'
+    )
+    await snapshot(page, 'open-loops')
+    return 'open-loops'
+  })
   journeys.set('all-mail', async () => {
     const content = page.getByRole('region', { name: 'Email content' })
     // Archive one thread from its Inbox detail first: the archive button

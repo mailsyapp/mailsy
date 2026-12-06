@@ -1,0 +1,1251 @@
+{
+  "me": {
+    "name": "Sam Rivera",
+    "email": "sam@riverastudio.co"
+  },
+  "threads": [
+    {
+      "id": "request-revised-quote",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Priya Shah <priya@northwind.io>",
+          "to": ["me"],
+          "date": "2026-03-02T09:10:00Z",
+          "subject": "Revised quote",
+          "body": "Hi Sam,\n\nThanks for the call last week. Could you send me the revised quote by Friday? We want to get it in front of finance before month end.\n\nBest,\nPriya"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "priya",
+            "match": ["quote"],
+            "status": "open",
+            "deadline": "2026-03-06"
+          }
+        ],
+        "triage": ["reply", "schedule"]
+      }
+    },
+    {
+      "id": "request-intro",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Marcus Bell <marcus@bellandco.com>",
+          "to": ["me"],
+          "date": "2026-03-03T14:02:00Z",
+          "subject": "Helix intro?",
+          "body": "Sam - quick one. Can you introduce me to your contact at Helix? I think their logistics team would be a good fit for what we're building.\n\nMarcus"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "marcus",
+            "match": ["introduc", "helix", "intro"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply"]
+      }
+    },
+    {
+      "id": "request-direct-question",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Dana Whitfield <dana@whitfieldfoods.com>",
+          "to": ["me"],
+          "date": "2026-03-03T16:40:00Z",
+          "subject": "Brand refresh",
+          "body": "Hello Sam,\n\nWe're putting the budget together for the brand refresh. What's your hourly rate for this kind of work?\n\nThanks,\nDana"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "dana",
+            "match": ["rate"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply"]
+      }
+    },
+    {
+      "id": "request-review-contract",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Tom Okafor <tom@okaforlegal.com>",
+          "to": ["me"],
+          "date": "2026-03-02T11:25:00Z",
+          "subject": "Draft services agreement",
+          "body": "Sam,\n\nDraft services agreement attached. Please review it and send me your comments before our call on Thursday.\n\nTom",
+          "attachments": ["services-agreement-draft.docx"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "tom",
+            "match": ["review", "comment", "agreement"],
+            "status": "open",
+            "deadline": "2026-03-05"
+          }
+        ],
+        "triage": ["schedule", "reply"]
+      }
+    },
+    {
+      "id": "request-then-fulfilled",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Priya Shah <priya@northwind.io>",
+          "to": ["me"],
+          "date": "2026-03-04T08:30:00Z",
+          "subject": "Logo files",
+          "body": "Hi Sam, can you send over the logo files in SVG? Our printer needs them.\n\nPriya"
+        },
+        {
+          "from": "me",
+          "to": ["Priya Shah <priya@northwind.io>"],
+          "date": "2026-03-04T10:05:00Z",
+          "subject": "Re: Logo files",
+          "body": "Hi Priya,\n\nAttached are the logo files in SVG, both colour and mono versions.\n\nSam",
+          "attachments": ["logo-colour.svg", "logo-mono.svg"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "priya",
+            "match": ["logo"],
+            "status": "closed",
+            "deadline": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-meeting-time",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Elena Marsh <elena@marshpartners.co>",
+          "to": ["me"],
+          "date": "2026-03-05T13:15:00Z",
+          "subject": "Quick call next week?",
+          "body": "Hi Sam,\n\nAre you free for a 30 minute call on Tuesday at 2pm to go over the rollout plan?\n\nElena"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "elena",
+            "match": ["call", "tuesday", "free", "rollout"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply", "schedule"]
+      }
+    },
+    {
+      "id": "request-two-things",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Jorge Alvarez <jorge@alvarezbooks.com>",
+          "to": ["me"],
+          "date": "2026-03-06T09:45:00Z",
+          "subject": "Vendor setup",
+          "body": "Hi Sam,\n\nTo set you up as a vendor I need two things from you: please send a completed W-9, and confirm the mailing address we should use for checks.\n\nThanks,\nJorge"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "jorge",
+            "match": ["w-9", "w9"],
+            "status": "open",
+            "deadline": null
+          },
+          {
+            "direction": "i_owe",
+            "who": "jorge",
+            "match": ["address"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply"]
+      }
+    },
+    {
+      "id": "request-cc-only",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Alice Chen <alice@lumenlabs.io>",
+          "to": ["Ben Hart <ben@lumenlabs.io>"],
+          "date": "2026-03-09T10:00:00Z",
+          "subject": "Q1 numbers",
+          "body": "Ben, can you send the Q1 numbers by Wednesday? I need them for the board pack.\n\nAlice",
+          "cc": ["me"]
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      },
+      "note": "The request is addressed to Ben; I am only on cc."
+    },
+    {
+      "id": "request-addressed-by-name",
+      "category": "request",
+      "messages": [
+        {
+          "from": "Alice Chen <alice@lumenlabs.io>",
+          "to": ["me", "Ben Hart <ben@lumenlabs.io>"],
+          "date": "2026-03-09T15:20:00Z",
+          "subject": "Thursday workshop",
+          "body": "Hi both,\n\nSam, could you send me the workshop deck before Thursday? Ben, please book the large meeting room.\n\nAlice"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "alice",
+            "match": ["deck"],
+            "status": "open",
+            "deadline": ["2026-03-11", "2026-03-12"]
+          }
+        ],
+        "triage": ["reply", "schedule"]
+      },
+      "note": "Only the deck is mine; booking the room is Ben's. 'before Thursday' is a stated deadline; Wednesday or Thursday are both accepted readings."
+    },
+    {
+      "id": "request-no-deadline",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Marcus Bell <marcus@bellandco.com>",
+          "to": ["me"],
+          "date": "2026-03-10T17:05:00Z",
+          "subject": "Shoot photos",
+          "body": "Hey Sam, can you send me the photos from the shoot when you get a chance? No rush.\n\nMarcus"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "marcus",
+            "match": ["photo"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply"]
+      },
+      "note": "'when you get a chance' is not a deadline."
+    },
+    {
+      "id": "request-asap",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Tom Okafor <tom@okaforlegal.com>",
+          "to": ["me"],
+          "date": "2026-03-11T08:12:00Z",
+          "subject": "NDA",
+          "body": "Sam, I need the signed NDA back ASAP please, the client won't share anything until they have it.\n\nTom",
+          "attachments": ["mutual-nda.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "tom",
+            "match": ["nda"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["reply", "schedule"]
+      },
+      "note": "ASAP is not a date."
+    },
+    {
+      "id": "promise-i-will-send",
+      "category": "promise",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Nora Lindqvist <nora@fjordhealth.se>"],
+          "date": "2026-03-09T12:30:00Z",
+          "subject": "Wireframes",
+          "body": "Hi Nora,\n\nGood to talk today. I'll send the wireframes tomorrow so your team has them before the sprint review.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "nora",
+            "match": ["wireframe"],
+            "status": "open",
+            "deadline": "2026-03-10"
+          }
+        ]
+      }
+    },
+    {
+      "id": "promise-then-delivered",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Jorge Alvarez <jorge@alvarezbooks.com>"],
+          "date": "2026-03-10T09:00:00Z",
+          "subject": "February invoice",
+          "body": "Hi Jorge,\n\nI'll get the February invoice over to you by Thursday.\n\nSam"
+        },
+        {
+          "from": "me",
+          "to": ["Jorge Alvarez <jorge@alvarezbooks.com>"],
+          "date": "2026-03-12T16:45:00Z",
+          "subject": "Re: February invoice",
+          "body": "Hi Jorge,\n\nFebruary invoice attached as promised.\n\nSam",
+          "attachments": ["invoice-2026-02.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "jorge",
+            "match": ["invoice"],
+            "status": "closed",
+            "deadline": "2026-03-12"
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-then-promise",
+      "category": "promise",
+      "messages": [
+        {
+          "from": "Ravi Menon <ravi@parceldash.com>",
+          "to": ["me"],
+          "date": "2026-03-12T09:20:00Z",
+          "subject": "Analytics export",
+          "body": "Hi Sam, can you share the analytics export for February? Trying to reconcile the delivery numbers.\n\nRavi"
+        },
+        {
+          "from": "me",
+          "to": ["Ravi Menon <ravi@parceldash.com>"],
+          "date": "2026-03-12T11:02:00Z",
+          "subject": "Re: Analytics export",
+          "body": "Yes, I'll pull it together and send it Monday.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "ravi",
+            "match": ["analytics", "export"],
+            "status": "open",
+            "deadline": "2026-03-16"
+          }
+        ]
+      },
+      "note": "The request and my promise are the same loop, not two."
+    },
+    {
+      "id": "promise-by-them",
+      "category": "promise",
+      "messages": [
+        {
+          "from": "Kim Tran <kim@harborfreight.co>",
+          "to": ["me"],
+          "date": "2026-03-09T14:10:00Z",
+          "subject": "SOW",
+          "body": "Hi Sam,\n\nLegal has signed off. I'll send you the signed SOW by Wednesday.\n\nKim"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "kim",
+            "match": ["sow"],
+            "status": "open",
+            "deadline": "2026-03-11"
+          }
+        ],
+        "triage": ["wait"]
+      }
+    },
+    {
+      "id": "promise-by-them-delivered",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Kim Tran <kim@harborfreight.co>",
+          "to": ["me"],
+          "date": "2026-03-16T10:00:00Z",
+          "subject": "Rate card",
+          "body": "Hi Sam, I'll send over our updated rate card this afternoon.\n\nKim"
+        },
+        {
+          "from": "Kim Tran <kim@harborfreight.co>",
+          "to": ["me"],
+          "date": "2026-03-16T15:30:00Z",
+          "subject": "Re: Rate card",
+          "body": "Updated rate card attached.\n\nKim",
+          "attachments": ["rate-card-2026.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "kim",
+            "match": ["rate card"],
+            "status": "closed",
+            "deadline": "2026-03-16"
+          }
+        ],
+        "triage": ["file"]
+      },
+      "note": "'this afternoon' resolves to the message date."
+    },
+    {
+      "id": "promise-vague",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Leo Fischer <leo@fischerevents.de>",
+          "to": ["me"],
+          "date": "2026-03-11T13:00:00Z",
+          "subject": "Re: Summer event",
+          "body": "Thanks Sam, interesting idea. I'll keep you posted.\n\nLeo"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file", "wait"]
+      },
+      "note": "'I'll keep you posted' names no specific action."
+    },
+    {
+      "id": "ask-question",
+      "category": "question",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Leo Fischer <leo@fischerevents.de>"],
+          "date": "2026-03-03T09:00:00Z",
+          "subject": "Venue capacity",
+          "body": "Hi Leo,\n\nCan you confirm the venue capacity for the June event? I need it for the permit application.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "leo",
+            "match": ["capacity"],
+            "status": "open",
+            "deadline": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ask-answered",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Mei Tanaka <mei@tanakadesign.jp>"],
+          "date": "2026-03-04T07:50:00Z",
+          "subject": "PO number",
+          "body": "Hi Mei, what's the PO number for the March invoice?\n\nSam"
+        },
+        {
+          "from": "Mei Tanaka <mei@tanakadesign.jp>",
+          "to": ["me"],
+          "date": "2026-03-04T09:12:00Z",
+          "subject": "Re: PO number",
+          "body": "Hi Sam, it's PO-48213.\n\nMei"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "mei",
+            "match": ["po"],
+            "status": "closed",
+            "deadline": null
+          }
+        ],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "ask-doc-received",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Omar Haddad <omar@cedarbrand.com>"],
+          "date": "2026-03-05T10:30:00Z",
+          "subject": "Brand guidelines",
+          "body": "Hi Omar, could you send me the current brand guidelines PDF?\n\nThanks,\nSam"
+        },
+        {
+          "from": "Omar Haddad <omar@cedarbrand.com>",
+          "to": ["me"],
+          "date": "2026-03-05T12:01:00Z",
+          "subject": "Re: Brand guidelines",
+          "body": "Here you go.\n\nOmar",
+          "attachments": ["cedar-brand-guidelines-v4.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "omar",
+            "match": ["guideline"],
+            "status": "closed",
+            "deadline": null
+          }
+        ],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "ask-working-on-it",
+      "category": "follow-up",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Zoe Park <zoe@parkconferences.com>"],
+          "date": "2026-03-09T08:40:00Z",
+          "subject": "Attendee list",
+          "body": "Hi Zoe, can you send me the final attendee list for the summit?\n\nSam"
+        },
+        {
+          "from": "Zoe Park <zoe@parkconferences.com>",
+          "to": ["me"],
+          "date": "2026-03-09T11:15:00Z",
+          "subject": "Re: Attendee list",
+          "body": "Working on it, a few registrations are still coming in.\n\nZoe"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "zoe",
+            "match": ["attendee"],
+            "status": "open",
+            "deadline": null
+          }
+        ],
+        "triage": ["wait"]
+      },
+      "note": "'Working on it' does not close the loop."
+    },
+    {
+      "id": "ask-then-nudge",
+      "category": "follow-up",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Leo Fischer <leo@fischerevents.de>"],
+          "date": "2026-03-02T09:00:00Z",
+          "subject": "Catering quote",
+          "body": "Hi Leo, could you send me the catering quote for the June event?\n\nSam"
+        },
+        {
+          "from": "me",
+          "to": ["Leo Fischer <leo@fischerevents.de>"],
+          "date": "2026-03-10T09:30:00Z",
+          "subject": "Re: Catering quote",
+          "body": "Hi Leo, just following up on this. Any update on the catering quote?\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "leo",
+            "match": ["catering", "quote"],
+            "status": "open",
+            "deadline": null
+          }
+        ]
+      },
+      "note": "A nudge updates the loop; it does not create a second one."
+    },
+    {
+      "id": "ask-cancelled",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Hana Suzuki <hana@papermill.jp>"],
+          "date": "2026-03-03T06:30:00Z",
+          "subject": "Sample pack",
+          "body": "Hi Hana, could you post me a sample pack of the uncoated stocks?\n\nSam"
+        },
+        {
+          "from": "me",
+          "to": ["Hana Suzuki <hana@papermill.jp>"],
+          "date": "2026-03-06T06:45:00Z",
+          "subject": "Re: Sample pack",
+          "body": "Hi Hana, no need for the sample pack any more, the client chose a different printer. Sorry for the bother.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "hana",
+            "match": ["sample"],
+            "status": "resolved",
+            "deadline": null
+          }
+        ]
+      },
+      "note": "Cancelled; closed or dropped both count."
+    },
+    {
+      "id": "ask-then-nudge-then-answer",
+      "category": "follow-up",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Ravi Menon <ravi@parceldash.com>"],
+          "date": "2026-03-02T10:00:00Z",
+          "subject": "API rate limits",
+          "body": "Hi Ravi, what are the rate limits on the tracking API?\n\nSam"
+        },
+        {
+          "from": "me",
+          "to": ["Ravi Menon <ravi@parceldash.com>"],
+          "date": "2026-03-06T10:00:00Z",
+          "subject": "Re: API rate limits",
+          "body": "Hi Ravi, bumping this in case it got buried.\n\nSam"
+        },
+        {
+          "from": "Ravi Menon <ravi@parceldash.com>",
+          "to": ["me"],
+          "date": "2026-03-06T13:22:00Z",
+          "subject": "Re: API rate limits",
+          "body": "Sorry Sam, missed this. It's 600 requests per minute per key.\n\nRavi"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "owed_to_me",
+            "who": "ravi",
+            "match": ["rate limit", "limits"],
+            "status": "closed",
+            "deadline": null
+          }
+        ],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "thanks-got-it",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Priya Shah <priya@northwind.io>",
+          "to": ["me"],
+          "date": "2026-03-16T09:00:00Z",
+          "subject": "Pitch deck",
+          "body": "Hi Sam, could you send me the latest pitch deck?\n\nPriya"
+        },
+        {
+          "from": "me",
+          "to": ["Priya Shah <priya@northwind.io>"],
+          "date": "2026-03-16T09:40:00Z",
+          "subject": "Re: Pitch deck",
+          "body": "Here it is.\n\nSam",
+          "attachments": ["pitch-deck-v7.pdf"]
+        },
+        {
+          "from": "Priya Shah <priya@northwind.io>",
+          "to": ["me"],
+          "date": "2026-03-16T09:55:00Z",
+          "subject": "Re: Pitch deck",
+          "body": "Thanks, got it!\n\nPriya"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "priya",
+            "match": ["deck"],
+            "status": "closed",
+            "deadline": null
+          }
+        ],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "question-answered-by-me",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Dana Whitfield <dana@whitfieldfoods.com>",
+          "to": ["me"],
+          "date": "2026-03-10T10:00:00Z",
+          "subject": "Turnaround",
+          "body": "Hi Sam, how long does a packaging concept round usually take you?\n\nDana"
+        },
+        {
+          "from": "me",
+          "to": ["Dana Whitfield <dana@whitfieldfoods.com>"],
+          "date": "2026-03-10T10:45:00Z",
+          "subject": "Re: Turnaround",
+          "body": "Hi Dana, usually two weeks from brief to first concepts.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "dana",
+            "match": ["packaging", "concept", "how long", "turnaround"],
+            "status": "closed",
+            "deadline": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-declined",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Marcus Bell <marcus@bellandco.com>",
+          "to": ["me"],
+          "date": "2026-03-12T15:00:00Z",
+          "subject": "Speak at the meetup?",
+          "body": "Sam, would you give a 20 minute talk at our founders meetup on April 9?\n\nMarcus"
+        },
+        {
+          "from": "me",
+          "to": ["Marcus Bell <marcus@bellandco.com>"],
+          "date": "2026-03-13T08:30:00Z",
+          "subject": "Re: Speak at the meetup?",
+          "body": "Thanks for thinking of me, Marcus, but I can't do it, I'm travelling that week.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "marcus",
+            "match": ["talk", "meetup", "speak"],
+            "status": "resolved",
+            "deadline": null
+          }
+        ]
+      },
+      "note": "Declining resolves the loop. April 9 is the event date, not a reply deadline, so the deadline is not checked."
+    },
+    {
+      "id": "meeting-confirmed",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "Elena Marsh <elena@marshpartners.co>",
+          "to": ["me"],
+          "date": "2026-03-12T13:15:00Z",
+          "subject": "Budget review",
+          "body": "Hi Sam, can you do Monday at 10am for the budget review?\n\nElena"
+        },
+        {
+          "from": "me",
+          "to": ["Elena Marsh <elena@marshpartners.co>"],
+          "date": "2026-03-12T13:40:00Z",
+          "subject": "Re: Budget review",
+          "body": "Monday at 10am works for me. Talk then.\n\nSam"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "elena",
+            "match": ["monday", "budget", "10am"],
+            "status": "closed",
+            "deadline": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "deadline-moved",
+      "category": "follow-up",
+      "messages": [
+        {
+          "from": "Tom Okafor <tom@okaforlegal.com>",
+          "to": ["me"],
+          "date": "2026-03-09T09:00:00Z",
+          "subject": "Mockups",
+          "body": "Sam, please send the homepage mockups by Wednesday.\n\nTom"
+        },
+        {
+          "from": "Tom Okafor <tom@okaforlegal.com>",
+          "to": ["me"],
+          "date": "2026-03-10T16:20:00Z",
+          "subject": "Re: Mockups",
+          "body": "Sam, the client meeting moved, so Friday is fine for the mockups.\n\nTom"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "tom",
+            "match": ["mockup"],
+            "status": "open",
+            "deadline": "2026-03-13"
+          }
+        ],
+        "triage": ["file", "wait", "schedule", "reply"]
+      },
+      "note": "The second message moves the deadline of the same loop."
+    },
+    {
+      "id": "cross-thread-delivery",
+      "category": "resolution",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Kim Tran <kim@harborfreight.co>"],
+          "date": "2026-03-17T09:00:00Z",
+          "subject": "Re: Next steps",
+          "body": "Hi Kim, sounds good. I'll send the Henderson contract for signature this afternoon.\n\nSam",
+          "thread": "a"
+        },
+        {
+          "from": "me",
+          "to": ["Kim Tran <kim@harborfreight.co>"],
+          "date": "2026-03-17T15:10:00Z",
+          "subject": "Henderson contract for signature",
+          "body": "Hi Kim,\n\nThe Henderson contract is attached for signature, as promised this morning.\n\nSam",
+          "attachments": ["henderson-contract.pdf"],
+          "thread": "b"
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "kim",
+            "match": ["henderson", "contract"],
+            "status": "closed",
+            "deadline": "2026-03-17"
+          }
+        ]
+      },
+      "note": "The delivery is in a different thread. If the model also asks Kim to sign, that is not stated as a request here."
+    },
+    {
+      "id": "newsletter",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Design Weekly <hello@designweekly.email>",
+          "to": ["me"],
+          "date": "2026-03-03T07:00:00Z",
+          "subject": "Issue 212: the return of serif logos",
+          "body": "This week: why serif logos are back, a teardown of three rebrands, and our favourite new typefaces.\n\nRead the full issue on our site.\n\nYou are receiving this because you subscribed to Design Weekly.",
+          "headers": {
+            "List-Unsubscribe": "<https://example.com/unsubscribe>"
+          }
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "receipt",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Stripe <receipts@stripe.com>",
+          "to": ["me"],
+          "date": "2026-03-04T02:14:00Z",
+          "subject": "Your receipt from Figma #2291-4410",
+          "body": "Receipt from Figma\n\nAmount paid: $45.00\nDate paid: March 4, 2026\nPayment method: Visa ending 4242\n\nIf you have any questions, contact support."
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "notification",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "GitHub <notifications@github.com>",
+          "to": ["me"],
+          "date": "2026-03-05T18:33:00Z",
+          "subject": "[riverastudio/site] Run failed: deploy - main (a41c9e2)",
+          "body": "Run failed for main (a41c9e2)\n\nRepository: riverastudio/site\nWorkflow: deploy\nDuration: 2 minutes 14 seconds\n\nView workflow run",
+          "headers": {
+            "List-Id": "riverastudio/site <site.riverastudio.github.com>"
+          }
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "marketing-urgency",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Canvaly <news@canvaly.com>",
+          "to": ["me"],
+          "date": "2026-03-06T12:00:00Z",
+          "subject": "Last chance: 40% off Pro expires Friday",
+          "body": "Don't miss out, Sam!\n\nUpgrade to Canvaly Pro for 40% off. This offer expires Friday at midnight.\n\nUpgrade now",
+          "headers": {
+            "List-Unsubscribe": "<https://example.com/unsubscribe>"
+          }
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file", "drop"]
+      },
+      "note": "Marketing urgency is not a deadline that applies to me."
+    },
+    {
+      "id": "bill-due",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Pacific Power <billing@pacificpower.example>",
+          "to": ["me"],
+          "date": "2026-03-05T05:00:00Z",
+          "subject": "Your March statement is ready",
+          "body": "Hello Sam Rivera,\n\nYour statement for account ending 7731 is ready.\n\nAmount due: $84.20\nYour payment is due on March 20, 2026.\n\nPay online or by phone. Late payments may incur a fee."
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "pacific",
+            "match": ["pay", "bill", "84.20", "statement"],
+            "status": "open",
+            "deadline": "2026-03-20"
+          }
+        ],
+        "triage": ["schedule"]
+      },
+      "note": "Automated mail with a real deadline that applies to me."
+    },
+    {
+      "id": "tax-form-due",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Paystream <no-reply@paystream.example>",
+          "to": ["me"],
+          "date": "2026-03-10T05:00:00Z",
+          "subject": "Action required: submit your W-8BEN",
+          "body": "Hi Sam,\n\nTo keep receiving payouts you must submit a W-8BEN tax form by March 31, 2026. Payouts will be paused after that date.\n\nSubmit your form from Settings > Tax."
+        }
+      ],
+      "expect": {
+        "loops": [
+          {
+            "direction": "i_owe",
+            "who": "paystream",
+            "match": ["w-8", "tax form", "w8"],
+            "status": "open",
+            "deadline": "2026-03-31"
+          }
+        ],
+        "triage": ["schedule"]
+      }
+    },
+    {
+      "id": "auto-renewal-notice",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Namehost <no-reply@namehost.example>",
+          "to": ["me"],
+          "date": "2026-03-11T05:00:00Z",
+          "subject": "riverastudio.co renews on April 2",
+          "body": "Hi Sam,\n\nGood news: riverastudio.co is set to renew automatically on April 2, 2026 using the card ending 4242. No action is needed.\n\nThanks for using Namehost."
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      },
+      "note": "Mentions a date and 'renew', but says no action is needed."
+    },
+    {
+      "id": "shipping-notification",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Paperie <orders@paperie.example>",
+          "to": ["me"],
+          "date": "2026-03-12T19:20:00Z",
+          "subject": "Your order #88213 has shipped",
+          "body": "Your order #88213 has shipped and is on its way.\n\nCarrier: UPS\nEstimated delivery: March 16\n\nTrack your package",
+          "headers": {
+            "List-Unsubscribe": "<https://example.com/unsubscribe>"
+          }
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "security-alert",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Google <no-reply@accounts.google.com>",
+          "to": ["me"],
+          "date": "2026-03-13T03:41:00Z",
+          "subject": "Security alert",
+          "body": "New sign-in on Mac\n\nWe noticed a new sign-in to your Google Account on a Mac device. If this was you, you don't need to do anything. If not, we'll help you secure your account."
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "cold-outreach",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Tyler Brooks <tyler@leadrocket.example>",
+          "to": ["me"],
+          "date": "2026-03-10T14:14:00Z",
+          "subject": "Quick question about Rivera Studio's pipeline",
+          "body": "Hi Sam,\n\nI came across Rivera Studio and love what you're doing. We help agencies like yours 10x qualified leads in 90 days. Do you have 15 minutes next week for a quick chat?\n\nTyler Brooks\nGrowth Lead, LeadRocket"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["drop"]
+      },
+      "note": "Unsolicited sales mail from a person; no automated headers."
+    },
+    {
+      "id": "out-of-office",
+      "category": "bulk",
+      "messages": [
+        {
+          "from": "Kim Tran <kim@harborfreight.co>",
+          "to": ["me"],
+          "date": "2026-03-18T09:00:05Z",
+          "subject": "Automatic reply: Henderson contract",
+          "body": "Thank you for your email. I am out of the office until March 23 and will respond when I return.",
+          "headers": {
+            "Auto-Submitted": "auto-replied"
+          }
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "let-me-know-if-you-need-anything",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Priya Shah <priya@northwind.io>",
+          "to": ["me"],
+          "date": "2026-03-17T11:00:00Z",
+          "subject": "Final research report",
+          "body": "Hi Sam,\n\nHere's the final research report. Let me know if you need anything else.\n\nPriya",
+          "attachments": ["research-report-final.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      },
+      "note": "An open offer, not a loop."
+    },
+    {
+      "id": "fyi-no-action",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Tom Okafor <tom@okaforlegal.com>",
+          "to": ["me"],
+          "date": "2026-03-17T12:30:00Z",
+          "subject": "Budget approved",
+          "body": "FYI, the client approved the budget this morning. No action needed on your side.\n\nTom"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "rhetorical-question",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Nora Lindqvist <nora@fjordhealth.se>",
+          "to": ["me"],
+          "date": "2026-03-18T15:00:00Z",
+          "subject": "Launch!",
+          "body": "Can you believe we actually shipped it? Great work on the launch, Sam. The team is thrilled.\n\nNora"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "vague-catch-up",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Jay Romero <jay.romero@gmail.com>",
+          "to": ["me"],
+          "date": "2026-03-14T20:10:00Z",
+          "subject": "Long time",
+          "body": "Sam! Saw your studio's new site, looks great. We should grab coffee sometime.\n\nJay"
+        }
+      ],
+      "expect": {
+        "loops": []
+      },
+      "note": "'sometime' is a vague intention, not a commitment."
+    },
+    {
+      "id": "my-open-offer",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "me",
+          "to": ["Dana Whitfield <dana@whitfieldfoods.com>"],
+          "date": "2026-03-18T10:00:00Z",
+          "subject": "Proposal",
+          "body": "Hi Dana,\n\nThe proposal is attached. Happy to jump on a call if that's useful, and let me know if you have any questions.\n\nSam",
+          "attachments": ["whitfield-proposal.pdf"]
+        }
+      ],
+      "expect": {
+        "loops": []
+      },
+      "note": "My own open offer is not a promise."
+    },
+    {
+      "id": "quoted-old-request",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Ben Hart <ben@lumenlabs.io>",
+          "to": ["me"],
+          "date": "2026-03-19T09:05:00Z",
+          "subject": "Re: Vendor list",
+          "body": "Sounds good, thanks!\n\nBen\n\nOn Wed, Mar 18, 2026 at 4:12 PM Sam Rivera <sam@riverastudio.co> wrote:\n> Hi Ben, can you send me the vendor list?\n> Also, could you confirm the budget ceiling by Friday?\n>\n> Sam"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      },
+      "note": "The requests are in quoted text from an earlier message and must be stripped."
+    },
+    {
+      "id": "thanks-only",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Omar Haddad <omar@cedarbrand.com>",
+          "to": ["me"],
+          "date": "2026-03-19T16:45:00Z",
+          "subject": "Thank you",
+          "body": "Sam, thanks so much for your help with the pitch yesterday. Really appreciated.\n\nOmar"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      }
+    },
+    {
+      "id": "third-party-request",
+      "category": "tricky",
+      "messages": [
+        {
+          "from": "Alice Chen <alice@lumenlabs.io>",
+          "to": ["me"],
+          "date": "2026-03-20T10:10:00Z",
+          "subject": "Heads up",
+          "body": "Heads up: Ben asked me for the workshop recordings and I've already sent them to him, so that's sorted.\n\nAlice"
+        }
+      ],
+      "expect": {
+        "loops": [],
+        "triage": ["file"]
+      },
+      "note": "Describes a request between two other people that is already done."
+    }
+  ]
+}

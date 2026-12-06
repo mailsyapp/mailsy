@@ -1220,4 +1220,166 @@
     }
     return { delta, subject: message.subject }
   }
+  // Open loops boundary (src/main/loops.ts over the local loops database).
+  // The mock keeps the stored rows and records every write so journeys can
+  // read back corrections, decisions, manual adds and syncs.
+  const LOOPS_NOW = Date.now()
+  const HOUR_MS = 3600000
+  const dayOffset = (days) => {
+    const d = new Date(LOOPS_NOW + days * 24 * HOUR_MS)
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  const loopSeed = (id, direction, counterparty, action, evidenceQuote, extra = {}) => ({
+    id, direction, counterparty, action, evidenceQuote,
+    deadline: null, deadlineQuote: null, status: 'open', confidence: 0.93, flagged: false,
+    flagReason: null, closedHow: null, closingQuote: null, origin: 'extracted',
+    createdAt: LOOPS_NOW - 26 * HOUR_MS, closedAt: null, sourceSubject: 'Revised quote',
+    markedWrong: false, personId: 1, ...extra
+  })
+  const loopRows = [
+    loopSeed(1, 'i_owe', 'Priya Shah', 'Send Priya the revised quote',
+      'Could you send me the revised quote by Friday?',
+      { deadline: dayOffset(2), deadlineQuote: 'by Friday' }),
+    loopSeed(2, 'i_owe', 'Marcus Lee', 'Review the contract draft for Marcus',
+      'I will take a look at the draft this week.',
+      { confidence: 0.62, flagged: true, flagReason: 'confidence below 0.75',
+        sourceSubject: 'Contract draft', personId: 2, deadline: dayOffset(-1), deadlineQuote: 'this week' }),
+    loopSeed(3, 'owed_to_me', 'Priya Shah', 'Priya to confirm the delivery date',
+      'Can you confirm the delivery date?', { sourceSubject: 'Delivery date' }),
+    loopSeed(4, 'owed_to_me', 'Marcus Lee', 'Marcus to send the signed NDA',
+      'Please send over the signed NDA.',
+      { status: 'closed', closedHow: 'auto', closingQuote: 'Signed NDA attached.',
+        closedAt: LOOPS_NOW - 2 * HOUR_MS, sourceSubject: 'NDA', personId: 2 })
+  ]
+  const loopSuggestions = [
+    { id: 1, fromName: 'Priya Shah', fromEmail: 'priya@example.com', subject: 'Revised quote',
+      date: LOOPS_NOW - 3 * HOUR_MS, decision: 'reply',
+      reason: 'Priya asks for the revised quote by Friday.',
+      evidenceQuote: 'Could you send me the revised quote by Friday?', evidenceVerified: true,
+      bucket: null, autoFiled: false, myDecision: null,
+      loops: [{ id: 1, type: 'create', action: 'Send Priya the revised quote' }] },
+    { id: 2, fromName: 'Marcus Lee', fromEmail: 'marcus@example.com', subject: 'Lunch next month?',
+      date: LOOPS_NOW - 2 * HOUR_MS, decision: 'wait',
+      reason: 'Marcus says he will propose dates later.',
+      evidenceQuote: 'I will send some dates once my calendar settles.', evidenceVerified: true,
+      bucket: null, autoFiled: false, myDecision: null, loops: [] },
+    { id: 3, fromName: 'Acme Store', fromEmail: 'receipts@acme.example', subject: 'Your receipt #4821',
+      date: LOOPS_NOW - HOUR_MS, decision: 'file',
+      reason: 'Automated purchase receipt with no action needed.',
+      evidenceQuote: 'Thank you for your purchase.', evidenceVerified: true,
+      bucket: 'receipts', autoFiled: true, myDecision: null, loops: [] }
+  ]
+  const loopPeople = [
+    { id: 1, name: 'Priya Shah', email: 'priya@example.com', lastContact: LOOPS_NOW - 3 * HOUR_MS,
+      typicalReplyMs: 4 * HOUR_MS, replySamples: 6 },
+    { id: 2, name: 'Marcus Lee', email: 'marcus@example.com', lastContact: LOOPS_NOW - 2 * HOUR_MS,
+      typicalReplyMs: null, replySamples: 0 }
+  ]
+  const loopsState = {
+    modelConfigured: true, lastSyncAt: LOOPS_NOW - HOUR_MS, model: 'deepseek/deepseek-v4.1-flash',
+    modelBaseUrl: 'https://openrouter.ai/api/v1'
+  }
+  window.__loopCorrections = []
+  window.__loopDecisions = []
+  window.__loopAdds = []
+  window.__loopSyncs = 0
+  window.__loopModelSaves = []
+  const loopView = ({ personId, ...loop }) => ({ ...loop })
+  const findLoopRow = (id) => {
+    const row = loopRows.find((loop) => loop.id === id)
+    if (!row) throw new Error(`No loop with id "${id}".`)
+    return row
+  }
+  window.api.loops = {
+    status: async () => ({
+      signedIn, accountEmail: signedIn ? 'me@example.com' : null,
+      modelConfigured: loopsState.modelConfigured, modelBaseUrl: loopsState.modelBaseUrl,
+      model: loopsState.model, lastSyncAt: loopsState.lastSyncAt, syncing: false,
+      openIOwe: loopRows.filter((l) => l.status === 'open' && l.direction === 'i_owe').length,
+      openOwedToMe: loopRows.filter((l) => l.status === 'open' && l.direction === 'owed_to_me').length,
+      toDecide: loopSuggestions.filter((s) => !s.autoFiled && s.myDecision === null).length
+    }),
+    saveModel: async (settings) => {
+      window.__loopModelSaves.push(settings)
+      if (settings.baseUrl) loopsState.modelBaseUrl = settings.baseUrl
+      if (settings.model) loopsState.model = settings.model
+    },
+    sync: async () => {
+      if (!signedIn) throw new Error('Sign in with Google first.')
+      window.__loopSyncs++
+      loopsState.lastSyncAt = Date.now()
+      return { newMessages: 2, messagesRead: 2, loopsCreated: 1, loopsClosed: 0, suggestions: 1, modelError: null }
+    },
+    list: async (includeResolved) =>
+      loopRows.filter((loop) => includeResolved || loop.status === 'open').map(loopView),
+    detail: async (id) => {
+      const row = findLoopRow(id)
+      const history = [{ type: 'create', at: row.createdAt, quote: row.evidenceQuote,
+        reason: 'Explicit request addressed to me.', subject: row.sourceSubject, from: row.counterparty }]
+      if (row.status !== 'open') history.push({ type: 'close', at: row.closedAt, quote: row.closingQuote,
+        reason: 'The requested item was sent.', subject: row.sourceSubject, from: row.counterparty })
+      return { loop: loopView(row), history }
+    },
+    correct: async (id, kind) => {
+      const row = findLoopRow(id)
+      window.__loopCorrections.push({ id, kind })
+      if (kind === 'reopen') {
+        Object.assign(row, { status: 'open', closedHow: null, closedAt: null, closingQuote: null, markedWrong: false })
+        return `L${id} reopened.`
+      }
+      if (kind === 'closed') {
+        Object.assign(row, { status: 'closed', closedHow: 'manual', closedAt: Date.now() })
+        return `L${id} closed by hand.`
+      }
+      Object.assign(row, { status: 'dropped', closedHow: 'manual', closedAt: Date.now(), markedWrong: true })
+      return `L${id} dropped and recorded as ${kind}.`
+    },
+    add: async (input) => {
+      window.__loopAdds.push(input)
+      const id = Math.max(...loopRows.map((loop) => loop.id)) + 1
+      loopRows.push(loopSeed(id, input.direction, input.person, input.action,
+        'Added by hand: the extractor missed this loop.',
+        { deadline: input.deadline, origin: 'manual', confidence: 1, createdAt: Date.now(),
+          sourceSubject: null, personId: null }))
+      return id
+    },
+    suggestions: async (autoFiled) =>
+      loopSuggestions.filter((s) => s.autoFiled === autoFiled && s.myDecision === null),
+    decide: async (id, choice) => {
+      const suggestion = loopSuggestions.find((s) => s.id === id)
+      if (!suggestion) throw new Error(`No suggestion ${id}.`)
+      window.__loopDecisions.push({ id, choice })
+      suggestion.myDecision = choice
+    },
+    people: async () => loopPeople.map((person) => {
+      const own = loopRows.filter((loop) => loop.personId === person.id && !loop.markedWrong)
+      return { ...person,
+        openIOwe: own.filter((l) => l.status === 'open' && l.direction === 'i_owe').length,
+        openOwedToMe: own.filter((l) => l.status === 'open' && l.direction === 'owed_to_me').length,
+        closed: own.filter((l) => l.status === 'closed').length }
+    }),
+    personLoops: async (personId) => loopRows.filter((loop) => loop.personId === personId).map(loopView),
+    report: async (days) => {
+      const extracted = loopRows.filter((loop) => loop.origin === 'extracted')
+      const bad = extracted.filter((loop) => loop.markedWrong).length
+      const decided = loopSuggestions.filter((s) => s.myDecision !== null)
+      const accepted = decided.filter((s) => s.myDecision === s.decision).length
+      return {
+        days, extractedLoops: extracted.length, markedWrong: bad, markedNotALoop: 0,
+        precision: extracted.length ? (extracted.length - bad) / extracted.length : null,
+        flaggedLoops: loopRows.filter((loop) => loop.flagged).length,
+        missedAddedByHand: loopRows.filter((loop) => loop.origin === 'manual').length,
+        closedAuto: loopRows.filter((l) => l.status === 'closed' && l.closedHow === 'auto').length,
+        closedManual: loopRows.filter((l) => l.status === 'closed' && l.closedHow === 'manual').length,
+        autoClosesReopened: window.__loopCorrections.filter((c) => c.kind === 'reopen').length,
+        suggestionsDecided: decided.length, suggestionsAccepted: accepted,
+        acceptance: decided.length ? accepted / decided.length : null,
+        autoFiled: loopSuggestions.filter((s) => s.autoFiled).length,
+        medianEmailToDecisionMs: decided.length ? 3 * HOUR_MS : null,
+        messagesProcessed: 12, rejectedOperations: 1,
+        daily: [{ day: dayOffset(0), loops: extracted.length, bad, decided: decided.length, accepted }]
+      }
+    }
+  }
 })()
