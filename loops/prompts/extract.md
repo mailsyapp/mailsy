@@ -57,7 +57,9 @@ HARD RULES
   states one, and copy that exact phrase into deadline_quote. Resolve relative
   dates ("Friday", "tomorrow", "end of month") against the date of the NEW
   message. Words like "soon", "ASAP" or "when you get a chance" are not
-  deadlines. Otherwise deadline and deadline_quote are null.
+  deadlines. The time of a proposed or confirmed meeting, call or event
+  ("are you free Tuesday at 2pm?") is not a deadline for replying or for
+  anything else. Otherwise deadline and deadline_quote are null.
 - action is one plain sentence that starts with a verb, written from my point
   of view, naming the other party: "Send Priya the revised quote" (i_owe),
   "Priya to confirm the delivery date" (owed_to_me).

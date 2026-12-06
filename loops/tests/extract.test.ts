@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { privateRouting } from '../llm/openaiCompatible.ts'
 import { all } from '../db.ts'
 import type { LoopRow } from '../db.ts'
 import { extractMessage } from '../extract.ts'
@@ -307,4 +308,13 @@ test('an update that changes the task replaces the action and keeps the old one 
   assert.equal(loops(db)[0]!.action, 'Send Omar the revised quote')
   const events = all<{ reason: string }>(db, `SELECT reason FROM loop_events WHERE type = 'update'`)
   assert.match(events[0]!.reason, /Send Priya the revised quote/)
+})
+
+test('zero-retention routing is requested from OpenRouter gateways and no other server', () => {
+  const routing = { provider: { zdr: true, data_collection: 'deny' } }
+  assert.deepEqual(privateRouting('https://openrouter.ai/api/v1'), routing)
+  assert.deepEqual(privateRouting('https://ai.hackclub.com/proxy/v1'), routing)
+  assert.deepEqual(privateRouting('http://localhost:11434/v1'), {})
+  assert.deepEqual(privateRouting('https://openrouter.ai.example.com/v1'), {})
+  assert.deepEqual(privateRouting('not a url'), {})
 })

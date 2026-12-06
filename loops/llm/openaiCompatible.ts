@@ -6,6 +6,21 @@ export interface OpenAiCompatibleOptions {
   model: string
 }
 
+// OpenRouter and gateways in front of it accept routing rules per request. Other
+// OpenAI-compatible servers may reject the unknown field, so it is sent only to those hosts.
+const OPENROUTER_HOSTS = ['openrouter.ai', 'ai.hackclub.com']
+
+export function privateRouting(baseUrl: string): { provider?: Record<string, unknown> } {
+  let host = ''
+  try {
+    host = new URL(baseUrl).hostname
+  } catch {
+    return {}
+  }
+  if (!OPENROUTER_HOSTS.some((known) => host === known || host.endsWith(`.${known}`))) return {}
+  return { provider: { zdr: true, data_collection: 'deny' } }
+}
+
 export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions): LlmProvider {
   const url = `${options.baseUrl.replace(/\/+$/, '')}/chat/completions`
   return {
@@ -26,6 +41,7 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
               // Some gateways reserve the model's full output budget when this is unset.
               max_tokens: 4000,
               response_format: { type: 'json_object' },
+              ...privateRouting(options.baseUrl),
               messages: [
                 { role: 'system', content: request.system },
                 { role: 'user', content: request.user }

@@ -33,6 +33,11 @@ Settings are read from the shell, the repo `.env`, or `~/.mailsy-loops/.env`:
 
 For Hack Club AI (keys starting `sk-hc-`): `MAILSY_LLM_BASE_URL=https://ai.hackclub.com/proxy/v1`
 
+For OpenRouter and Hack Club AI, every request carries `provider: { zdr: true, data_collection: "deny" }`,
+so it is routed only to hosts on OpenRouter's zero-data-retention list and fails rather than
+fall back to another host. This does not cover the gateway itself: Hack Club AI keeps a log of
+requests in its dashboard. Use your own OpenRouter key or a local model if that matters.
+
 For a local model, for example Ollama: `MAILSY_LLM_BASE_URL=http://localhost:11434/v1`
 and `MAILSY_LLM_MODEL=<model>`; no key is needed.
 

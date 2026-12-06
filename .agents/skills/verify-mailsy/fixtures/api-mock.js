@@ -1278,7 +1278,7 @@
   ]
   const loopsState = {
     signedIn: !new URLSearchParams(window.location.search).has('loops-signed-out'),
-    modelConfigured: true, lastSyncAt: LOOPS_NOW - HOUR_MS, model: 'openai/gpt-6.2-sol',
+    modelConfigured: true, lastSyncAt: LOOPS_NOW - HOUR_MS, model: 'deepseek/deepseek-v4.1-flash',
     modelBaseUrl: 'https://openrouter.ai/api/v1'
   }
   window.__loopCorrections = []

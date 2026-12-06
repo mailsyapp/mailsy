@@ -30,7 +30,7 @@ export interface Config {
   backfillDays: number
 }
 
-export const DEFAULT_MODEL = 'openai/gpt-6.2-sol'
+export const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash'
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, envFiles: string[] = []): Config {
   const dataDir = env.MAILSY_LOOPS_DIR || path.join(os.homedir(), '.mailsy-loops')
