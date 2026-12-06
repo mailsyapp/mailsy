@@ -40,6 +40,7 @@ declare global {
       listLabels(): Promise<MailLabel[]>
       createUserLabel(name: string): Promise<MailLabel>
       deleteUserLabel(id: string): Promise<void>
+      loops: import('../shared/loops').LoopsApi
     }
   }
 }

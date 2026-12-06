@@ -34,7 +34,7 @@ function validateOAuthCredentials(input: unknown): OAuthCredentials {
   }
   return { clientId: clientId.trim(), clientSecret: clientSecret.trim() }
 }
-function resolveOAuthCredentials(): OAuthCredentials | null {
+export function resolveOAuthCredentials(): OAuthCredentials | null {
   if (CLIENT_ID && CLIENT_SECRET) return { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }
   try {
     return validateOAuthCredentials(

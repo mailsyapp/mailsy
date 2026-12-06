@@ -193,3 +193,17 @@ test('a resources folder elsewhere is not the asset folder', () =>
     BOUNDARY,
     'outsideSrc'
   ))
+
+test('main may import the loops core', () =>
+  accepts(
+    'src/main/probe.ts',
+    "import { openDb } from '../../loops/db.ts'\nexport const open = openDb\n"
+  ))
+
+test('the renderer may not import the loops core', () =>
+  rejects(
+    'src/renderer/src/probe.ts',
+    "import { openDb } from '../../../loops/db.ts'\nexport const open = openDb\n",
+    BOUNDARY,
+    'outsideSrc'
+  ))

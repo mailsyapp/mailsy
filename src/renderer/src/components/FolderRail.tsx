@@ -5,6 +5,7 @@ import {
   Flag,
   Inbox,
   Info,
+  ListChecks,
   Mail,
   Megaphone,
   MessagesSquare,
@@ -104,6 +105,8 @@ interface FolderRailProps {
   activeFolder: MailFolder
   activeLabelId: string | null
   labels: MailLabel[]
+  loopsActive: boolean
+  onOpenLoops: () => void
   onSelect: (folder: MailFolder) => void
   onSelectLabel: (label: MailLabel) => void
   onCreateLabel: (name: string) => void
@@ -114,6 +117,8 @@ export function FolderRail({
   activeFolder,
   activeLabelId,
   labels,
+  loopsActive,
+  onOpenLoops,
   onSelect,
   onSelectLabel,
   onCreateLabel,
@@ -186,8 +191,22 @@ export function FolderRail({
           <PanelLeftOpen size={22} strokeWidth={1.8} aria-hidden="true" />
         )}
       </button>
+      <button
+        type="button"
+        className={`folder-rail-button${loopsActive ? ' active' : ''}${expanded ? ' expanded' : ''}`}
+        data-tip={expanded ? undefined : 'Open loops'}
+        aria-label="Open loops"
+        aria-current={loopsActive ? 'page' : undefined}
+        onClick={() => {
+          onOpenLoops()
+          setExpanded(false)
+        }}
+      >
+        <ListChecks size={22} strokeWidth={1.8} aria-hidden="true" />
+        {expanded && <span className="folder-rail-button-text">Open loops</span>}
+      </button>
       {FOLDERS.map((folder) => {
-        const isActive = folder.id === activeFolder && activeLabelId === null
+        const isActive = !loopsActive && folder.id === activeFolder && activeLabelId === null
         return (
           <button
             key={folder.id}
@@ -247,7 +266,7 @@ export function FolderRail({
                   key={label.id}
                   label={label}
                   expanded={expanded}
-                  isActive={label.id === activeLabelId}
+                  isActive={!loopsActive && label.id === activeLabelId}
                   onSelect={selectLabel}
                   onDelete={onDeleteLabel}
                 />

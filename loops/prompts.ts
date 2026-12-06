@@ -10,11 +10,20 @@ export interface Prompt {
 }
 
 const cache = new Map<string, Prompt>()
+const bundled = new Map<string, string>()
+
+// For a bundled build (the Electron app), where the prompt files are not on disk next to the code.
+export function setPromptText(name: 'extract' | 'triage', text: string): void {
+  bundled.set(name, text)
+  cache.delete(name)
+}
 
 export function loadPrompt(name: 'extract' | 'triage'): Prompt {
   const cached = cache.get(name)
   if (cached) return cached
-  const text = fs.readFileSync(path.join(import.meta.dirname, 'prompts', `${name}.md`), 'utf8')
+  const text =
+    bundled.get(name) ??
+    fs.readFileSync(path.join(import.meta.dirname, 'prompts', `${name}.md`), 'utf8')
   const [system, user] = text.split(SEPARATOR)
   if (!system || !user) throw new Error(`Prompt ${name}.md is missing the "${SEPARATOR}" line`)
   const fill = (template: string, values: Record<string, string>): string =>

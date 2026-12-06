@@ -83,10 +83,10 @@ export function signIn(config: Config, log: (line: string) => void): Promise<voi
               { mode: 0o600 }
             )
             fs.chmodSync(config.tokenPath, 0o600)
-            res.end('Signed in (read-only). You can close this tab and go back to the terminal.')
+            res.end('Signed in (read-only). You can close this tab.')
             resolve()
           } catch (error) {
-            res.end('Sign-in failed. Check the terminal for details.')
+            res.end('Sign-in failed. Go back to Mailsy for details.')
             reject(error)
           } finally {
             server.close()

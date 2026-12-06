@@ -1,3 +1,4 @@
+import type { LoopsApi } from '../shared/loops'
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
@@ -16,6 +17,22 @@ import type {
   ThreadPage
 } from '../shared/types'
 import type { SyncReason, SyncResult } from '../shared/sync'
+const loops: LoopsApi = {
+  status: () => ipcRenderer.invoke('loops:status'),
+  signIn: () => ipcRenderer.invoke('loops:sign-in'),
+  signOut: () => ipcRenderer.invoke('loops:sign-out'),
+  saveModel: (settings) => ipcRenderer.invoke('loops:save-model', settings),
+  sync: () => ipcRenderer.invoke('loops:sync'),
+  list: (includeResolved) => ipcRenderer.invoke('loops:list', includeResolved),
+  detail: (id) => ipcRenderer.invoke('loops:detail', id),
+  correct: (id, kind) => ipcRenderer.invoke('loops:correct', id, kind),
+  add: (input) => ipcRenderer.invoke('loops:add', input),
+  suggestions: (autoFiled) => ipcRenderer.invoke('loops:suggestions', autoFiled),
+  decide: (id, choice) => ipcRenderer.invoke('loops:decide', id, choice),
+  people: () => ipcRenderer.invoke('loops:people'),
+  personLoops: (personId) => ipcRenderer.invoke('loops:person-loops', personId),
+  report: (days) => ipcRenderer.invoke('loops:report', days)
+}
 const api = {
   signIn: (): Promise<void> => ipcRenderer.invoke('auth:sign-in'),
   saveOAuthCredentials: (creds: OAuthCredentials): Promise<void> =>
@@ -64,7 +81,8 @@ const api = {
   listLabels: (): Promise<MailLabel[]> => ipcRenderer.invoke('gmail:list-labels'),
   createUserLabel: (name: string): Promise<MailLabel> =>
     ipcRenderer.invoke('gmail:create-label', name),
-  deleteUserLabel: (id: string): Promise<void> => ipcRenderer.invoke('gmail:delete-label', id)
+  deleteUserLabel: (id: string): Promise<void> => ipcRenderer.invoke('gmail:delete-label', id),
+  loops
 }
 if (process.contextIsolated) {
   try {

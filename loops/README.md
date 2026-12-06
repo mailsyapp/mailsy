@@ -78,6 +78,12 @@ mailsy report [--days 7] [--json]
   `reopen` means it was closed wrongly.
 - `add`: records a loop the extractor missed.
 
+## In the app
+
+The same data is shown in the Electron app: `npm run dev`, then the `Open loops` button at the top of the left rail. It has four tabs (Loops, Decide, People, Report), a `Sync loops` button, and the same corrections as the CLI (`Done`, `Wrong`, `Not a loop`, `Reopen`, `Add a missed loop`). The app and the CLI share one database, so either can be used during the 7-day test.
+
+Open loops connects to Gmail on its own, read-only, through `Connect Gmail (read-only)`. That grant is separate from the inbox sign-in. The model key can be set in `.env` as above or under `Model settings`.
+
 ## How it decides
 
 The prompts are `loops/prompts/extract.md` and `loops/prompts/triage.md`. The model

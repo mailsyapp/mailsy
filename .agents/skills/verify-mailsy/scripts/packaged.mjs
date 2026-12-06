@@ -58,7 +58,21 @@ export async function launchPackaged({
         'gmail:delete-label': 'deleteUserLabel',
         'gmail:snooze': 'snoozeThread',
         'gmail:snooze-restore': 'restoreThread',
-        'gmail:snooze-tick': 'snoozeTick'
+        'gmail:snooze-tick': 'snoozeTick',
+        'loops:status': 'loops.status',
+        'loops:sign-in': 'loops.signIn',
+        'loops:sign-out': 'loops.signOut',
+        'loops:save-model': 'loops.saveModel',
+        'loops:sync': 'loops.sync',
+        'loops:list': 'loops.list',
+        'loops:detail': 'loops.detail',
+        'loops:correct': 'loops.correct',
+        'loops:add': 'loops.add',
+        'loops:suggestions': 'loops.suggestions',
+        'loops:decide': 'loops.decide',
+        'loops:people': 'loops.people',
+        'loops:person-loops': 'loops.personLoops',
+        'loops:report': 'loops.report'
       }
       const counts = {}
       const unexpectedNativeChannels = []
@@ -92,7 +106,7 @@ export async function launchPackaged({
           if (event.sender !== window.webContents) throw new Error('Unexpected IPC sender')
           counts[channel] = (counts[channel] ?? 0) + 1
           return event.sender.executeJavaScript(
-            `window.__packagedFixtureApi[${JSON.stringify(method)}](...${JSON.stringify(args)})`
+            `${JSON.stringify(method.split('.'))}.reduce((target, key) => target[key], window.__packagedFixtureApi)(...${JSON.stringify(args)})`
           )
         })
       }
