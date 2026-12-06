@@ -1,10 +1,10 @@
 # Open loops
 
-Open loops is the commitments view: instead of mail sorted by time it lists what the user owes and what is owed to them, each with the quoted line that created it. It reads from the local loops database through its own read-only Gmail connection and never changes mail.
+Open loops is the commitments view: instead of mail sorted by time it lists what the user owes and what is owed to them, each with the quoted line that created it. It reads from the local loops database using the inbox sign-in, through a reader that can only read mail, and never changes mail.
 
 ## Sub-features
 
-- `open-loops` the journey: the rail entry, the two loop columns with evidence, deadline and low-confidence flag, `Why?` history, `Done`/`Wrong`/`Reopen` corrections, adding a missed loop, `Sync loops`, the decide queue with auto-filed review, the people rollup, the report against the 85% target, and disconnect/connect of the read-only Gmail grant.
+- `open-loops` the journey: the rail entry, the two loop columns with evidence, deadline and low-confidence flag, `Why?` history, `Done`/`Wrong`/`Reopen` corrections, adding a missed loop, `Sync loops`, the decide queue with auto-filed review, the people rollup, the report against the 85% target, and the shared inbox sign-in.
 
 ## How to get to it (user POV)
 
@@ -17,7 +17,7 @@ Open loops is the commitments view: instead of mail sorted by time it lists what
 Preconditions:
 
 - Scaffold server healthy for this run.
-- The seed holds four loops (L1 and L2 `I owe`, L2 low confidence and overdue; L3 `Owed to me`; L4 closed automatically), three suggestions (one auto-filed receipt) and two people, with the loops Gmail grant connected.
+- The seed holds four loops (L1 and L2 `I owe`, L2 low confidence and overdue; L3 `Owed to me`; L4 closed automatically), three suggestions (one auto-filed receipt) and two people, with the inbox signed in.
 - `scripts/doctor.sh` exits 0.
 
 - **List.** Run `node scripts/drive.mjs --feature open-loops --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. `I owe` shows L1 with its quote, counterparty and due date and L2 flagged `Low confidence 62%` and overdue; `Owed to me` shows only L3 (`open-loops-list`).
@@ -25,10 +25,10 @@ Preconditions:
 - **Add and sync.** `Add a missed loop` stores a hand-written loop (`window.__loopAdds`); `Sync loops` reports the sync result (`window.__loopSyncs`).
 - **Decide.** The `Decide` tab shows each suggestion with reason and evidence (`open-loops-decide`); accepting and overriding record `window.__loopDecisions`; `Review auto-filed mail` shows the receipt with its bucket and reason.
 - **People and report.** `People` shows per-person counts and reply time and opens a person's loops (`open-loops-people`); `Report` shows precision 75.0% below the 85% target and 1 of 2 suggestions accepted (`open-loops-report`).
-- **Read-only grant.** `Disconnect` shows `Connect Gmail (read-only)`; connecting calls the loops sign-in once, while the inbox sign-out, `window.__mods` and `window.__sent` stay untouched. `Inbox` returns to the mail list (`open-loops`).
+- **Shared sign-in.** The header shows the signed-in account and no `Connect Gmail` or `Disconnect` control; the inbox sign-out, `window.__mods` and `window.__sent` stay untouched. `Inbox` returns to the mail list (`open-loops`).
 
 ## Gotchas
 
 - The fixture stands in for the loops database and the model; extraction quality is covered by `loops/tests`, not by this journey.
-- Real Google consent for the read-only grant and a real first sync are manual-tier only.
+- A real first sync against Gmail is manual-tier only.
 - Loop cards re-render after every correction, so the journey waits for a card to detach before reading counts.

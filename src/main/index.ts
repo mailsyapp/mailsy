@@ -51,8 +51,6 @@ import {
   loopsPersonLoops,
   loopsReport,
   loopsSaveModel,
-  loopsSignIn,
-  loopsSignOut,
   loopsStatus,
   loopsSuggestions,
   loopsSync
@@ -124,8 +122,6 @@ app.whenReady().then(() => {
   ipcMain.handle('gmail:snooze-restore', (_event, threadId: string) => restoreThread(threadId))
   ipcMain.handle('gmail:snooze-tick', () => sweepDueSnoozed())
   ipcMain.handle('loops:status', () => loopsStatus())
-  ipcMain.handle('loops:sign-in', () => loopsSignIn())
-  ipcMain.handle('loops:sign-out', () => loopsSignOut())
   ipcMain.handle('loops:save-model', (_event, settings: LoopsModelSettings) =>
     loopsSaveModel(settings)
   )

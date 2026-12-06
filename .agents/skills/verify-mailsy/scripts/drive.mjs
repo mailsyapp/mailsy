@@ -3066,17 +3066,12 @@ try {
     )
     await snapshot(page, 'open-loops-report')
 
-    await view.getByRole('button', { name: 'Disconnect' }).click()
-    const connect = view.getByRole('button', { name: 'Connect Gmail (read-only)' })
-    await connect.waitFor({ timeout: 10000 })
     assert(
-      (await view.getByRole('button', { name: 'Sync loops' }).count()) === 0,
-      'disconnecting shows the read-only connect step and removes Sync',
-      'Sync loops stayed available while disconnected'
+      (await view.getByRole('button', { name: /Connect Gmail|Disconnect/ }).count()) === 0 &&
+        (await view.getByText('me@example.com', { exact: false }).count()) === 1,
+      'open loops uses the inbox sign-in and offers no second Google connection',
+      'open loops still shows its own connect or disconnect control'
     )
-    await connect.click()
-    await view.getByRole('button', { name: 'Sync loops' }).waitFor({ timeout: 10000 })
-    assert((await recorded('__loopSignIns')) === 1, 'Connect Gmail calls the loops sign-in once', 'loops sign-in was not called once')
     assert(
       (await recorded('__signOutClicked')) !== true && (await recorded('__mods')).length === 0 && (await recorded('__sent')).length === 0,
       'the inbox sign-in is untouched and no mail was modified or sent',

@@ -14,12 +14,11 @@ import type {
   LoopsSyncResult,
   NewLoopRequest
 } from '../src/shared/loops.ts'
-import { getAuthClient, isSignedIn, signOut } from './auth.ts'
 import type { Config } from './config.ts'
 import { addManualLoop, CORRECTIONS, correctLoop, getLoop } from './corrections.ts'
 import { all, getSyncState, one } from './db.ts'
 import type { Db, LoopRow, MessageRow, SuggestionRow } from './db.ts'
-import { createGmailReader } from './gmail.ts'
+import type { GmailReader } from './gmail.ts'
 import { createProvider } from './llm/index.ts'
 import { findPeople, rollupPerson } from './people.ts'
 import { currentMe, processPending } from './pipeline.ts'
@@ -199,13 +198,12 @@ export function startOfToday(): number {
   return start.getTime()
 }
 
-export function status(config: Config, db: Db, syncing: boolean): LoopsStatus {
+export function status(config: Config, db: Db, syncing: boolean, signedIn: boolean): LoopsStatus {
   const state = getSyncState(db)
   const counts = openCounts(db, startOfToday())
   const local = /\/\/(localhost|127\.0\.0\.1)[:/]/.test(config.llmBaseUrl)
   return {
-    signedIn: isSignedIn(config),
-    googleClientConfigured: Boolean(config.googleClientId && config.googleClientSecret),
+    signedIn,
     accountEmail: state?.account_email ?? null,
     modelConfigured: Boolean(config.llmApiKey) || local,
     modelBaseUrl: config.llmBaseUrl,
@@ -219,21 +217,14 @@ export function status(config: Config, db: Db, syncing: boolean): LoopsStatus {
 }
 
 // One read-only fetch plus extraction. Mail is kept even when the model step fails.
-export async function runSync(config: Config, db: Db): Promise<LoopsSyncResult> {
+export async function runSync(
+  config: Config,
+  db: Db,
+  gmail: GmailReader
+): Promise<LoopsSyncResult> {
   const firstRun = !getSyncState(db)?.backfill_done_at
   const previousSync = getSyncState(db)?.last_sync_at ?? null
-  let synced
-  try {
-    synced = await syncMail(db, createGmailReader(getAuthClient(config)), {
-      backfillDays: config.backfillDays
-    })
-  } catch (error) {
-    if (!/invalid_grant/.test(String((error as Error).message))) throw error
-    signOut(config)
-    throw new Error('Google no longer accepts the stored sign-in. Connect Gmail again.', {
-      cause: error
-    })
-  }
+  const synced = await syncMail(db, gmail, { backfillDays: config.backfillDays })
   const result: LoopsSyncResult = {
     newMessages: synced.stored,
     messagesRead: 0,

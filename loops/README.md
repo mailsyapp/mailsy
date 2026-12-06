@@ -4,7 +4,7 @@ A command-line prototype that reads one Gmail account and keeps a list of open l
 things you owe someone and things someone owes you. It has no UI and is separate from the
 Electron app.
 
-- **Read-only.** It asks Google for `gmail.readonly` and nothing else, refuses any token
+- **Read-only.** The CLI asks Google for `gmail.readonly` and nothing else, refuses any token
   that carries another scope, and calls only Gmail read methods. It cannot send, change,
   label or delete mail.
 - **Local.** Mail, loops and logs live in one SQLite file in `~/.mailsy-loops/`. There is
@@ -87,7 +87,7 @@ mailsy report [--days 7] [--json]
 
 The same data is shown in the Electron app: `npm run dev`, then the `Open loops` button at the top of the left rail. It has four tabs (Loops, Decide, People, Report), a `Sync loops` button, and the same corrections as the CLI (`Done`, `Wrong`, `Not a loop`, `Reopen`, `Add a missed loop`). The app and the CLI share one database, so either can be used during the 7-day test.
 
-Open loops connects to Gmail on its own, read-only, through `Connect Gmail (read-only)`. That grant is separate from the inbox sign-in. The model key can be set in `.env` as above or under `Model settings`.
+In the app, Open loops uses the inbox sign-in, so there is no second Google prompt. That sign-in carries `gmail.modify`, so here read-only is enforced by the code rather than by Google: sync goes through the same `GmailReader` as the CLI, which has only read methods. The CLI still uses its own `gmail.readonly` grant. The model key can be set in `.env` as above or under `Model settings`.
 
 ## How it decides
 

@@ -19,8 +19,6 @@ import type {
 import type { SyncReason, SyncResult } from '../shared/sync'
 const loops: LoopsApi = {
   status: () => ipcRenderer.invoke('loops:status'),
-  signIn: () => ipcRenderer.invoke('loops:sign-in'),
-  signOut: () => ipcRenderer.invoke('loops:sign-out'),
   saveModel: (settings) => ipcRenderer.invoke('loops:save-model', settings),
   sync: () => ipcRenderer.invoke('loops:sync'),
   list: (includeResolved) => ipcRenderer.invoke('loops:list', includeResolved),

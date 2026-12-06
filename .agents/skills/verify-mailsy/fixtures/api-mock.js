@@ -1277,7 +1277,6 @@
       typicalReplyMs: null, replySamples: 0 }
   ]
   const loopsState = {
-    signedIn: !new URLSearchParams(window.location.search).has('loops-signed-out'),
     modelConfigured: true, lastSyncAt: LOOPS_NOW - HOUR_MS, model: 'deepseek/deepseek-v4.1-flash',
     modelBaseUrl: 'https://openrouter.ai/api/v1'
   }
@@ -1285,7 +1284,6 @@
   window.__loopDecisions = []
   window.__loopAdds = []
   window.__loopSyncs = 0
-  window.__loopSignIns = 0
   window.__loopModelSaves = []
   const loopView = ({ personId, ...loop }) => ({ ...loop })
   const findLoopRow = (id) => {
@@ -1295,23 +1293,20 @@
   }
   window.api.loops = {
     status: async () => ({
-      signedIn: loopsState.signedIn, googleClientConfigured: true,
-      accountEmail: loopsState.signedIn ? 'me@example.com' : null,
+      signedIn, accountEmail: signedIn ? 'me@example.com' : null,
       modelConfigured: loopsState.modelConfigured, modelBaseUrl: loopsState.modelBaseUrl,
       model: loopsState.model, lastSyncAt: loopsState.lastSyncAt, syncing: false,
       openIOwe: loopRows.filter((l) => l.status === 'open' && l.direction === 'i_owe').length,
       openOwedToMe: loopRows.filter((l) => l.status === 'open' && l.direction === 'owed_to_me').length,
       toDecide: loopSuggestions.filter((s) => !s.autoFiled && s.myDecision === null).length
     }),
-    signIn: async () => { window.__loopSignIns++; loopsState.signedIn = true },
-    signOut: async () => { loopsState.signedIn = false },
     saveModel: async (settings) => {
       window.__loopModelSaves.push(settings)
       if (settings.baseUrl) loopsState.modelBaseUrl = settings.baseUrl
       if (settings.model) loopsState.model = settings.model
     },
     sync: async () => {
-      if (!loopsState.signedIn) throw new Error('Not signed in. Connect Gmail first.')
+      if (!signedIn) throw new Error('Sign in with Google first.')
       window.__loopSyncs++
       loopsState.lastSyncAt = Date.now()
       return { newMessages: 2, messagesRead: 2, loopsCreated: 1, loopsClosed: 0, suggestions: 1, modelError: null }

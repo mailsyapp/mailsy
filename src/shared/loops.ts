@@ -89,7 +89,6 @@ export interface LoopsReport {
 
 export interface LoopsStatus {
   signedIn: boolean
-  googleClientConfigured: boolean
   accountEmail: string | null
   modelConfigured: boolean
   modelBaseUrl: string
@@ -125,8 +124,6 @@ export interface NewLoopRequest {
 
 export interface LoopsApi {
   status(): Promise<LoopsStatus>
-  signIn(): Promise<void>
-  signOut(): Promise<void>
   saveModel(settings: LoopsModelSettings): Promise<void>
   sync(): Promise<LoopsSyncResult>
   list(includeResolved: boolean): Promise<LoopItem[]>

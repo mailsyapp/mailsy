@@ -60,8 +60,6 @@ export async function launchPackaged({
         'gmail:snooze-restore': 'restoreThread',
         'gmail:snooze-tick': 'snoozeTick',
         'loops:status': 'loops.status',
-        'loops:sign-in': 'loops.signIn',
-        'loops:sign-out': 'loops.signOut',
         'loops:save-model': 'loops.saveModel',
         'loops:sync': 'loops.sync',
         'loops:list': 'loops.list',

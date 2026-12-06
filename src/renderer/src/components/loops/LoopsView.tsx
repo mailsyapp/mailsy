@@ -47,7 +47,6 @@ export function LoopsView(): React.JSX.Element {
   const [personLoops, setPersonLoops] = useState<LoopItem[]>([])
   const [report, setReport] = useState<Report | null>(null)
   const [syncing, setSyncing] = useState(false)
-  const [connecting, setConnecting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [modelOpen, setModelOpen] = useState(false)
@@ -105,12 +104,6 @@ export function LoopsView(): React.JSX.Element {
     await load()
   }
 
-  async function connect(): Promise<void> {
-    setConnecting(true)
-    await run(() => window.api.loops.signIn())
-    setConnecting(false)
-  }
-
   async function sync(): Promise<void> {
     setSyncing(true)
     setNotice(null)
@@ -164,12 +157,12 @@ export function LoopsView(): React.JSX.Element {
           <h2>Open loops</h2>
           <p className="loops-header-meta">
             {status.signedIn
-              ? `${status.accountEmail ?? 'Gmail connected'} · read-only · ${
+              ? `${status.accountEmail ?? 'Gmail connected'} · ${
                   status.lastSyncAt === null
                     ? 'never synced'
                     : `synced ${momentLabel(status.lastSyncAt)}`
                 }`
-              : 'Gmail is not connected for open loops.'}
+              : 'Not signed in to Gmail.'}
           </p>
         </div>
         <div className="loops-header-actions">
@@ -192,11 +185,6 @@ export function LoopsView(): React.JSX.Element {
           >
             Model settings
           </button>
-          {status.signedIn && (
-            <button type="button" onClick={() => run(() => window.api.loops.signOut())}>
-              Disconnect
-            </button>
-          )}
         </div>
       </header>
 
@@ -208,21 +196,12 @@ export function LoopsView(): React.JSX.Element {
       )}
 
       {!status.signedIn && (
-        <div className="loops-setup" role="group" aria-label="Connect Gmail for open loops">
-          <h3>Connect Gmail, read-only</h3>
+        <div className="loops-setup" role="group" aria-label="Sign in for open loops">
+          <h3>Sign in first</h3>
           <p>
-            Open loops uses its own Google permission that can only read mail. It never sends,
-            labels, archives or deletes anything, and it is separate from the inbox sign-in.
+            Open loops uses your inbox sign-in. Use “Sign in with Google” above, then come back. It
+            only reads mail: it never sends, labels, archives or deletes anything.
           </p>
-          {status.googleClientConfigured ? (
-            <button type="button" disabled={connecting} onClick={connect}>
-              {connecting ? 'Waiting for Google…' : 'Connect Gmail (read-only)'}
-            </button>
-          ) : (
-            <p className="error">
-              No Google client is set up yet. Use “Sign in with Google” above first, then come back.
-            </p>
-          )}
         </div>
       )}
 

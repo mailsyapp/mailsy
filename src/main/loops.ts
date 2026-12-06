@@ -1,10 +1,10 @@
 import { app } from 'electron'
 import path from 'node:path'
 import * as view from '../../loops/app.ts'
-import { signIn, signOut } from '../../loops/auth.ts'
 import { ensureDataDir, loadConfig, saveModelSettings } from '../../loops/config.ts'
 import type { Config } from '../../loops/config.ts'
 import { openDb } from '../../loops/db.ts'
+import { createGmailReader } from '../../loops/gmail.ts'
 import type { Db } from '../../loops/db.ts'
 import { setPromptText } from '../../loops/prompts.ts'
 import extractPrompt from '../../loops/prompts/extract.md?raw'
@@ -21,7 +21,7 @@ import type {
   LoopSuggestion,
   NewLoopRequest
 } from '../shared/loops'
-import { resolveOAuthCredentials } from './auth'
+import { getOAuthClient, invalidateStoredGrant, isSignedIn } from './auth'
 
 setPromptText('extract', extractPrompt)
 setPromptText('triage', triagePrompt)
@@ -30,15 +30,7 @@ let db: Db | null = null
 let syncing: Promise<LoopsSyncResult> | null = null
 
 function config(): Config {
-  const loaded = loadConfig(process.env, [path.join(app.getAppPath(), '.env')])
-  if (!loaded.googleClientId || !loaded.googleClientSecret) {
-    const credentials = resolveOAuthCredentials()
-    if (credentials) {
-      loaded.googleClientId = credentials.clientId
-      loaded.googleClientSecret = credentials.clientSecret
-    }
-  }
-  return loaded
+  return loadConfig(process.env, [path.join(app.getAppPath(), '.env')])
 }
 
 function database(): Db {
@@ -55,14 +47,20 @@ export function closeLoopsDb(): void {
   db = null
 }
 
-export const loopsStatus = (): LoopsStatus => view.status(config(), database(), syncing !== null)
+export const loopsStatus = (): LoopsStatus =>
+  view.status(config(), database(), syncing !== null, isSignedIn())
 
-export async function loopsSignIn(): Promise<void> {
-  await signIn(config(), () => {})
-}
-
-export function loopsSignOut(): void {
-  signOut(config())
+async function syncWithInboxSignIn(): Promise<LoopsSyncResult> {
+  if (!isSignedIn()) throw new Error('Sign in with Google first.')
+  try {
+    return await view.runSync(config(), database(), createGmailReader(getOAuthClient()))
+  } catch (error) {
+    if (!/invalid_grant/.test(String((error as Error).message))) throw error
+    invalidateStoredGrant()
+    throw new Error('Google no longer accepts the stored sign-in. Sign in again.', {
+      cause: error
+    })
+  }
 }
 
 export function loopsSaveModel(settings: LoopsModelSettings): void {
@@ -70,7 +68,7 @@ export function loopsSaveModel(settings: LoopsModelSettings): void {
 }
 
 export function loopsSync(): Promise<LoopsSyncResult> {
-  syncing ??= view.runSync(config(), database()).finally(() => {
+  syncing ??= syncWithInboxSignIn().finally(() => {
     syncing = null
   })
   return syncing
