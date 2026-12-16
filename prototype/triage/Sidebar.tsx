@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Flag, Keyboard, Mail, Search, X } from 'lucide-react'
-import type { RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import type { Section, Thread, ThreadState } from './state'
 import { derive, threadsFor } from './state'
 import { ago, elapsed, until } from './format'
@@ -106,6 +106,7 @@ function SectionBlock({
   const tailIndex = threads.findIndex(
     (thread) => state === 'active' && !thread.important && thread.category === 'low'
   )
+  const [lowOpen, setLowOpen] = useState(true)
   return (
     <section className={`section-block${current ? ' current' : ''}`}>
       <button
@@ -127,23 +128,41 @@ function SectionBlock({
       <p className="section-policy">{policyFor(state)}</p>
       {current ? (
         <div className="section-rows">
-          {threads.map((thread, index) => (
-            <div key={thread.id}>
-              {index === tailIndex && (
-                <div className="batch-divider">
-                  <span>Low priority · {threads.length - tailIndex}</span>
-                </div>
-              )}
-              <ThreadRow
-                thread={thread}
-                now={now}
-                selected={thread.id === focusedId}
-                showState={false}
-                compact={state === 'active' && tailIndex >= 0 && index >= tailIndex}
-                onSelect={onSelect}
-              />
-            </div>
-          ))}
+          {threads.map((thread, index) => {
+            const inTail = tailIndex >= 0 && index >= tailIndex
+            const firstTail = index === tailIndex
+            if (inTail && !lowOpen && !firstTail) return null
+            return (
+              <div key={thread.id}>
+                {firstTail && (
+                  <button
+                    type="button"
+                    className="batch-divider"
+                    onClick={() => setLowOpen((open) => !open)}
+                    aria-expanded={lowOpen}
+                  >
+                    <span>Low priority · {threads.length - tailIndex}</span>
+                    <ChevronDown
+                      size={11}
+                      strokeWidth={2}
+                      className={`batch-chevron${lowOpen ? ' open' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+                {(!inTail || lowOpen) && (
+                  <ThreadRow
+                    thread={thread}
+                    now={now}
+                    selected={thread.id === focusedId}
+                    showState={false}
+                    compact={state === 'active' && tailIndex >= 0 && index >= tailIndex}
+                    onSelect={onSelect}
+                  />
+                )}
+              </div>
+            )
+          })}
           {threads.length === 0 && <p className="section-empty">Nothing here.</p>}
         </div>
       ) : null}

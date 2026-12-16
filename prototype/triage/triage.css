@@ -507,15 +507,41 @@ button:focus-visible,
 }
 
 .batch-divider {
-  margin: 2px 8px 0;
-  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 4px 8px 0;
+  border: 0;
   border-top: 1px solid var(--line);
+  background: transparent;
   color: var(--muted);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.12em;
   line-height: 1.2;
+  text-align: left;
   text-transform: uppercase;
+}
+
+.batch-divider:hover {
+  color: var(--ink);
+}
+
+.batch-divider:focus-visible {
+  outline-offset: -2px;
+}
+
+.batch-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.batch-chevron:not(.open) {
+  transform: rotate(-90deg);
 }
 
 .section-empty {
