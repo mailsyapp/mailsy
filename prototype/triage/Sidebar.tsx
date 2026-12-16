@@ -30,16 +30,34 @@ function ThreadRow({
   now,
   selected,
   showState,
+  compact = false,
   onSelect
 }: {
   thread: Thread
   now: number
   selected: boolean
   showState: boolean
+  compact?: boolean
   onSelect: (thread: Thread) => void
 }): React.JSX.Element {
   const derived = derive(thread, now)
   const unread = derived.unreadCount > 0
+  if (compact) {
+    return (
+      <button
+        type="button"
+        className={`thread-row compact${selected ? ' selected' : ''}${unread ? ' unread' : ''}`}
+        onClick={() => onSelect(thread)}
+        aria-current={selected ? 'true' : undefined}
+        title={rowReason(thread, derived, now)}
+      >
+        {unread && <span className="unread-dot" aria-label="Unread" />}
+        <span className="thread-row-name">{thread.contactName}</span>
+        <span className="thread-row-subject">{thread.subject}</span>
+        <span className="thread-row-when">{rowWhen(thread, now)}</span>
+      </button>
+    )
+  }
   return (
     <button
       type="button"
@@ -113,7 +131,7 @@ function SectionBlock({
             <div key={thread.id}>
               {index === tailIndex && (
                 <div className="batch-divider">
-                  <span>Low priority</span>
+                  <span>Low priority · {threads.length - tailIndex}</span>
                 </div>
               )}
               <ThreadRow
@@ -121,6 +139,7 @@ function SectionBlock({
                 now={now}
                 selected={thread.id === focusedId}
                 showState={false}
+                compact={state === 'active' && tailIndex >= 0 && index >= tailIndex}
                 onSelect={onSelect}
               />
             </div>
@@ -197,7 +216,7 @@ export function Sidebar({
         )}
       </div>
 
-      <nav className="sections" aria-label="Mail groups">
+      <nav className={`sections${searching ? ' searching' : ''}`} aria-label="Mail groups">
         {searching ? (
           <section className="search-results">
             <div className="search-head">
@@ -242,7 +261,7 @@ export function Sidebar({
         </button>
         <p className="memory-note">
           <span className="memory-dot" aria-hidden="true" />
-          Prototype · in-memory · reload resets
+          Prototype · resets on reload
         </p>
       </footer>
     </aside>

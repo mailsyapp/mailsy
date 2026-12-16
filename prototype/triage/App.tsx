@@ -597,7 +597,7 @@ export default function App(): React.JSX.Element {
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts"
             >
-              ?
+              <Kbd>?</Kbd>
             </button>
           </div>
         </header>
