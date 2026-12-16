@@ -11,11 +11,10 @@ const STATE_ICONS: Record<ThreadState, LucideIcon> = {
 
 function avatarFill(color: string): string {
   const value = color.replace('#', '')
-  const paper = [0xf4, 0xf3, 0xef]
-  const parts = [0, 2, 4].map((offset, index) =>
-    Math.round(parseInt(value.slice(offset, offset + 2), 16) * 0.18 + paper[index] * 0.82)
-  )
-  return `rgb(${parts.join(', ')})`
+  const [r, g, b] = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16))
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+  const tone = Math.round(22 + luminance * 14)
+  return `rgb(${tone}, ${tone}, ${tone})`
 }
 
 export function StateIcon({
