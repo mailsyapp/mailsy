@@ -19,7 +19,7 @@ The app is served at `http://localhost:5199` by default, or on `$PORT` when the 
 
 Reply from the card moves it to Waiting. Done settles it. New incoming mail moves it to Active. Snooze is always a timed choice; there is no untimed Later bucket and no manual Move to Waiting action.
 
-After an action, the queue advances to the next card in the current group. The toast names the destination, and the sidebar counts and rows update. The demo clock, incoming replies, own-device mail, and new mail are in the **Demo** panel. On desktop it is a side panel; below 1000px it becomes a bottom sheet with a scrim. Card keys stay live while it is open, and `Esc` closes it. Undo lasts six seconds; `U` or `Cmd/Ctrl+Z` also works. `?` lists every key.
+After an action, the queue advances to the next card in the current group. The toast names the destination, and the sidebar counts and rows update. The demo clock, incoming replies, own-device mail, and new mail are in the **Demo** panel. On desktop it is a side panel. Below 1180px it becomes a bottom sheet: tint-only from 761 to 1179px so the card stays readable, and a full modal sheet with a blurred scrim at 760px and below. Card keys stay live while it is open, and `Esc` closes it. Undo lasts six seconds; `U` or `Cmd/Ctrl+Z` also works. `?` lists every key.
 
 ## Prototype limits
 

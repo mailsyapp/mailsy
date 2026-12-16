@@ -1,8 +1,13 @@
 import { X } from 'lucide-react'
 import { Kbd } from './ui'
 
-const GROUPS: Array<{ title: string; rows: Array<{ keys: React.ReactNode; label: string }> }> = [
+const GROUPS: Array<{
+  id: string
+  title: string
+  rows: Array<{ keys: React.ReactNode; label: string }>
+}> = [
   {
+    id: 'navigate',
     title: 'Navigate',
     rows: [
       {
@@ -28,6 +33,7 @@ const GROUPS: Array<{ title: string; rows: Array<{ keys: React.ReactNode; label:
     ]
   },
   {
+    id: 'act',
     title: 'Act on the card',
     rows: [
       { keys: <Kbd>R</Kbd>, label: 'Reply or follow up' },
@@ -64,6 +70,7 @@ const GROUPS: Array<{ title: string; rows: Array<{ keys: React.ReactNode; label:
     ]
   },
   {
+    id: 'recover',
     title: 'Recover',
     rows: [
       {
@@ -80,6 +87,20 @@ const GROUPS: Array<{ title: string; rows: Array<{ keys: React.ReactNode; label:
     ]
   }
 ]
+
+function ShortcutGroup({ group }: { group: (typeof GROUPS)[number] }): React.JSX.Element {
+  return (
+    <section className={`shortcut-group shortcut-group-${group.id}`}>
+      <h3>{group.title}</h3>
+      {group.rows.map((row) => (
+        <div className="shortcut-row" key={row.label}>
+          <span className="shortcut-keys">{row.keys}</span>
+          <span>{row.label}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
 
 export function Shortcuts({ onClose }: { onClose: () => void }): React.JSX.Element {
   return (
@@ -111,15 +132,7 @@ export function Shortcuts({ onClose }: { onClose: () => void }): React.JSX.Eleme
         </p>
         <div className="shortcuts-grid">
           {GROUPS.map((group) => (
-            <section key={group.title} className="shortcut-group">
-              <h3>{group.title}</h3>
-              {group.rows.map((row) => (
-                <div className="shortcut-row" key={row.label}>
-                  <span className="shortcut-keys">{row.keys}</span>
-                  <span>{row.label}</span>
-                </div>
-              ))}
-            </section>
+            <ShortcutGroup key={group.id} group={group} />
           ))}
         </div>
         <footer className="shortcuts-foot">
