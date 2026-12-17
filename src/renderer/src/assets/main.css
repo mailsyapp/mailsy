@@ -22,6 +22,13 @@ body {
   margin-bottom: 16px;
 }
 
+/* The sidebar owns Compose, Refresh and Sign out; the strip above the
+   layout is only for the signed-out call to action, transient status,
+   and outgoing-send notices, so it leaves no empty band when idle. */
+.actions:empty {
+  display: none;
+}
+
 button {
   padding: 8px 14px;
   cursor: pointer;
@@ -54,8 +61,8 @@ button {
 }
 
 .emails li {
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
+  padding: 0;
+  border-bottom: 0;
 }
 
 /* Unread rows read as bold text, the same weight signal Gmail gives
@@ -130,15 +137,19 @@ button {
 }
 
 .email-sidebar {
-  border: 2px solid black;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 0 10px;
+  overflow: hidden;
+  border: 0;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-ink);
 }
 
 .email-content {
   border: 2px solid black;
+  margin-left: 12px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -148,37 +159,91 @@ button {
 }
 
 .search-bar {
-  position: sticky;
-  top: 0;
-  padding: 10px 0;
-  background: #fff;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.search-bar:focus-within {
+  background: var(--sidebar-hover);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line);
+}
+
+.search-bar-icon {
+  flex: none;
+  color: var(--sidebar-muted);
 }
 
 .search-bar input {
-  display: block;
-  width: 100%;
-  padding: 10px 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sidebar-ink);
   font: inherit;
-  border-radius: 8px;
-  border: 1px solid #ccc;
-  background: #fff;
+  font-size: 14px;
   outline: none;
+  caret-color: var(--sidebar-ink);
 }
 
-.search-bar input:focus {
-  border-color: #000;
-  box-shadow: 0 0 0 2px #000;
+.search-bar input::placeholder {
+  color: var(--sidebar-muted);
+}
+
+.search-bar input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted);
+}
+
+.search-clear:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
 }
 
 .mail-layout {
+  /* The left column speaks the prototype's dark monochrome palette; the
+     values are scoped here so the mail pane keeps its own light surface. */
+  --sidebar-bg: #0d0d0d;
+  --sidebar-surface: #141414;
+  --sidebar-ink: #ededed;
+  --sidebar-ink-soft: #c4c4c4;
+  --sidebar-muted: #8f8f8f;
+  --sidebar-line: rgba(255, 255, 255, 0.1);
+  --sidebar-line-soft: rgba(255, 255, 255, 0.06);
+  --sidebar-line-strong: rgba(255, 255, 255, 0.18);
+  --sidebar-hover: rgba(255, 255, 255, 0.04);
+  --sidebar-active: rgba(255, 255, 255, 0.08);
   display: grid;
   flex: 1;
   /* The track stays 56px even while the rail is expanded: the expanded
      rail is an overlay in that column (it draws wider into the list
      column, see .folder-rail.expanded below), so pushing the mail ever
      wider or resetting the list on every open/close never happens. */
-  grid-template-columns: 56px minmax(220px, 32%) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 56px minmax(260px, 32%) minmax(0, 1fr);
+  column-gap: 0;
+  row-gap: 12px;
   min-height: 0;
 }
 
@@ -188,7 +253,11 @@ button {
   align-items: center;
   gap: 4px;
   padding: 12px 0;
-  border: 2px solid black;
+  /* The 2px border is invisible but kept: the expanded drawer's icon
+     calibration and the geometry journeys measure against this box. */
+  border: 2px solid transparent;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-muted);
   /* Collapsed, the rail fills exactly the 56px track the grid reserves
      (border included). */
   box-sizing: border-box;
@@ -209,12 +278,13 @@ button {
 }
 
 .folder-rail-button:hover {
-  background: #f0f0f0;
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
 }
 
 .folder-rail-button.active {
-  background: #000;
-  color: #fff;
+  background: var(--sidebar-ink);
+  color: var(--sidebar-bg);
 }
 
 /* Expanded rail: an overlay drawer — the same box the collapsed rail
@@ -228,10 +298,15 @@ button {
 .folder-rail.expanded {
   width: 220px;
   z-index: 3;
-  background: #fff;
+  background: var(--sidebar-bg);
+  box-shadow:
+    1px 0 0 var(--sidebar-line),
+    8px 0 24px rgba(0, 0, 0, 0.35);
   align-items: stretch;
   contain: size;
   overflow-y: auto;
+  scrollbar-color: var(--sidebar-line-strong) transparent;
+  scrollbar-width: thin;
 }
 
 /* The drawer's children are flex items in a sized, scrollable column: at
@@ -300,6 +375,7 @@ button {
 
 .folder-rail-heading {
   margin: 8px 10px 0;
+  color: var(--sidebar-muted);
   font-size: 11px;
   font-weight: 600;
 }
@@ -329,7 +405,7 @@ button {
   padding: 0 10px 0 0;
   border-color: transparent;
   background: transparent;
-  color: inherit;
+  color: var(--sidebar-ink-soft);
 }
 
 /* The count pins to the row's right edge; the name always sits right
@@ -360,10 +436,12 @@ button {
 /* The active label reads bold, not painted: rows have no plate here,
    and the collapsed square's outline has no open-drawer counterpart. */
 .folder-rail.expanded .user-label-chip.active .user-label-chip-name {
+  color: var(--sidebar-ink);
   font-weight: 700;
 }
 
 .user-label-chip-count {
+  color: var(--sidebar-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -407,8 +485,8 @@ button {
   z-index: 10;
   padding: 5px 9px;
   border-radius: 6px;
-  background: #1a1a1a;
-  color: #fff;
+  background: var(--sidebar-ink);
+  color: var(--sidebar-bg);
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
@@ -446,6 +524,10 @@ button {
   .mail-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(120px, 35%) minmax(0, 1fr);
+  }
+
+  .email-content {
+    margin-left: 0;
   }
 
   /* Three grid children now: the rail becomes a compact horizontal row
@@ -525,7 +607,7 @@ button {
   .folder-rail.expanded .user-label-chip-open {
     justify-content: center;
     padding: 0;
-    border-color: #000;
+    border-color: var(--sidebar-line-strong);
     background: var(--chip-bg);
     color: var(--chip-text);
   }
@@ -1008,7 +1090,7 @@ button {
 }
 
 .user-label-chip.active {
-  outline: 2px solid #000;
+  outline: 2px solid var(--sidebar-ink);
   outline-offset: 1px;
   border-radius: 8px;
 }
@@ -1020,7 +1102,7 @@ button {
   width: 100%;
   height: 100%;
   padding: 0;
-  border: 1px solid #000;
+  border: 1px solid var(--sidebar-line-strong);
   border-radius: 8px;
   background: var(--chip-bg);
   color: var(--chip-text);
@@ -1044,10 +1126,10 @@ button {
   width: 14px;
   height: 14px;
   padding: 0;
-  border: 1px solid #999;
+  border: 1px solid var(--sidebar-line-strong);
   border-radius: 50%;
-  background: #fff;
-  color: #555;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-muted);
 }
 
 /* In the expanded rail the badge would sit on the boundary the 40px rows
@@ -1070,8 +1152,8 @@ button {
 }
 
 .user-label-chip-remove:hover {
-  color: #b00020;
-  border-color: #b00020;
+  color: var(--sidebar-ink);
+  border-color: var(--sidebar-ink);
 }
 
 /* The collapsed rail's answer to a selected label: a 32px white tile
@@ -1088,7 +1170,7 @@ button {
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
   background: #fff;
 }
@@ -1131,7 +1213,8 @@ button {
 }
 
 .user-label-create:hover {
-  background: #f0f0f0;
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
 }
 
 /* The inline name entry for New label: Electron has no window.prompt,
@@ -1144,16 +1227,16 @@ button {
   width: 100%;
   min-width: 0;
   padding: 4px 6px;
-  border: 1px solid #d0d0d0;
+  border: 1px solid var(--sidebar-line-strong);
   border-radius: 6px;
-  background: #fff;
-  color: #202124;
+  background: var(--sidebar-surface);
+  color: var(--sidebar-ink);
   font-size: 11px;
 }
 
 .user-label-create-input:focus {
   outline: none;
-  border-color: #1a73e8;
+  border-color: var(--sidebar-ink-soft);
 }
 
 /* The open thread's Labels menu: the apply/remove affordance. */
@@ -1228,4 +1311,371 @@ button {
 .user-label-heading button {
   padding: 2px 8px;
   font-size: 12px;
+}
+
+/* ------------------------------------------------------------------
+   Dark mail sidebar
+
+   The list column borrows the triage prototype's near-black surface and
+   monochrome type scale: a quiet search row, sparse two-line rows with a
+   small leading mark and right-aligned metadata, a folder summary, and a
+   slim icon toolbar. Only the sidebar surface changes; the mail pane
+   keeps the app's existing light treatment.
+   ------------------------------------------------------------------ */
+
+.sidebar-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 10px 10px 14px;
+}
+
+.sidebar-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.sidebar-icon-button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.sidebar-icon-button:focus-visible,
+.sidebar-summary:focus-visible,
+.mail-row-action:focus-visible,
+.search-clear:focus-visible {
+  outline: 2px solid var(--sidebar-line-strong);
+  outline-offset: 1px;
+}
+
+/* The list scrolls inside the column so the search row and footer stay
+   put; the pagination sentinel observes this box, not the aside. */
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 2px 0 10px;
+  scrollbar-color: var(--sidebar-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.email-sidebar .user-label-heading {
+  margin: 0;
+  padding: 6px 14px 10px;
+}
+
+.email-sidebar .user-label-heading h2 {
+  color: var(--sidebar-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.email-sidebar .user-label-heading button {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.email-sidebar .user-label-heading button:hover {
+  color: var(--sidebar-ink);
+}
+
+/* Result counts, empty states, and the end-of-list line are quiet status
+   text, never a second row of chrome. */
+.email-sidebar .snippet {
+  margin: 0;
+  padding: 8px 14px 4px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.sidebar-scroll > p[role='status'] {
+  margin: 0;
+  padding: 8px 14px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.sidebar-scroll > button {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 8px 14px;
+  padding: 9px 10px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-ink-soft);
+  font-size: 12px;
+}
+
+.sidebar-scroll > button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+/* Rows are two lines of text between a monochrome leading mark and the
+   right-aligned date. The actions sit in their own column and stay faint
+   until the row is hovered or focused, so the list reads as mail first. */
+.mail-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mail-row:hover {
+  background: var(--sidebar-hover);
+}
+
+.mail-row.selected {
+  background: var(--sidebar-active);
+}
+
+.mail-row.selected::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--sidebar-ink);
+}
+
+.mail-row-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 4px 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mail-row-main:focus-visible {
+  outline: 2px solid var(--sidebar-line-strong);
+  outline-offset: -2px;
+}
+
+.mail-row-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 7px;
+  background: var(--sidebar-hover);
+  color: var(--sidebar-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.mail-row.unread .mail-row-mark {
+  position: relative;
+  border-color: var(--sidebar-line-strong);
+  color: var(--sidebar-ink);
+}
+
+.mail-row.unread .mail-row-mark::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sidebar-ink);
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
+}
+
+.mail-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mail-row-subject {
+  color: var(--sidebar-ink-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.mail-row-from {
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.mail-row.unread .mail-row-subject {
+  color: var(--sidebar-ink);
+}
+
+.mail-row.unread .mail-row-from {
+  color: var(--sidebar-ink-soft);
+}
+
+/* The snippet stays in the row for assistive tech and for the row's
+   hover title; the visual list keeps to two lines. */
+.email-sidebar .mail-row-snippet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.email-sidebar .mail-row-unread {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mail-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 1px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mail-row-meta svg {
+  flex: none;
+}
+
+.mail-row-count {
+  color: var(--sidebar-ink-soft);
+  font-size: 10px;
+}
+
+.mail-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding-right: 8px;
+}
+
+.mail-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  opacity: 0.3;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.mail-row:hover .mail-row-action,
+.mail-row:focus-within .mail-row-action,
+.mail-row-actions .star-toggle.starred {
+  opacity: 1;
+}
+
+.mail-row-action:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.email-sidebar .mail-row-actions .star-toggle.starred {
+  color: var(--sidebar-ink);
+}
+
+/* Footer: the current group and its count open the folder drawer; the
+   slim toolbar below keeps the two app-level actions out of the list. */
+.sidebar-footer {
+  flex: none;
+  border-top: 1px solid var(--sidebar-line-soft);
+  padding: 6px 10px 8px;
+}
+
+.sidebar-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.sidebar-summary:hover {
+  background: var(--sidebar-hover);
+}
+
+.sidebar-summary-name {
+  color: var(--sidebar-ink-soft);
+  font-weight: 500;
+}
+
+.sidebar-summary-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-summary svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--sidebar-muted);
+}
+
+.sidebar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 0;
 }

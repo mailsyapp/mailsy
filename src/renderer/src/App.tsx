@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { errorMessage } from './lib/format'
-import { RefreshCw } from 'lucide-react'
+import { ArrowUp, ChevronRight, LogOut, RefreshCw, Search, SquarePen, X } from 'lucide-react'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -61,6 +61,7 @@ function App(): React.JSX.Element {
   const [activeFolder, setActiveFolder] = useState<MailFolder>('inbox')
   const [activeLabel, setActiveLabel] = useState<MailLabel | null>(null)
   const [labels, setLabels] = useState<MailLabel[]>([])
+  const [railExpanded, setRailExpanded] = useState(false)
   const [composing, setComposing] = useState(false)
   const [draftDiscard, setDraftDiscard] = useState<{
     rowKey: string
@@ -76,7 +77,7 @@ function App(): React.JSX.Element {
   } | null>(null)
   const selectedSnoozedByMailsyRef = useRef(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const sidebarRef = useRef<HTMLElement | null>(null)
+  const sidebarRef = useRef<HTMLDivElement | null>(null)
   const requestIdRef = useRef(0)
   const lastFetchedRef = useRef<{
     folder: MailFolder
@@ -187,6 +188,8 @@ function App(): React.JSX.Element {
     hasPendingInput,
     activeFolder
   ])
+  const summaryName = activeLabel ? activeLabel.name : FOLDER_CONFIG[activeFolder].label
+  const summaryCount = hasMore ? `${displayedThreads.length}+` : `${displayedThreads.length}`
   const cachedSearchPage = isSearchActive
     ? searchPageCacheRef.current.get(viewKey)?.get(committedQuery)
     : undefined
@@ -800,6 +803,9 @@ function App(): React.JSX.Element {
         setSyncing(false)
       })
   }
+  function scrollListToTop(): void {
+    sidebarRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   useInterval(
     signedIn === true,
     SNOOZE_TICK_MS,
@@ -817,7 +823,7 @@ function App(): React.JSX.Element {
   useIntersection({
     target: sentinelRef,
     root: sidebarRef,
-    rootMargin: '400px',
+    rootMargin: isSearchActive ? '0px' : '400px',
     armKey:
       typeof nextPageToken === 'string' ? `${viewKey}\n${committedQuery}\n${nextPageToken}` : null,
     onIntersect: loadMore
@@ -885,25 +891,7 @@ function App(): React.JSX.Element {
     <div className="app">
       <div className="actions">
         {signedIn === false && <button onClick={handleSignIn}>Sign in with Google</button>}
-        {signedIn === true && (
-          <>
-            <button type="button" onClick={openCompose}>
-              Compose
-            </button>
-            <button
-              type="button"
-              className={syncing ? 'refresh-button syncing' : 'refresh-button'}
-              aria-busy={syncing}
-              onClick={() => handleRefresh()}
-              aria-label="Refresh mail"
-            >
-              <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
-              Refresh
-            </button>
-            <button onClick={handleSignOut}>Sign out</button>
-            <LeftSendNotices onOpenDraft={openLeftDraft} />
-          </>
-        )}
+        {signedIn === true && <LeftSendNotices onOpenDraft={openLeftDraft} />}
         {searching && threads.length === 0 && !isSearchActive && (
           <span role="status">Loading…</span>
         )}
@@ -917,6 +905,8 @@ function App(): React.JSX.Element {
           activeFolder={activeFolder}
           activeLabelId={activeLabel?.id ?? null}
           labels={labels}
+          expanded={railExpanded}
+          onExpandedChange={setRailExpanded}
           onSelect={handleFolderSelect}
           onSelectLabel={handleLabelSelect}
           onCreateLabel={handleCreateLabel}
@@ -925,86 +915,158 @@ function App(): React.JSX.Element {
         <aside
           className="email-sidebar"
           aria-label={activeLabel ? activeLabel.name : FOLDER_CONFIG[activeFolder].label}
-          ref={sidebarRef}
         >
-          {activeLabel && (
-            <div className="user-label-heading">
-              <h2>{activeLabel.name}</h2>
+          <header className="sidebar-header">
+            <form
+              className="search-bar"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleSearchSubmit()
+              }}
+            >
+              <Search className="search-bar-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search emails…"
+                aria-label="Search emails"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') handleClearSearch()
+                }}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
+                  title="Clear search"
+                >
+                  <X size={14} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </form>
+            {signedIn === true && (
+              <div className="sidebar-header-actions">
+                <button
+                  type="button"
+                  className={
+                    syncing
+                      ? 'sidebar-icon-button refresh-button syncing'
+                      : 'sidebar-icon-button refresh-button'
+                  }
+                  aria-busy={syncing}
+                  onClick={() => handleRefresh()}
+                  aria-label="Refresh mail"
+                  title="Refresh mail"
+                >
+                  <RefreshCw size={16} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="sidebar-icon-button"
+                  onClick={openCompose}
+                  aria-label="Compose"
+                  title="Compose"
+                >
+                  <SquarePen size={16} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </header>
+          <div className="sidebar-scroll" ref={sidebarRef}>
+            {activeLabel && (
+              <div className="user-label-heading">
+                <h2>{activeLabel.name}</h2>
+                <button
+                  type="button"
+                  aria-label={`Delete ${activeLabel.name}`}
+                  onClick={() => handleDeleteLabel(activeLabel)}
+                >
+                  delete label
+                </button>
+              </div>
+            )}
+            {isSearchActive && !searching && !hasPendingInput && (
+              <p className="snippet" role="status">
+                {displayedThreads.length > 0
+                  ? `${displayedThreads.length} result${displayedThreads.length === 1 ? '' : 's'} for “${committedQuery}”`
+                  : `No results for “${committedQuery}”`}
+              </p>
+            )}
+            <ul className="emails">
+              {displayedThreads.map((row) => (
+                <MailListRow
+                  key={listRowKey(row)}
+                  row={row}
+                  folder={activeFolder}
+                  selected={selectedKey === listRowKey(row)}
+                  onOpen={handleSelect}
+                  onReadToggle={handleRowReadToggle}
+                  onStarToggle={handleRowStarToggle}
+                  onNotSpam={handleRowNotSpam}
+                  onUnsnooze={handleRowUnsnooze}
+                  onDeleteDraft={handleDraftDiscard}
+                />
+              ))}
+            </ul>
+            {hasMore ? (
+              <>
+                <div ref={sentinelRef} aria-hidden="true" />
+                {loadingMore ? (
+                  <p role="status">Loading more...</p>
+                ) : (
+                  !searching && (
+                    <button type="button" onClick={loadMore}>
+                      Load more
+                    </button>
+                  )
+                )}
+              </>
+            ) : (
+              !searching &&
+              (isSearchActive ? displayedThreads.length > 0 : displayedThreads.length === 0) && (
+                <p className="snippet">
+                  {isSearchActive ? 'End of results' : FOLDER_CONFIG[activeFolder].empty}
+                </p>
+              )
+            )}
+          </div>
+          {signedIn === true && (
+            <footer className="sidebar-footer">
               <button
                 type="button"
-                aria-label={`Delete ${activeLabel.name}`}
-                onClick={() => handleDeleteLabel(activeLabel)}
+                className="sidebar-summary"
+                onClick={() => setRailExpanded(true)}
+                aria-label={`Browse folders: ${summaryName}, ${summaryCount} conversations`}
               >
-                delete label
+                <span className="sidebar-summary-name">{summaryName}</span>
+                <span className="sidebar-summary-count">{summaryCount}</span>
+                <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
               </button>
-            </div>
-          )}
-          <form
-            className="search-bar"
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault()
-              handleSearchSubmit()
-            }}
-          >
-            <input
-              type="search"
-              placeholder="Search emails…"
-              aria-label="Search emails"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') handleClearSearch()
-              }}
-            />
-            {searchInput && (
-              <button type="button" onClick={handleClearSearch} aria-label="Clear search">
-                Clear
-              </button>
-            )}
-          </form>
-          {isSearchActive && !searching && !hasPendingInput && (
-            <p className="snippet" role="status">
-              {displayedThreads.length > 0
-                ? `${displayedThreads.length} result${displayedThreads.length === 1 ? '' : 's'} for “${committedQuery}”`
-                : `No results for “${committedQuery}”`}
-            </p>
-          )}
-          <ul className="emails">
-            {displayedThreads.map((row) => (
-              <MailListRow
-                key={listRowKey(row)}
-                row={row}
-                folder={activeFolder}
-                onOpen={handleSelect}
-                onReadToggle={handleRowReadToggle}
-                onStarToggle={handleRowStarToggle}
-                onNotSpam={handleRowNotSpam}
-                onUnsnooze={handleRowUnsnooze}
-                onDeleteDraft={handleDraftDiscard}
-              />
-            ))}
-          </ul>
-          {hasMore ? (
-            <>
-              <div ref={sentinelRef} aria-hidden="true" />
-              {loadingMore ? (
-                <p role="status">Loading more...</p>
-              ) : (
-                !searching && (
-                  <button type="button" onClick={loadMore}>
-                    Load more
-                  </button>
-                )
-              )}
-            </>
-          ) : (
-            !searching &&
-            (isSearchActive ? displayedThreads.length > 0 : displayedThreads.length === 0) && (
-              <p className="snippet">
-                {isSearchActive ? 'End of results' : FOLDER_CONFIG[activeFolder].empty}
-              </p>
-            )
+              <div className="sidebar-toolbar" role="toolbar" aria-label="Sidebar actions">
+                <button
+                  type="button"
+                  className="sidebar-icon-button"
+                  onClick={handleSignOut}
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="sidebar-icon-button"
+                  onClick={scrollListToTop}
+                  aria-label="Back to top"
+                  title="Back to top"
+                >
+                  <ArrowUp size={16} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </div>
+            </footer>
           )}
         </aside>
 

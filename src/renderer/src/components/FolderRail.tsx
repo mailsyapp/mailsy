@@ -104,6 +104,8 @@ interface FolderRailProps {
   activeFolder: MailFolder
   activeLabelId: string | null
   labels: MailLabel[]
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
   onSelect: (folder: MailFolder) => void
   onSelectLabel: (label: MailLabel) => void
   onCreateLabel: (name: string) => void
@@ -114,6 +116,8 @@ export function FolderRail({
   activeFolder,
   activeLabelId,
   labels,
+  expanded,
+  onExpandedChange,
   onSelect,
   onSelectLabel,
   onCreateLabel,
@@ -122,7 +126,6 @@ export function FolderRail({
   const [draftOpen, setDraftOpen] = useState(false)
   const [draftName, setDraftName] = useState('')
   const draftRef = useRef<HTMLInputElement | null>(null)
-  const [expanded, setExpanded] = useState(false)
   const [labelsShown, setLabelsShown] = useState(false)
   const railRef = useRef<HTMLElement | null>(null)
   const tipTimers = useTimers()
@@ -154,12 +157,12 @@ export function FolderRail({
 
   function selectFolder(folder: MailFolder): void {
     onSelect(folder)
-    setExpanded(false)
+    onExpandedChange(false)
   }
 
   function selectLabel(label: MailLabel): void {
     onSelectLabel(label)
-    setExpanded(false)
+    onExpandedChange(false)
   }
 
   const activeLabel =
@@ -178,7 +181,7 @@ export function FolderRail({
         className="folder-rail-button rail-toggle"
         data-tip={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
         aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
-        onClick={() => setExpanded((wasExpanded) => !wasExpanded)}
+        onClick={() => onExpandedChange(!expanded)}
       >
         {expanded ? (
           <PanelLeftClose size={22} strokeWidth={1.8} aria-hidden="true" />
