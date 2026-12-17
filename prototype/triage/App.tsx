@@ -20,6 +20,7 @@ import { clockDate, firstName, plural, time, until } from './format'
 import { emptyBody, emptyTitle, headerPolicy, returnLabel, stateLabel } from './copy'
 import { Sidebar } from './Sidebar'
 import { MailCard } from './MailCard'
+import type { SnoozeAnchor } from './SnoozeMenu'
 import { DemoPanel } from './DemoPanel'
 import { Shortcuts } from './Shortcuts'
 import { Toast, type ToastData } from './Toast'
@@ -40,6 +41,15 @@ const ADVANCE_LABELS: Record<number, string> = {
   [24 * 60 * 60 * 1000]: '1d'
 }
 
+function keyboardSnoozeAnchor(): SnoozeAnchor {
+  const trigger = document.querySelector<HTMLElement>('.snooze-trigger')
+  if (trigger) {
+    const rect = trigger.getBoundingClientRect()
+    return { x: rect.left, y: rect.bottom }
+  }
+  return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+}
+
 export default function App(): React.JSX.Element {
   const [demo, setDemo] = useState<Demo>(seedDemo)
   const [section, setSection] = useState<Section>('active')
@@ -47,7 +57,7 @@ export default function App(): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>('dana-finch')
   const [replyOpen, setReplyOpen] = useState(false)
   const [draft, setDraft] = useState('')
-  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [snoozeAnchor, setSnoozeAnchor] = useState<SnoozeAnchor | null>(null)
   const [demoOpen, setDemoOpenState] = useState(false)
   const demoOpenRef = useRef(false)
   const [keysOpen, setKeysOpen] = useState(false)
@@ -65,6 +75,7 @@ export default function App(): React.JSX.Element {
   }
 
   const now = demo.now
+  const snoozeOpen = snoozeAnchor !== null
   const searching = query.trim().length > 0
   const view: Section = searching ? 'search' : section
   const list = useMemo(
@@ -134,7 +145,7 @@ export default function App(): React.JSX.Element {
     setFocusedId(nextFocusId)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
     setUndo(undoable ? previous : null)
     setToast({
       id: ++toastId.current,
@@ -153,7 +164,7 @@ export default function App(): React.JSX.Element {
     setSection(next)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
     const first = threadsFor(demo.threads, next, now, '')[0]
     setFocusedId(first?.id ?? null)
   }
@@ -163,7 +174,7 @@ export default function App(): React.JSX.Element {
     setFocusedId(thread.id)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
   }
 
   function move(delta: number): void {
@@ -173,23 +184,27 @@ export default function App(): React.JSX.Element {
     setFocusedId(list[nextIndex].id)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
   }
 
   function openReply(): void {
     if (!focusedDerived) return
     if (focusedDerived.state !== 'active' && focusedDerived.state !== 'waiting') return
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
     setDraft('')
     setReplyOpen(true)
   }
 
-  function toggleSnooze(): void {
+  function toggleSnooze(anchor?: SnoozeAnchor): void {
     if (!focusedDerived) return
     if (focusedDerived.state !== 'active' && focusedDerived.state !== 'waiting') return
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen((open) => !open)
+    if (snoozeOpen) {
+      setSnoozeAnchor(null)
+      return
+    }
+    setSnoozeAnchor(anchor ?? keyboardSnoozeAnchor())
   }
 
   function sendReply(): void {
@@ -324,7 +339,7 @@ export default function App(): React.JSX.Element {
     setUndo(null)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
 
     let nextSection = section
     let nextFocusId = focused?.id ?? null
@@ -371,7 +386,7 @@ export default function App(): React.JSX.Element {
     setQuery(undo.query)
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
     setUndo(null)
     setToast({ id: ++toastId.current, message: 'Undone', tone: 'default', undo: false })
   }
@@ -384,7 +399,7 @@ export default function App(): React.JSX.Element {
     setQuery('')
     setReplyOpen(false)
     setDraft('')
-    setSnoozeOpen(false)
+    setSnoozeAnchor(null)
     setDemoOpen(false)
     setKeysOpen(false)
     setNewMailIndex(0)
@@ -404,6 +419,8 @@ export default function App(): React.JSX.Element {
       (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
     const mod = event.metaKey || event.ctrlKey
 
+    if (target instanceof Element && target.closest('.snooze-menu')) return
+
     if (keysOpen) {
       if (event.key === 'Escape' || event.key === '?') {
         event.preventDefault()
@@ -420,7 +437,7 @@ export default function App(): React.JSX.Element {
 
     if (event.key === 'Escape') {
       if (snoozeOpen) {
-        setSnoozeOpen(false)
+        setSnoozeAnchor(null)
         return
       }
       if (replyOpen) {
@@ -455,13 +472,13 @@ export default function App(): React.JSX.Element {
       event.preventDefault()
       setKeysOpen(true)
       setDemoOpen(false)
-      setSnoozeOpen(false)
+      setSnoozeAnchor(null)
       return
     }
     if (event.key === 'd' || event.key === 'D') {
       event.preventDefault()
       setDemoOpen((open) => !open)
-      setSnoozeOpen(false)
+      setSnoozeAnchor(null)
       return
     }
     if (event.key === '/') {
@@ -651,6 +668,7 @@ export default function App(): React.JSX.Element {
                 replyOpen={replyOpen}
                 draft={draft}
                 snoozeOpen={snoozeOpen}
+                snoozeAnchor={snoozeAnchor}
                 onReplyOpen={openReply}
                 onReplyClose={() => {
                   setReplyOpen(false)
@@ -659,7 +677,7 @@ export default function App(): React.JSX.Element {
                 onDraft={setDraft}
                 onSend={sendReply}
                 onSnoozeOpen={toggleSnooze}
-                onSnoozeClose={() => setSnoozeOpen(false)}
+                onSnoozeClose={() => setSnoozeAnchor(null)}
                 onSnooze={snoozeCurrent}
                 onSettle={settleCurrent}
                 onWake={wakeCurrent}
