@@ -173,7 +173,7 @@ button {
 
 .search-bar:focus-within {
   background: var(--sidebar-hover);
-  box-shadow: inset 0 0 0 1px var(--sidebar-line);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
 }
 
 .search-bar-icon {
@@ -1364,7 +1364,7 @@ button {
 .sidebar-summary:focus-visible,
 .mail-row-action:focus-visible,
 .search-clear:focus-visible {
-  outline: 2px solid var(--sidebar-line-strong);
+  outline: 2px solid var(--sidebar-ink-soft);
   outline-offset: 1px;
 }
 
@@ -1480,7 +1480,7 @@ button {
 }
 
 .mail-row-main:focus-visible {
-  outline: 2px solid var(--sidebar-line-strong);
+  outline: 2px solid var(--sidebar-ink-soft);
   outline-offset: -2px;
 }
 
