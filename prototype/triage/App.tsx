@@ -45,9 +45,9 @@ function keyboardSnoozeAnchor(): SnoozeAnchor {
   const trigger = document.querySelector<HTMLElement>('.snooze-trigger')
   if (trigger) {
     const rect = trigger.getBoundingClientRect()
-    return { x: rect.left, y: rect.bottom }
+    return { x: rect.left, y: rect.bottom, kind: 'trigger', triggerTop: rect.top }
   }
-  return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+  return { x: window.innerWidth / 2, y: window.innerHeight / 2, kind: 'pointer' }
 }
 
 export default function App(): React.JSX.Element {

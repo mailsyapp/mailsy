@@ -114,7 +114,8 @@ export function MailCard({
     else if (state.value < -SWIPE_THRESHOLD) {
       onSnoozeOpen({
         x: event?.clientX ?? state.startX,
-        y: event?.clientY ?? state.startY
+        y: event?.clientY ?? state.startY,
+        kind: 'pointer'
       })
     }
   }
@@ -363,7 +364,12 @@ export function MailCard({
                     return
                   }
                   const rect = event.currentTarget.getBoundingClientRect()
-                  onSnoozeOpen({ x: rect.left, y: rect.bottom })
+                  onSnoozeOpen({
+                    x: rect.left,
+                    y: rect.bottom,
+                    kind: 'trigger',
+                    triggerTop: rect.top
+                  })
                 }}
                 aria-expanded={snoozeOpen}
               >

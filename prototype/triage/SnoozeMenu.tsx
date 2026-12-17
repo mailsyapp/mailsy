@@ -6,6 +6,8 @@ import { dateTime } from './format'
 export interface SnoozeAnchor {
   x: number
   y: number
+  kind: 'pointer' | 'trigger'
+  triggerTop?: number
 }
 
 const VIEWPORT_MARGIN = 12
@@ -38,7 +40,8 @@ export function SnoozeMenu({
       const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - VIEWPORT_MARGIN - rect.width)
       const left = Math.min(Math.max(anchor.x, VIEWPORT_MARGIN), maxLeft)
       const below = anchor.y + ANCHOR_GAP
-      const above = anchor.y - ANCHOR_GAP - rect.height
+      const aboveY = anchor.kind === 'trigger' ? (anchor.triggerTop ?? anchor.y) : anchor.y
+      const above = aboveY - ANCHOR_GAP - rect.height
       const top =
         below + rect.height <= window.innerHeight - VIEWPORT_MARGIN
           ? below
