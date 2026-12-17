@@ -62,13 +62,21 @@ export function MailCard({
   const [threadOpen, setThreadOpen] = useState(false)
   const [drag, setDrag] = useState(0)
   const [previewPointer, setPreviewPointer] = useState<{ x: number; y: number } | null>(null)
+  const [snoozeIntent, setSnoozeIntent] = useState(false)
   const dragRef = useRef<{
     startX: number
     startY: number
+    lastX: number
+    lastY: number
     active: boolean
     value: number
   } | null>(null)
-  const previewRef = useRef<{ anchorY: number } | null>(null)
+  const previewRef = useRef<{ anchorY: number; lastX: number; lastY: number } | null>(null)
+  const snoozeIntentRef = useRef(false)
+  const finishDragRef = useRef<(event?: { clientX: number; clientY: number }) => void>(() => {})
+  const cancelDragRef = useRef<() => void>(() => {})
+  const handlePointerCancelRef = useRef<() => void>(() => {})
+  const closeSnoozeRef = useRef(onSnoozeClose)
 
   useEffect(() => {
     if (!snoozeOpen) return
@@ -82,14 +90,62 @@ export function MailCard({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [snoozeOpen, onSnoozeClose])
 
+  useEffect(() => {
+    finishDragRef.current = finishDrag
+    cancelDragRef.current = cancelDrag
+    handlePointerCancelRef.current = handlePointerCancel
+  })
+
+  useEffect(() => {
+    closeSnoozeRef.current = onSnoozeClose
+  })
+
+  useEffect(() => {
+    if (!snoozeIntent) return
+    // Pointer capture can be lost when the portaled menu takes focus. Listen on
+    // the document so releasing over the menu still finishes the gesture.
+    const onPointerUp = (event: PointerEvent): void => {
+      finishDragRef.current(event)
+    }
+    const onPointerCancel = (): void => {
+      handlePointerCancelRef.current()
+    }
+    const onWindowBlur = (): void => {
+      cancelDragRef.current()
+    }
+    document.addEventListener('pointerup', onPointerUp)
+    document.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [snoozeIntent])
+
+  useEffect(() => {
+    return () => {
+      if (!previewRef.current && !snoozeIntentRef.current) return
+      previewRef.current = null
+      snoozeIntentRef.current = false
+      closeSnoozeRef.current()
+    }
+  }, [])
+
   function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
     if (event.button !== 0) return
     const target = event.target
     if (!(target instanceof Element)) return
     if (target.closest('button, a, textarea, input, summary, label')) return
+    snoozeIntentRef.current = false
+    setSnoozeIntent(false)
+    previewRef.current = null
+    setPreviewPointer(null)
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       active: false,
       value: 0
     }
@@ -108,13 +164,33 @@ export function MailCard({
     }
     const movingLeft = dx < state.value
     state.value = dx
+    state.lastX = event.clientX
+    state.lastY = event.clientY
+    // Moving into the portaled menu must not read as swiping back to cancel.
+    // Hold the card and menu still while the pointer is over the menu.
+    if (previewRef.current && menuChoiceAt(event.clientX, event.clientY)) {
+      previewRef.current.lastX = event.clientX
+      previewRef.current.lastY = event.clientY
+      setPreviewPointer({ x: event.clientX, y: event.clientY })
+      return
+    }
     setDrag(dx)
     if (dx < -SNOOZE_PREVIEW_THRESHOLD) {
+      if (!snoozeIntentRef.current) {
+        snoozeIntentRef.current = true
+        setSnoozeIntent(true)
+      }
       if (!previewRef.current) {
-        previewRef.current = { anchorY: event.clientY }
+        previewRef.current = {
+          anchorY: event.clientY,
+          lastX: event.clientX,
+          lastY: event.clientY
+        }
         onSnoozePreview({ x: event.clientX, y: event.clientY, kind: 'pointer' })
       } else {
         if (movingLeft) previewRef.current.anchorY = event.clientY
+        previewRef.current.lastX = event.clientX
+        previewRef.current.lastY = event.clientY
         onSnoozePreview({
           x: event.clientX,
           y: previewRef.current.anchorY,
@@ -129,47 +205,89 @@ export function MailCard({
     }
   }
 
-  function finishDrag(event?: React.PointerEvent<HTMLElement>): void {
+  function menuChoiceAt(x: number, y: number): { target: HTMLButtonElement | null } | null {
+    const menu = document.querySelector<HTMLElement>('.snooze-menu')
+    if (!menu) return null
+    const rect = menu.getBoundingClientRect()
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null
+    const optionButtons = Array.from(menu.querySelectorAll<HTMLButtonElement>('.snooze-option'))
+    const under = optionButtons.find((option) => {
+      const optionRect = option.getBoundingClientRect()
+      return (
+        x >= optionRect.left &&
+        x <= optionRect.right &&
+        y >= optionRect.top &&
+        y <= optionRect.bottom
+      )
+    })
+    const focused = document.activeElement
+    const highlighted =
+      focused instanceof HTMLElement ? focused.closest<HTMLButtonElement>('.snooze-option') : null
+    const pointerOver = menu.querySelector<HTMLButtonElement>('.snooze-option.pointer-over')
+    return { target: under ?? pointerOver ?? highlighted ?? optionButtons[0] ?? null }
+  }
+
+  function finishDrag(event?: { clientX: number; clientY: number }): void {
     const state = dragRef.current
-    dragRef.current = null
-    setDrag(0)
     const preview = previewRef.current
+    const intent = snoozeIntentRef.current
+    if (!state && !preview && !intent) return
+
+    const x = event?.clientX ?? state?.lastX ?? preview?.lastX ?? 0
+    const y = event?.clientY ?? state?.lastY ?? preview?.lastY ?? 0
+    const choice = intent || preview ? menuChoiceAt(x, y) : null
+
+    dragRef.current = null
     previewRef.current = null
+    snoozeIntentRef.current = false
+    setSnoozeIntent(false)
     setPreviewPointer(null)
-    if (!state || !state.active) return
-    if (state.value > SWIPE_THRESHOLD) {
-      onSettle()
-      return
-    }
-    if (state.value < -SNOOZE_PREVIEW_THRESHOLD && preview) {
-      const x = event?.clientX ?? state.startX
-      const y = event?.clientY ?? state.startY
-      const menu = document.querySelector<HTMLElement>('.snooze-menu')
-      if (menu) {
-        const rect = menu.getBoundingClientRect()
-        const inside = x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
-        if (inside) {
-          const optionButtons = Array.from(
-            menu.querySelectorAll<HTMLButtonElement>('.snooze-option')
-          )
-          const under = optionButtons.find((option) => {
-            const optionRect = option.getBoundingClientRect()
-            return y >= optionRect.top && y <= optionRect.bottom
-          })
-          const focused = document.activeElement
-          const highlighted =
-            focused instanceof HTMLElement
-              ? focused.closest<HTMLButtonElement>('.snooze-option')
-              : null
-          const target = under ?? highlighted ?? optionButtons[0]
-          target?.click()
-          return
-        }
-      }
+
+    if (choice) {
+      choice.target?.click()
       onSnoozeClose()
+      setDrag(0)
       return
     }
-    if (preview) onSnoozeClose()
+    if (state?.active && state.value > SWIPE_THRESHOLD && !intent) {
+      onSettle()
+      setDrag(0)
+      return
+    }
+    if (intent || preview) {
+      onSnoozeClose()
+      window.requestAnimationFrame(() => setDrag(0))
+      return
+    }
+    setDrag(0)
+  }
+
+  function cancelDrag(): void {
+    const state = dragRef.current
+    const hadSnooze = snoozeIntentRef.current || previewRef.current !== null
+    if (!state && !hadSnooze) return
+    dragRef.current = null
+    previewRef.current = null
+    snoozeIntentRef.current = false
+    setSnoozeIntent(false)
+    setPreviewPointer(null)
+    if (hadSnooze) {
+      onSnoozeClose()
+      window.requestAnimationFrame(() => setDrag(0))
+      return
+    }
+    setDrag(0)
+  }
+
+  function handlePointerCancel(): void {
+    const state = dragRef.current
+    const x = state?.lastX ?? previewRef.current?.lastX ?? 0
+    const y = state?.lastY ?? previewRef.current?.lastY ?? 0
+    if ((snoozeIntentRef.current || previewRef.current) && menuChoiceAt(x, y)) {
+      finishDrag({ clientX: x, clientY: y })
+      return
+    }
+    cancelDrag()
   }
 
   const transform = drag
@@ -180,7 +298,7 @@ export function MailCard({
     <div className={`swipe-shell${drag ? ' dragging' : ''}`}>
       <div
         className="swipe-action swipe-left"
-        style={{ opacity: drag > 0 ? Math.min(drag / 110, 1) : 0 }}
+        style={{ opacity: drag > 0 && !snoozeIntent ? Math.min(drag / 110, 1) : 0 }}
         aria-hidden="true"
       >
         <Check size={20} strokeWidth={2.4} />
@@ -201,7 +319,7 @@ export function MailCard({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
-        onPointerCancel={() => finishDrag()}
+        onPointerCancel={handlePointerCancel}
         aria-label={`Conversation with ${thread.contactName}: ${thread.subject}`}
       >
         <div className="card-head">
