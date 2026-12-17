@@ -15,6 +15,7 @@ const ANCHOR_GAP = 8
 
 export function SnoozeMenu({
   anchor,
+  pointer,
   options,
   returnTo,
   naturalState,
@@ -22,6 +23,7 @@ export function SnoozeMenu({
   onClose
 }: {
   anchor: SnoozeAnchor
+  pointer: { x: number; y: number } | null
   options: SnoozeOption[]
   returnTo: string
   naturalState: ThreadState
@@ -31,6 +33,7 @@ export function SnoozeMenu({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const focusedRef = useRef(false)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
 
   useLayoutEffect(() => {
     const menu = menuRef.current
@@ -38,7 +41,8 @@ export function SnoozeMenu({
     const place = (): void => {
       const rect = menu.getBoundingClientRect()
       const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - VIEWPORT_MARGIN - rect.width)
-      const left = Math.min(Math.max(anchor.x, VIEWPORT_MARGIN), maxLeft)
+      const horizontalAnchor = anchor.kind === 'pointer' ? anchor.x - ANCHOR_GAP : anchor.x
+      const left = Math.min(Math.max(horizontalAnchor, VIEWPORT_MARGIN), maxLeft)
       const below = anchor.y + ANCHOR_GAP
       const aboveY = anchor.kind === 'trigger' ? (anchor.triggerTop ?? anchor.y) : anchor.y
       const above = aboveY - ANCHOR_GAP - rect.height
@@ -66,6 +70,30 @@ export function SnoozeMenu({
     })
     return () => window.cancelAnimationFrame(frame)
   }, [position])
+
+  useEffect(() => {
+    const menu = menuRef.current
+    if (!position || !pointer || !menu) {
+      setOverIndex(null)
+      return
+    }
+    const rect = menu.getBoundingClientRect()
+    const inside =
+      pointer.x >= rect.left &&
+      pointer.x <= rect.right &&
+      pointer.y >= rect.top &&
+      pointer.y <= rect.bottom
+    if (!inside) {
+      setOverIndex(null)
+      return
+    }
+    const optionButtons = Array.from(menu.querySelectorAll<HTMLButtonElement>('.snooze-option'))
+    const index = optionButtons.findIndex((option) => {
+      const optionRect = option.getBoundingClientRect()
+      return pointer.y >= optionRect.top && pointer.y <= optionRect.bottom
+    })
+    setOverIndex(index >= 0 ? index : null)
+  }, [pointer, position])
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     const optionButtons = Array.from(
@@ -124,7 +152,7 @@ export function SnoozeMenu({
               key={option.id}
               type="button"
               role="menuitem"
-              className="snooze-option"
+              className={`snooze-option${overIndex === index ? ' pointer-over' : ''}`}
               onClick={() => onSnooze(option.at)}
             >
               <span className="menu-key">{index + 1}</span>

@@ -8,6 +8,7 @@ import { Avatar, Kbd, StateIcon } from './ui'
 import { SnoozeMenu, type SnoozeAnchor } from './SnoozeMenu'
 
 const SWIPE_THRESHOLD = 84
+const SNOOZE_PREVIEW_THRESHOLD = 40
 
 export function MailCard({
   thread,
@@ -21,6 +22,7 @@ export function MailCard({
   onDraft,
   onSend,
   onSnoozeOpen,
+  onSnoozePreview,
   onSnoozeClose,
   onSnooze,
   onSettle,
@@ -39,6 +41,7 @@ export function MailCard({
   onDraft: (value: string) => void
   onSend: () => void
   onSnoozeOpen: (anchor: SnoozeAnchor) => void
+  onSnoozePreview: (anchor: SnoozeAnchor) => void
   onSnoozeClose: () => void
   onSnooze: (until: number) => void
   onSettle: () => void
@@ -58,12 +61,14 @@ export function MailCard({
   const showDone = derived.state !== 'settled'
   const [threadOpen, setThreadOpen] = useState(false)
   const [drag, setDrag] = useState(0)
+  const [previewPointer, setPreviewPointer] = useState<{ x: number; y: number } | null>(null)
   const dragRef = useRef<{
     startX: number
     startY: number
     active: boolean
     value: number
   } | null>(null)
+  const previewRef = useRef<{ anchorY: number } | null>(null)
 
   useEffect(() => {
     if (!snoozeOpen) return
@@ -101,23 +106,70 @@ export function MailCard({
       event.currentTarget.setPointerCapture(event.pointerId)
       window.getSelection()?.removeAllRanges()
     }
+    const movingLeft = dx < state.value
     state.value = dx
     setDrag(dx)
+    if (dx < -SNOOZE_PREVIEW_THRESHOLD) {
+      if (!previewRef.current) {
+        previewRef.current = { anchorY: event.clientY }
+        onSnoozePreview({ x: event.clientX, y: event.clientY, kind: 'pointer' })
+      } else {
+        if (movingLeft) previewRef.current.anchorY = event.clientY
+        onSnoozePreview({
+          x: event.clientX,
+          y: previewRef.current.anchorY,
+          kind: 'pointer'
+        })
+      }
+      setPreviewPointer({ x: event.clientX, y: event.clientY })
+    } else if (previewRef.current) {
+      previewRef.current = null
+      setPreviewPointer(null)
+      onSnoozeClose()
+    }
   }
 
   function finishDrag(event?: React.PointerEvent<HTMLElement>): void {
     const state = dragRef.current
     dragRef.current = null
     setDrag(0)
+    const preview = previewRef.current
+    previewRef.current = null
+    setPreviewPointer(null)
     if (!state || !state.active) return
-    if (state.value > SWIPE_THRESHOLD) onSettle()
-    else if (state.value < -SWIPE_THRESHOLD) {
-      onSnoozeOpen({
-        x: event?.clientX ?? state.startX,
-        y: event?.clientY ?? state.startY,
-        kind: 'pointer'
-      })
+    if (state.value > SWIPE_THRESHOLD) {
+      onSettle()
+      return
     }
+    if (state.value < -SNOOZE_PREVIEW_THRESHOLD && preview) {
+      const x = event?.clientX ?? state.startX
+      const y = event?.clientY ?? state.startY
+      const menu = document.querySelector<HTMLElement>('.snooze-menu')
+      if (menu) {
+        const rect = menu.getBoundingClientRect()
+        const inside = x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+        if (inside) {
+          const optionButtons = Array.from(
+            menu.querySelectorAll<HTMLButtonElement>('.snooze-option')
+          )
+          const under = optionButtons.find((option) => {
+            const optionRect = option.getBoundingClientRect()
+            return y >= optionRect.top && y <= optionRect.bottom
+          })
+          const focused = document.activeElement
+          const highlighted =
+            focused instanceof HTMLElement
+              ? focused.closest<HTMLButtonElement>('.snooze-option')
+              : null
+          const target = under ?? highlighted ?? optionButtons[0]
+          target?.click()
+          return
+        }
+      }
+      onSnoozeClose()
+      return
+    }
+    if (preview) onSnoozeClose()
   }
 
   const transform = drag
@@ -395,6 +447,7 @@ export function MailCard({
       {snoozeOpen && snoozeAnchor && (
         <SnoozeMenu
           anchor={snoozeAnchor}
+          pointer={previewPointer}
           options={options}
           returnTo={returnTo}
           naturalState={derived.naturalState}

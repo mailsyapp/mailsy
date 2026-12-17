@@ -207,6 +207,14 @@ export default function App(): React.JSX.Element {
     setSnoozeAnchor(anchor ?? keyboardSnoozeAnchor())
   }
 
+  function previewSnooze(anchor: SnoozeAnchor): void {
+    if (!focusedDerived) return
+    if (focusedDerived.state !== 'active' && focusedDerived.state !== 'waiting') return
+    setReplyOpen(false)
+    setDraft('')
+    setSnoozeAnchor(anchor)
+  }
+
   function sendReply(): void {
     if (!focused || !focusedDerived || !draft.trim()) return
     const first = firstName(focused.contactName)
@@ -677,6 +685,7 @@ export default function App(): React.JSX.Element {
                 onDraft={setDraft}
                 onSend={sendReply}
                 onSnoozeOpen={toggleSnooze}
+                onSnoozePreview={previewSnooze}
                 onSnoozeClose={() => setSnoozeAnchor(null)}
                 onSnooze={snoozeCurrent}
                 onSettle={settleCurrent}

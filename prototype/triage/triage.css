@@ -1385,7 +1385,8 @@ button:focus-visible,
   text-align: left;
 }
 
-.snooze-option:hover {
+.snooze-option:hover,
+.snooze-option.pointer-over {
   background: var(--surface-soft);
 }
 
