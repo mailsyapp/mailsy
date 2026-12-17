@@ -58,6 +58,10 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Starred](./starred.md) covers row and detail star toggles plus the Starred view and unstar removal.
 - [Category views](./category-views.md) covers the Important view and the Social, Promotions, Updates, Forums category views, each listing its own system-label mail and sharing Inbox's list behavior.
 - [Spam](./spam.md) covers the Spam rail view, report spam, not spam, and the All Mail exclusion.
+- [Bulk actions](./bulk-actions.md) covers row checkboxes, select-all/clear, the selected count, bulk archive/delete/spam/read/star/label writes, confirmation, partial failure, and the selection across sync, refresh, pagination, search and folder changes.
+- [Bulk actions folder matrix](./bulk-actions-folders.md) covers the folder-dependent verb availability in every folder and the effects that only exist outside the Inbox (unstar in Starred, star in Trash, label removal inside its label view).
+- [Bulk actions at scale](./bulk-actions-scale.md) covers select-all across every paginated page and whole-mailbox batches through the bounded worker pool.
+- [Bulk actions edge cases](./bulk-actions-edge.md) covers anchorless and upward shift-ranges, double-clicked verbs, fully and partially failed batches, and external sync deltas landing on selected rows.
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
 - [Folder rail](./sidebar.md) covers the rail's thirteen folder affordances: one each, the labels surface hidden in the default view, and folder clicks opening their views.
