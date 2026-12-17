@@ -756,14 +756,14 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   min-height: 0;
-  padding: 24px 32px 28px;
+  padding: 20px 20px 24px;
   overflow: auto;
 }
 
 .card-stack {
   position: relative;
   flex: none;
-  width: min(720px, 100%);
+  width: min(1040px, 100%);
   margin: auto;
 }
 
@@ -1002,7 +1002,7 @@ button:focus-visible,
 }
 
 .message-body {
-  max-width: 62ch;
+  max-width: 78ch;
   padding: 14px 0 2px;
   color: var(--ink-soft);
   font-size: 15px;
@@ -1324,17 +1324,34 @@ button:focus-visible,
 }
 
 .snooze-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
+  position: fixed;
   z-index: 30;
-  width: 320px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
   padding: 6px;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--shadow-panel);
   animation: rise 140ms ease-out;
+}
+
+.menu-options {
+  max-height: 116px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.menu-options::-webkit-scrollbar {
+  width: 5px;
+}
+
+.menu-options::-webkit-scrollbar-thumb {
+  border-radius: var(--r-sm);
+  background: var(--line-strong);
 }
 
 .menu-head {
@@ -2101,11 +2118,11 @@ button:focus-visible,
   }
 
   .canvas {
-    padding: 20px;
+    padding: 16px;
   }
 
   .stage.demo-open .canvas {
-    padding-right: 20px;
+    padding-right: 16px;
   }
 
   .key-hints {
@@ -2271,11 +2288,11 @@ button:focus-visible,
   }
 
   .canvas {
-    padding: 14px 14px 18px;
+    padding: 10px 10px 14px;
   }
 
   .stage.demo-open .canvas {
-    padding-right: 14px;
+    padding-right: 10px;
   }
 
   .mail-card {
@@ -2301,12 +2318,6 @@ button:focus-visible,
     display: flex;
     flex-direction: column;
     gap: 22px;
-  }
-
-  .snooze-menu {
-    right: auto;
-    left: 0;
-    width: min(320px, calc(100vw - 56px));
   }
 
   .demo-scrim {

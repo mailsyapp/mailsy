@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { AlarmClock, Archive, Check, ChevronDown, CornerUpLeft, Flag, Send, X } from 'lucide-react'
 import type { Thread } from './state'
 import { derive, snoozeOptions } from './state'
-import { dateTime, firstName, messageWhen, plural } from './format'
+import { firstName, messageWhen, plural } from './format'
 import { cardReason, returnLabel, settleNote, whyText } from './copy'
 import { Avatar, Kbd, StateIcon } from './ui'
+import { SnoozeMenu, type SnoozeAnchor } from './SnoozeMenu'
 
 const SWIPE_THRESHOLD = 84
 
@@ -14,6 +15,7 @@ export function MailCard({
   replyOpen,
   draft,
   snoozeOpen,
+  snoozeAnchor,
   onReplyOpen,
   onReplyClose,
   onDraft,
@@ -31,11 +33,12 @@ export function MailCard({
   replyOpen: boolean
   draft: string
   snoozeOpen: boolean
+  snoozeAnchor: SnoozeAnchor | null
   onReplyOpen: () => void
   onReplyClose: () => void
   onDraft: (value: string) => void
   onSend: () => void
-  onSnoozeOpen: () => void
+  onSnoozeOpen: (anchor: SnoozeAnchor) => void
   onSnoozeClose: () => void
   onSnooze: (until: number) => void
   onSettle: () => void
@@ -61,7 +64,6 @@ export function MailCard({
     active: boolean
     value: number
   } | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!snoozeOpen) return
@@ -75,13 +77,7 @@ export function MailCard({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [snoozeOpen, onSnoozeClose])
 
-  useEffect(() => {
-    if (!snoozeOpen) return
-    const firstOption = menuRef.current?.querySelector('button')
-    if (firstOption instanceof HTMLElement) firstOption.focus()
-  }, [snoozeOpen])
-
-  function handlePointerDown(event: React.PointerEvent<HTMLDivElement>): void {
+  function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
     if (event.button !== 0) return
     const target = event.target
     if (!(target instanceof Element)) return
@@ -94,7 +90,7 @@ export function MailCard({
     }
   }
 
-  function handlePointerMove(event: React.PointerEvent<HTMLDivElement>): void {
+  function handlePointerMove(event: React.PointerEvent<HTMLElement>): void {
     const state = dragRef.current
     if (!state) return
     const dx = event.clientX - state.startX
@@ -109,13 +105,18 @@ export function MailCard({
     setDrag(dx)
   }
 
-  function finishDrag(): void {
+  function finishDrag(event?: React.PointerEvent<HTMLElement>): void {
     const state = dragRef.current
     dragRef.current = null
     setDrag(0)
     if (!state || !state.active) return
     if (state.value > SWIPE_THRESHOLD) onSettle()
-    else if (state.value < -SWIPE_THRESHOLD) onSnoozeOpen()
+    else if (state.value < -SWIPE_THRESHOLD) {
+      onSnoozeOpen({
+        x: event?.clientX ?? state.startX,
+        y: event?.clientY ?? state.startY
+      })
+    }
   }
 
   const transform = drag
@@ -147,7 +148,7 @@ export function MailCard({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
+        onPointerCancel={() => finishDrag()}
         aria-label={`Conversation with ${thread.contactName}: ${thread.subject}`}
       >
         <div className="card-head">
@@ -333,34 +334,6 @@ export function MailCard({
         )}
 
         <div className="card-actions-wrap">
-          {snoozeOpen && (
-            <div className="snooze-menu" ref={menuRef} role="menu" aria-label="Snooze until">
-              <div className="menu-head">
-                <span>Snooze until…</span>
-                <span className={`menu-return state-${derived.naturalState}`}>
-                  returns to {returnTo}
-                </span>
-              </div>
-              {options.map((option, index) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="menuitem"
-                  className="snooze-option"
-                  onClick={() => onSnooze(option.at)}
-                >
-                  <span className="menu-key">{index + 1}</span>
-                  <span className="snooze-option-copy">
-                    <strong>{option.label}</strong>
-                    <span>{dateTime(option.at)}</span>
-                  </span>
-                  <span className="snooze-option-return">→ {returnTo}</span>
-                </button>
-              ))}
-              <p className="menu-foot">New mail wakes it early. Nothing is filed by hand.</p>
-            </div>
-          )}
-
           <div className="card-actions">
             {showReply && !replyOpen && (
               <button type="button" className="btn primary" onClick={onReplyOpen}>
@@ -384,7 +357,14 @@ export function MailCard({
               <button
                 type="button"
                 className="btn snooze-trigger"
-                onClick={snoozeOpen ? onSnoozeClose : onSnoozeOpen}
+                onClick={(event) => {
+                  if (snoozeOpen) {
+                    onSnoozeClose()
+                    return
+                  }
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  onSnoozeOpen({ x: rect.left, y: rect.bottom })
+                }}
                 aria-expanded={snoozeOpen}
               >
                 <AlarmClock size={14} strokeWidth={1.9} aria-hidden="true" />
@@ -406,6 +386,16 @@ export function MailCard({
           <span>{whyText(thread, derived, now)}</span>
         </div>
       </article>
+      {snoozeOpen && snoozeAnchor && (
+        <SnoozeMenu
+          anchor={snoozeAnchor}
+          options={options}
+          returnTo={returnTo}
+          naturalState={derived.naturalState}
+          onSnooze={onSnooze}
+          onClose={onSnoozeClose}
+        />
+      )}
     </div>
   )
 }
