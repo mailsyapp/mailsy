@@ -559,7 +559,8 @@
       unreadCount: messages.filter((m) => (m.labelIds || []).includes('UNREAD')).length,
       starred: messages.some((m) => (m.labelIds || []).includes('STARRED'))
     }
-    if (last.draftId) row.draftId = last.draftId
+    const draftMessage = messages.findLast((m) => (m.labelIds || []).includes('DRAFT'))
+    if (draftMessage) row.draftMessageId = draftMessage.id
     if (messages.some((m) => (m.labelIds || []).includes(MAILSY_SNOOZE_LABEL))) {
       row.snoozedByMailsy = true
     }
@@ -649,7 +650,7 @@
         const rows = seed
           .filter((m) => m.draftId && !deletedDrafts.includes(m.draftId))
           .filter((m) => matches(m, q))
-          .map((m) => threadRowOf([m]))
+          .map((m) => ({ ...threadRowOf([m]), draftId: m.draftId }))
         return pageSlice(rows, options)
       }
       const label =
@@ -706,6 +707,12 @@
       // always carries it (empty for plain messages) the way toEmailDetail
       // does.
       return { attachments: [], ...m }
+    },
+    getDraftForMessage: async (messageId) => {
+      ensureSignedIn()
+      const message = byId.get(messageId)
+      if (!message?.draftId || deletedDrafts.includes(message.draftId)) return null
+      return { attachments: [], ...message }
     },
     getThread: async (threadId) => {
       ensureSignedIn()
