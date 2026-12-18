@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, renameSync, writeFileSync } from 'fs'
+import type { gmail_v1 } from 'googleapis'
 import type { GmailClient } from '../auth'
 import { getGmailClient, getMailSession, isSignedIn } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
@@ -8,7 +9,9 @@ import { modifyLabels } from './modify'
 import { isNotFoundError, withQuotaRetry } from './resilience'
 import {
   isSnoozeEntry,
+  inboxWitnesses,
   parkWithIntent,
+  parkingWasApplied,
   reconcileIntent,
   updateSnoozeSchedule,
   type SnoozeEntry,
@@ -112,6 +115,18 @@ async function accountOf(gmail: GmailClient, session: symbol): Promise<string> {
   return data.emailAddress
 }
 
+async function threadMessages(
+  gmail: GmailClient,
+  session: symbol,
+  threadId: string
+): Promise<gmail_v1.Schema$Message[]> {
+  const { data } = await withQuotaRetry(
+    () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
+    session
+  )
+  return data.messages ?? []
+}
+
 export async function snoozeThread(threadId: string, restoreAt: number): Promise<void> {
   if (typeof threadId !== 'string' || !threadId.trim()) {
     throw new Error('Thread ID is required')
@@ -127,13 +142,16 @@ export async function snoozeThread(threadId: string, restoreAt: number): Promise
   }
   parking.add(threadId)
   try {
-    const [account, labelId] = await Promise.all([
+    const [account, labelId, witnesses] = await Promise.all([
       accountOf(gmail, session),
-      resolveSnoozeLabelId(gmail, true)
+      resolveSnoozeLabelId(gmail, true),
+      previous === undefined
+        ? undefined
+        : threadMessages(gmail, session, threadId).then(inboxWitnesses)
     ])
     if (session !== getMailSession()) throw new Error('Mail session changed')
     await parkWithIntent(
-      { restoreAt, account, labelId, previous: previous ?? null },
+      { restoreAt, account, labelId, previous: previous ?? null, inboxWitnesses: witnesses },
       (entry) => writeEntry(threadId, entry),
       () =>
         modifyLabels({
@@ -180,13 +198,7 @@ async function reconcilePending(): Promise<void> {
         intent,
         async () => {
           try {
-            const { data } = await withQuotaRetry(
-              () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
-              session
-            )
-            return (
-              data.messages?.some((message) => message.labelIds?.includes(intent.labelId)) ?? false
-            )
+            return parkingWasApplied(intent, await threadMessages(gmail, session, threadId))
           } catch (error) {
             if (isNotFoundError(error)) return false
             throw error

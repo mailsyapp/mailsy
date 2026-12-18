@@ -3,9 +3,11 @@ export type PendingSnooze = {
   account: string
   labelId: string
   previous: number | null
+  inboxWitnesses?: string[]
 }
 export type SnoozeEntry = number | PendingSnooze
 export type SnoozeSchedule = Map<string, SnoozeEntry>
+type MessageLabels = { id?: string | null; labelIds?: string[] | null }
 
 export function updateSnoozeSchedule(
   current: SnoozeSchedule,
@@ -34,7 +36,29 @@ export function isSnoozeEntry(value: unknown): value is SnoozeEntry {
     Number.isFinite(pending.restoreAt) &&
     typeof pending.account === 'string' &&
     typeof pending.labelId === 'string' &&
-    (pending.previous === null || Number.isFinite(pending.previous))
+    (pending.previous === null || Number.isFinite(pending.previous)) &&
+    (pending.inboxWitnesses === undefined ||
+      (Array.isArray(pending.inboxWitnesses) &&
+        pending.inboxWitnesses.every((id) => typeof id === 'string')))
+  )
+}
+
+export function inboxWitnesses(messages: MessageLabels[]): string[] {
+  return messages.flatMap(({ id, labelIds }) => (id && labelIds?.includes('INBOX') ? [id] : []))
+}
+
+export function parkingWasApplied(intent: PendingSnooze, messages: MessageLabels[]): boolean {
+  const parked = (message: MessageLabels): boolean =>
+    message.labelIds?.includes(intent.labelId) === true
+  if (intent.previous === null) return messages.some(parked)
+  const witnesses = intent.inboxWitnesses
+  return (
+    !!witnesses?.length &&
+    witnesses.every((id) =>
+      messages.some(
+        (message) => message.id === id && parked(message) && !message.labelIds?.includes('INBOX')
+      )
+    )
   )
 }
 
@@ -60,8 +84,8 @@ export async function parkWithIntent(
 
 export async function reconcileIntent(
   intent: PendingSnooze,
-  hasParkingLabel: () => Promise<boolean>,
+  wasParked: () => Promise<boolean>,
   write: (entry: SnoozeEntry | null) => void
 ): Promise<void> {
-  write((await hasParkingLabel()) ? intent.restoreAt : intent.previous)
+  write((await wasParked()) ? intent.restoreAt : intent.previous)
 }

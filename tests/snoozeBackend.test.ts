@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  inboxWitnesses,
   isSnoozeEntry,
   parkWithIntent,
+  parkingWasApplied,
   reconcileIntent,
   updateSnoozeSchedule,
   type SnoozeSchedule,
@@ -99,6 +101,29 @@ test('a durable intent can still arm and clear its wake when later disk writes f
     }),
     diskError
   )
+})
+
+test('interrupted re-snoozes require evidence that the write parked the Inbox reply', async () => {
+  const before = [
+    { id: 'original', labelIds: ['parking'] },
+    { id: 'reply', labelIds: ['INBOX', 'UNREAD'] }
+  ]
+  const reschedule = { ...intent, previous: 100, inboxWitnesses: inboxWitnesses(before) }
+  assert.deepEqual(reschedule.inboxWitnesses, ['reply'])
+  const writes: (SnoozeEntry | null)[] = []
+  const write = (entry: SnoozeEntry | null): void => {
+    writes.push(entry)
+  }
+  await reconcileIntent(reschedule, async () => parkingWasApplied(reschedule, before), write)
+  const after = [before[0], { id: 'reply', labelIds: ['parking', 'UNREAD'] }]
+  await reconcileIntent(reschedule, async () => parkingWasApplied(reschedule, after), write)
+  const indistinguishable = { ...intent, previous: 100, inboxWitnesses: inboxWitnesses(after) }
+  await reconcileIntent(
+    indistinguishable,
+    async () => parkingWasApplied(indistinguishable, after),
+    write
+  )
+  assert.deepEqual(writes, [100, 200, 100])
 })
 
 test('Snoozed continues past thirty emulated rows even after native results end', async () => {
