@@ -1287,8 +1287,13 @@ button {
 }
 
 .triage-section .mail-row-surface {
+  box-sizing: border-box;
+  padding-inline-start: clamp(0px, calc(-1 * var(--swipe-offset, 0px) - 5px), 42%);
   background: var(--sidebar-bg);
-  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transform: translateX(var(--swipe-offset, 0px));
+  transition:
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    padding-inline-start 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .triage-section .mail-row:hover .mail-row-surface,
@@ -1319,7 +1324,7 @@ button {
 .triage-section .mail-row.unread .mail-row-main::before {
   position: absolute;
   top: 11px;
-  left: 5px;
+  left: calc(5px + clamp(0px, calc(-1 * var(--swipe-offset, 0px) - 5px), 42%));
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -1451,11 +1456,30 @@ button {
 }
 
 .triage-picker > button {
-  display: block;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 8px;
   font-size: 13px;
   text-align: left;
+}
+
+.triage-picker kbd {
+  border: 1px solid #e4e6e0;
+  border-radius: 4px;
+  color: #666b63;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.triage-picker time {
+  color: #666b63;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .triage-picker button:hover {

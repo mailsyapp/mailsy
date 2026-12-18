@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { StarIcon } from '@hugeicons/core-free-icons'
 import { AlarmClock, Check, Mail, MailOpen, Trash2, Undo2 } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import type { MailFolder, ThreadSummary } from '../../../shared/types'
 import { listDateLabel, senderNameOf } from '../lib/format'
 import { useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
@@ -58,7 +58,7 @@ export function MailListRow({
       )}
       <div
         className={`mail-row-surface${following ? ' following' : ''}`}
-        style={offset ? { transform: `translateX(${offset}px)` } : undefined}
+        style={offset ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
       >
         <button
           type="button"

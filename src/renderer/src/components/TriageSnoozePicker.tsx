@@ -1,7 +1,10 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { AlarmClock, X } from 'lucide-react'
 import { useOnMount } from '../hooks/useOnMount'
 import { SNOOZE_PRESETS } from '../lib/snooze'
+
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
 export function TriageSnoozePicker({
   subject,
@@ -11,12 +14,33 @@ export function TriageSnoozePicker({
   onChoose: (at: number | null) => void
 }): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [presets] = useState(() =>
+    SNOOZE_PRESETS.map((preset, index) => ({
+      label: preset.label,
+      at: preset.at(),
+      shortcut: String(index + 1)
+    }))
+  )
   useOnMount(() => dialog.current?.showModal())
   return (
     <dialog
       ref={dialog}
       className="triage-picker"
       aria-labelledby="triage-picker-title"
+      onKeyDown={(event) => {
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.nativeEvent.isComposing
+        )
+          return
+        const preset = presets.find(({ shortcut }) => shortcut === event.key)
+        if (!preset || event.repeat) return
+        event.preventDefault()
+        onChoose(preset.at)
+      }}
       onCancel={(event) => {
         event.preventDefault()
         onChoose(null)
@@ -30,9 +54,18 @@ export function TriageSnoozePicker({
         </button>
       </header>
       <p>{subject}</p>
-      {SNOOZE_PRESETS.map((preset) => (
-        <button type="button" key={preset.key} onClick={() => onChoose(preset.at())}>
-          {preset.label}
+      {presets.map(({ label, at, shortcut }) => (
+        <button
+          type="button"
+          key={shortcut}
+          aria-keyshortcuts={shortcut}
+          onClick={() => onChoose(at)}
+        >
+          <kbd aria-hidden="true">{shortcut}</kbd>
+          <span>{label}</span>
+          <time dateTime={new Date(at).toISOString()}>
+            {weekday.format(at)} {clockTime.format(at)}
+          </time>
         </button>
       ))}
     </dialog>

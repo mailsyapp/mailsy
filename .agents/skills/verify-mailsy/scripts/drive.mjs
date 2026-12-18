@@ -4008,13 +4008,22 @@ try {
         const geometry = await row.evaluate((el) => {
           const surface = el.querySelector('.mail-row-surface').getBoundingClientRect()
           const background = el.querySelector('.swipe-reveal').getBoundingClientRect()
-          return { offset: surface.left - background.left, fullHeight: surface.height === background.height }
+          const text = [...el.querySelectorAll('.mail-row-subject, .mail-row-from')].map((line) => {
+            const range = document.createRange()
+            range.selectNodeContents(line)
+            const rect = range.getBoundingClientRect()
+            return rect.left >= background.left && rect.right <= background.right && rect.height > 0
+          })
+          return { offset: surface.left - background.left, fullHeight: surface.height === background.height, text }
         })
         assert(
           geometry.fullHeight && geometry.offset * Math.sign(distance) >= 84,
           `the ${direction} reveal is full height with the row visibly translated`,
           `the ${direction} reveal did not expose the full-height background`
         )
+        if (direction === 'snooze') {
+          assert(geometry.text.length === 2 && geometry.text.every(Boolean), 'snooze leaves both text lines intact as a block', 'the snooze swipe clipped the title or sender')
+        }
         await assertSameCounts()
         await snapshot(page, capture)
       }
@@ -4028,6 +4037,10 @@ try {
     const picker = page.getByRole('dialog', { name: 'Snooze until' })
     await pointerSwipe(target, -132, 'v2-mid-swipe-snooze')
     await picker.waitFor()
+    const times = await picker.locator('time').evaluateAll((items) =>
+      items.map((time) => ({ resolved: Date.parse(time.dateTime), text: time.textContent.trim() }))
+    )
+    assert(times.length === 3 && times.every(({ resolved, text }) => Number.isFinite(resolved) && text), 'each preset shows a resolved time', 'a preset is missing its resolved time')
     await assertSameCounts()
     await snapshot(page, 'v2-snooze-picker')
     await page.keyboard.press('Escape')
@@ -4048,16 +4061,28 @@ try {
     await picker.waitFor({ state: 'detached' })
     await settled.locator('.mail-row-main').hover()
     await page.mouse.wheel(125, 0)
-    await picker.getByRole('button', { name: 'Tomorrow', exact: true }).click()
+    await picker.getByRole('button', { name: /^Tomorrow / }).waitFor()
+    await page.keyboard.press('1')
     const snoozed = thread('Snoozed', 'Launch checklist')
     await snoozed.waitFor()
     await settled.waitFor({ state: 'detached' })
-    assert(await page.evaluate(() => window.__snoozeSchedule.has('thread-launch')), 'trackpad swipe left opens presets, Escape cancels, and choosing Tomorrow moves Settled → Snoozed', 'snooze schedule missing')
+    assert(await page.evaluate((at) => window.__snoozeSchedule.get('thread-launch') === at, times[0].resolved), 'trackpad swipe left opens presets, Escape cancels, and 1 schedules the displayed Tomorrow time', 'the scheduled time does not match the displayed time')
     await snoozed.getByRole('button', { name: 'unsnooze' }).focus()
     await page.keyboard.press('Enter')
     await target.waitFor()
     await snoozed.waitFor({ state: 'detached' })
     assert(true, 'keyboard-accessible unsnooze moves Snoozed → Open', '')
+    for (const shortcut of ['2', '3']) {
+      await target.getByRole('button', { name: 'Snooze conversation', exact: true }).click()
+      const choice = picker.locator(`[aria-keyshortcuts="${shortcut}"] time`)
+      const at = Date.parse(await choice.getAttribute('datetime'))
+      await page.keyboard.press(shortcut)
+      await snoozed.waitFor()
+      assert(await page.evaluate((at) => window.__snoozeSchedule.get('thread-launch') === at, at), `key ${shortcut} schedules its displayed time`, 'number key chose the wrong preset')
+      await snoozed.getByRole('button', { name: 'unsnooze' }).click()
+      await target.waitFor()
+      await snoozed.waitFor({ state: 'detached' })
+    }
 
     await page.evaluate(() => {
       const { delta } = window.__deliverMail({ subject: 'Re: Launch checklist', threadId: 'thread-launch', labelIds: ['SENT'] })
