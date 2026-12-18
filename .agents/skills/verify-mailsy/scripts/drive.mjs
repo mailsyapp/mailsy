@@ -743,7 +743,7 @@ try {
         deletedThreadIds: []
       })
     })
-    await content.getByRole('button', { name: 'starred', exact: true }).waitFor({ timeout: 5000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: true }).waitFor({ timeout: 5000 })
     assert((await bodyTextOf(body)).includes('Keep this unsent reply.'), 'the open reply reflects Gmail star changes', 'the star update lost the reply')
     await snapshot(page, 'search-open-reply')
 
@@ -828,7 +828,7 @@ try {
           .first()
         await starredRow.getByText('Q3 budget draft', { exact: true }).click()
         await content.getByRole('heading', { name: 'Q3 budget draft', exact: true }).waitFor()
-        await content.getByRole('button', { name: 'starred', exact: true }).click()
+        await content.getByRole('button', { name: 'Star conversation', pressed: true }).click()
         await starredRow.waitFor({ state: 'detached' })
         await content.getByText('No conversation selected', { exact: true }).waitFor()
         assert(
@@ -919,7 +919,7 @@ try {
         if (selectedStarred) {
           await row.getByText('Q3 budget draft', { exact: true }).click()
           await content.getByRole('heading', { name: 'Q3 budget draft', exact: true }).waitFor()
-          await content.getByRole('button', { name: 'starred', exact: true }).click()
+          await content.getByRole('button', { name: 'Star conversation', pressed: true }).click()
         } else {
           await row.getByRole('button', { name: 'Unstar', exact: true }).click()
         }
@@ -1014,6 +1014,7 @@ try {
     return 'search-state'
   })
   journeys.set('read-thread', async () => {
+    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 760 })
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
     await page.getByText('Deploy window').first().click()
     const content = page.getByRole('region', { name: 'Email content' })
@@ -1023,6 +1024,16 @@ try {
     const first = content.getByText('Can we move the deploy window to Thursday?')
     await first.first().waitFor({ timeout: 10000 })
     assert(true, 'thread messages readable', 'thread body missing')
+    const messages = content.locator('.reader-message')
+    const earlier = messages.first().getByRole('button', { expanded: false })
+    const latest = messages.last().getByRole('button', { expanded: true })
+    assert(await earlier.count() === 1 && await latest.count() === 1 &&
+      await messages.first().locator('iframe').count() === 0 &&
+      await messages.last().locator('iframe').count() === 1,
+    'the earlier message is compact and the latest body is expanded', 'unexpected message expansion')
+    await snapshot(page, 'v4-multi-message')
+    await earlier.click()
+    await messages.first().locator('iframe').waitFor()
     await snapshot(page, 'read-thread')
     return 'read-thread'
   })
@@ -2704,6 +2715,7 @@ try {
     const content = page.getByRole('region', { name: 'Email content' })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'delete', exact: true }).click()
     // Row leaves the inbox list and the detail pane closes in one step.
     await inbox
@@ -2754,7 +2766,7 @@ try {
     // The Email content region exists before any selection; the detail
     // heading is the real gate that the row click landed.
     await page.getByRole('heading', { name: 'Deploy window' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'archive', exact: true }).click()
+    await content.getByRole('button', { name: 'settle', exact: true }).click()
     // Both rows of the thread are removed together by App's thread filter,
     // so the exact subject match leaving the list is the archive proof.
     await open
@@ -2885,9 +2897,9 @@ try {
     await refetchedInbox.waitFor({ timeout: 10000 })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     const content = page.getByRole('region', { name: 'Email content' })
-    await content.getByRole('button', { name: 'not starred' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'not starred' }).click()
-    await content.getByRole('button', { name: 'starred' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: false }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: false }).click()
+    await content.getByRole('button', { name: 'Star conversation', pressed: true }).waitFor({ timeout: 10000 })
     assert(true, 'detail star toggle flips to starred', 'detail star toggle did not flip')
     const detailMods = await page.evaluate(() => window.__mods)
     assert(
@@ -2909,7 +2921,7 @@ try {
     await inbox.waitFor({ timeout: 10000 })
     await page.getByText('Deploy window', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Deploy window' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'archive', exact: true }).click()
+    await content.getByRole('button', { name: 'settle', exact: true }).click()
     await open
       .getByText('Deploy window', { exact: true })
       .first()
@@ -3345,6 +3357,7 @@ try {
     // from the Inbox list and the detail pane closes in one step.
     await page.getByText('Q3 budget draft', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'report spam', exact: true }).click()
     await inbox
       .getByText('Q3 budget draft', { exact: true })
@@ -3394,6 +3407,7 @@ try {
     await spam.waitFor({ timeout: 10000 })
     await spam.getByText('Q3 budget draft', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'not spam', exact: true }).click()
     await spam
       .getByText('Q3 budget draft', { exact: true })
@@ -4201,6 +4215,17 @@ try {
 
       const frame = reader.frameLocator('iframe').first()
       const pane = frame.locator('body')
+      await pane.waitFor()
+      await snapshot(page, 'v4-card-at-rest')
+      const header = reader.getByLabel('Conversation swipe controls')
+      await header.press('L')
+      await reader.getByRole('group', { name: 'Apply labels', exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+      await reader.getByRole('group', { name: 'Apply labels', exact: true }).waitFor({ state: 'hidden' })
+      await reader.getByRole('button', { name: 'reply', exact: true }).hover()
+      await page.getByRole('tooltip').filter({ hasText: 'Reply · R' }).waitFor()
+      await snapshot(page, 'v4-toolbar-tooltip')
+      await page.keyboard.press('Escape')
       await pane.evaluate((body) => {
         body.insertAdjacentHTML('afterbegin',
           '<div id="wide-mail" style="overflow-x:auto"><table><tr><td style="min-width:3000px">Wide email table</td></tr></table></div>')
@@ -4227,13 +4252,19 @@ try {
         window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
       }, next)
       await thread('Open', next).waitFor()
-      const header = reader.getByLabel('Conversation swipe controls')
       const dragReader = async (distance) => {
-        const { x, y, width, height } = await header.boundingBox()
-        await page.mouse.move(x + width / 2, y + height / 2)
+        const { x, y, height } = await header.getByRole('heading', { level: 2 }).boundingBox()
+        const startX = x + 94
+        await page.mouse.move(startX, y + height / 2)
         await page.mouse.down()
-        await page.mouse.move(x + width / 2 + distance, y + height / 2, { steps: 6 })
+        await page.mouse.move(startX + distance, y + height / 2, { steps: 6 })
       }
+      const card = reader.locator('.reader-card')
+      const cardOffset = () => card.evaluate((el) => {
+        const card = el.getBoundingClientRect()
+        const stage = el.closest('.reader-stage').getBoundingClientRect()
+        return { offset: card.left - stage.left, fullHeight: card.height === stage.height }
+      })
       await dragReader(-30)
       await page.mouse.up()
       await firstHeading.waitFor()
@@ -4242,22 +4273,37 @@ try {
 
       await dragReader(155)
       await reader.locator('.swipe-reveal.settle.armed').waitFor()
-      await snapshot(page, 'v3-reader-mid-settle')
+      const settleCard = await cardOffset()
+      assert(settleCard.fullHeight && settleCard.offset >= 130,
+        'settle moves the whole card across a full-height reveal', 'the card did not follow the pointer')
+      await snapshot(page, 'v4-mid-settle')
       await page.mouse.up()
       await reader.getByRole('heading', { name: next, exact: true }).waitFor()
       assert(await reader.locator('.reader-enter.settle').count() === 1,
         'reader settle slides in the next conversation with the sidebar open', 'reader did not advance with a slide')
-      await reader.locator('.reader-enter').evaluate((el) =>
-        Promise.all(el.getAnimations().map((animation) => animation.finished)))
-      await snapshot(page, 'v3-reader-next')
+      const slide = reader.locator('.reader-enter')
+      const entersFromLeft = await slide.evaluate((el) => {
+        const animation = el.getAnimations()[0]
+        if (!animation) return false
+        animation.pause()
+        animation.currentTime = 48
+        return new DOMMatrix(getComputedStyle(el).transform).m41 < -35
+      })
+      assert(entersFromLeft, 'the next card enters from the opposite side', 'next card did not enter from the left')
+      await snapshot(page, 'v4-next-card-sliding')
+      await slide.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
       await dragReader(-155)
       await reader.locator('.swipe-reveal.snooze.armed').waitFor()
       assert(await reader.getByRole('heading', { name: next, exact: true }).evaluate((heading) => {
         const range = document.createRange()
         range.selectNodeContents(heading)
-        return range.getBoundingClientRect().left >= heading.closest('.reader-swipe').getBoundingClientRect().left
+        return range.getBoundingClientRect().left >= heading.closest('.email-content').getBoundingClientRect().left
       }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
-      await snapshot(page, 'v3-reader-mid-snooze')
+      const snoozeCard = await cardOffset()
+      assert(snoozeCard.fullHeight && snoozeCard.offset <= -130,
+        'snooze moves the whole card across a full-height reveal', 'the card did not follow the pointer')
+      await snapshot(page, 'v4-mid-snooze')
       await page.mouse.up()
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
       await picker.waitFor()
@@ -4275,7 +4321,7 @@ try {
       await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
       await thread('Snoozed', next).waitFor()
       await page.keyboard.press('Escape')
-      await snapshot(page, 'v3-reader-caught-up')
+      await snapshot(page, 'v4-caught-up')
       assert(true, 'the reader supports pointer, body wheel and keyboard snooze, cancel, and a caught-up state', '')
       await settledToggle.click()
       await page.reload({ waitUntil: 'domcontentloaded' })
@@ -4513,7 +4559,7 @@ try {
       }
     })
     await target.locator('.mail-row-main').click()
-    const archive = reader.getByRole('button', { name: 'archive', exact: true })
+    const archive = reader.getByRole('button', { name: 'settle', exact: true })
     await pointerSwipe(target, 132)
     await archive.click()
     await page.waitForFunction(() => typeof window.__rejectTriageWrite === 'function')
