@@ -35,12 +35,15 @@ export function TriageSection({
           aria-label={`Toggle ${name}`}
           aria-expanded={expanded}
           aria-controls={id}
+          aria-describedby={`${id}-count`}
           onClick={() => setExpanded(!expanded)}
         >
           <ChevronDown size={12} className="triage-chevron" aria-hidden="true" />
           <Icon size={15} aria-hidden="true" />
           <span>{name}</span>
-          <small aria-hidden="true">{count}</small>
+          <small id={`${id}-count`} aria-hidden="true">
+            {count}
+          </small>
         </button>
       </h2>
       <div id={id} hidden={!expanded}>

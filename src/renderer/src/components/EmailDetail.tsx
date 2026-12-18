@@ -34,7 +34,8 @@ type EmailDetailProps = {
   folder: MailFolder
   labels: MailLabel[]
   sessionSignal: AbortSignal
-  onThreadRemoved: (threadId: string, action?: 'settle' | 'snooze' | 'unsnooze') => void
+  onThreadRemoved: (threadId: string) => void
+  onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
   onThreadLabelChanged: (threadId: string, labelId: string, applied: boolean) => void
@@ -151,6 +152,7 @@ export function EmailDetail({
   labels,
   sessionSignal,
   onThreadRemoved,
+  onTriageAction,
   onThreadReadChanged,
   onThreadStarChanged,
   onThreadLabelChanged
@@ -288,12 +290,7 @@ export function EmailDetail({
     setArchiving(true)
     setArchiveError(null)
     try {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        removeLabelIds: ['INBOX']
-      })
-      onThreadRemoved(thread.id, 'settle')
+      await onTriageAction('settle')
     } catch (error) {
       setArchiveError(errorMessage(error))
     } finally {
@@ -344,12 +341,7 @@ export function EmailDetail({
     setChangingSnooze(true)
     setSnoozeError(null)
     try {
-      if (thread.snoozedByMailsy) {
-        await window.api.restoreThread(thread.id)
-      } else {
-        await window.api.modifyLabels({ kind: 'thread', id: thread.id, addLabelIds: ['INBOX'] })
-      }
-      onThreadRemoved(thread.id, 'unsnooze')
+      await onTriageAction('unsnooze')
     } catch (error) {
       setSnoozeError(errorMessage(error))
     } finally {
@@ -363,8 +355,7 @@ export function EmailDetail({
     setSnoozeError(null)
     setPickingSnooze(false)
     try {
-      await window.api.snoozeThread(thread.id, restoreAt)
-      onThreadRemoved(thread.id, 'snooze')
+      await onTriageAction('snooze', restoreAt)
     } catch (error) {
       setSnoozeError(errorMessage(error))
     } finally {

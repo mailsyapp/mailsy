@@ -22,6 +22,10 @@ export function TriageSnoozePicker({
     }))
   )
   useOnMount(() => dialog.current?.showModal())
+  function choose(at: number | null): void {
+    dialog.current?.close()
+    onChoose(at)
+  }
   return (
     <dialog
       ref={dialog}
@@ -39,17 +43,17 @@ export function TriageSnoozePicker({
         const preset = presets.find(({ shortcut }) => shortcut === event.key)
         if (!preset || event.repeat) return
         event.preventDefault()
-        onChoose(preset.at)
+        choose(preset.at)
       }}
       onCancel={(event) => {
         event.preventDefault()
-        onChoose(null)
+        choose(null)
       }}
     >
       <header>
         <AlarmClock size={17} aria-hidden="true" />
         <h2 id="triage-picker-title">Snooze until</h2>
-        <button type="button" onClick={() => onChoose(null)} aria-label="Cancel snooze">
+        <button type="button" onClick={() => choose(null)} aria-label="Cancel snooze">
           <X size={16} aria-hidden="true" />
         </button>
       </header>
@@ -59,7 +63,7 @@ export function TriageSnoozePicker({
           type="button"
           key={shortcut}
           aria-keyshortcuts={shortcut}
-          onClick={() => onChoose(at)}
+          onClick={() => choose(at)}
         >
           <kbd aria-hidden="true">{shortcut}</kbd>
           <span>{label}</span>

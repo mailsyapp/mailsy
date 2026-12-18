@@ -4,6 +4,8 @@ import { useReaction } from './useReaction'
 
 type Group = 'Snoozed' | 'Settled'
 type GroupPage = { rows: ThreadSummary[]; nextPageToken: string | null; loading: boolean }
+type RowTransform = (rows: ThreadSummary[]) => ThreadSummary[]
+type Request = { updates: RowTransform[] }
 interface TriageLists {
   groups: Record<Group, GroupPage>
   failure: { error: unknown } | null
@@ -24,17 +26,18 @@ function empty(): GroupPage {
 export function useTriageLists(active: boolean): TriageLists {
   const [groups, setGroups] = useState(() => ({ Snoozed: empty(), Settled: empty() }))
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
-  const requests = useRef<Partial<Record<Group, symbol>>>({})
+  const requests = useRef<Partial<Record<Group, Request>>>({})
 
   function load(group: Group, pageToken?: string): void {
     if (!active) return
-    const request = Symbol()
+    const request: Request = { updates: [] }
     requests.current[group] = request
     setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: true } }))
     void window.api
       .listFolder({ ...OPTIONS[group], pageToken })
       .then((page) => {
         if (requests.current[group] !== request) return
+        delete requests.current[group]
         const rows =
           group === 'Snoozed'
             ? page.threads
@@ -45,7 +48,10 @@ export function useTriageLists(active: boolean): TriageLists {
           return {
             ...prev,
             [group]: {
-              rows: [...merged.values()],
+              rows: request.updates.reduce(
+                (rows, transform) => transform(rows),
+                [...merged.values()]
+              ),
               nextPageToken: page.nextPageToken,
               loading: false
             }
@@ -54,6 +60,7 @@ export function useTriageLists(active: boolean): TriageLists {
       })
       .catch((error: unknown) => {
         if (requests.current[group] !== request) return
+        delete requests.current[group]
         setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: false } }))
         setFailure({ error })
       })
@@ -73,6 +80,9 @@ export function useTriageLists(active: boolean): TriageLists {
   })
 
   function update(transform: (rows: ThreadSummary[], group: Group) => ThreadSummary[]): void {
+    for (const group of ['Snoozed', 'Settled'] as const) {
+      requests.current[group]?.updates.push((rows) => transform(rows, group))
+    }
     setGroups((prev) => ({
       Snoozed: { ...prev.Snoozed, rows: transform(prev.Snoozed.rows, 'Snoozed') },
       Settled: { ...prev.Settled, rows: transform(prev.Settled.rows, 'Settled') }
@@ -80,15 +90,10 @@ export function useTriageLists(active: boolean): TriageLists {
   }
 
   function move(id: string, destination?: Group, row?: ThreadSummary): void {
-    requests.current = {}
-    setGroups((prev) => {
-      function next(group: Group): GroupPage {
-        const current = prev[group]
-        const rows = current.rows.filter((row) => row.id !== id)
-        if (destination === group && row) rows.unshift(row)
-        return { ...current, loading: false, rows }
-      }
-      return { Snoozed: next('Snoozed'), Settled: next('Settled') }
+    update((previous, group) => {
+      const rows = previous.filter((row) => row.id !== id)
+      if (destination === group && row) rows.unshift(row)
+      return rows
     })
   }
 

@@ -4072,6 +4072,8 @@ try {
     await target.waitFor()
     await snoozed.waitFor({ state: 'detached' })
     assert(true, 'keyboard-accessible unsnooze moves Snoozed → Open', '')
+    const snoozedToggle = inbox.getByRole('button', { name: 'Toggle Snoozed', exact: true })
+    assert(await snoozedToggle.evaluate((el) => el === document.activeElement), 'a row removed by a keyboard action returns focus to its group', 'keyboard focus was lost with the row')
     for (const shortcut of ['2', '3']) {
       await target.getByRole('button', { name: 'Snooze conversation', exact: true }).click()
       const choice = picker.locator(`[aria-keyshortcuts="${shortcut}"] time`)
@@ -4110,6 +4112,77 @@ try {
     await waiting.waitFor({ state: 'detached' })
     assert(true, 'trackpad swipe right moves Waiting → Settled', '')
     await thread('Waiting', 'Review request sent').waitFor()
+
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      const modify = api.modifyLabels
+      const snooze = api.snoozeThread
+      window.__triageAttempts = { settle: 0, snooze: 0 }
+      api.modifyLabels = async (request) => {
+        if (request.id !== 'thread-launch' || !request.removeLabelIds?.includes('INBOX')) return modify(request)
+        window.__triageAttempts.settle++
+        return new Promise((_, reject) => {
+          window.__rejectTriageWrite = () => reject(new Error('Archive unavailable'))
+        })
+      }
+      api.snoozeThread = async (id, at) => {
+        if (id !== 'thread-launch') return snooze(id, at)
+        window.__triageAttempts.snooze++
+        throw new Error('Snooze unavailable')
+      }
+    })
+    await target.locator('.mail-row-main').click()
+    const reader = page.getByRole('region', { name: 'Email content' })
+    const archive = reader.getByRole('button', { name: 'archive', exact: true })
+    await pointerSwipe(target, 132)
+    await archive.click()
+    await page.waitForFunction(() => typeof window.__rejectTriageWrite === 'function')
+    await page.evaluate(() => window.__rejectTriageWrite())
+    await page.getByRole('alert').filter({ hasText: 'Archive unavailable' }).waitFor()
+    await target.waitFor()
+    await page.waitForFunction(() => !document.querySelector('[data-thread-id="thread-launch"] .mail-row-surface')?.style.getPropertyValue('--swipe-offset'))
+    assert(
+      (await page.evaluate(() => window.__triageAttempts.settle)) === 1 &&
+        (await thread('Settled', 'Launch checklist').count()) === 0,
+      'a rapid swipe and reader archive share one write, and rejection leaves the row in Open',
+      'archive raced the swipe or failed to roll back'
+    )
+    await pointerSwipe(target, -132)
+    await picker.waitFor()
+    await page.keyboard.press('1')
+    await page.getByRole('alert').filter({ hasText: 'Snooze unavailable' }).waitFor()
+    await target.waitFor()
+    assert(
+      await page.evaluate(() => window.__triageAttempts.snooze === 1 && !window.__snoozeSchedule.has('thread-launch')),
+      'a rejected snooze leaves the row in Open with no schedule',
+      'failed snooze moved the row or left a schedule'
+    )
+    assert((await thread('Snoozed', 'Launch checklist').count()) === 0, 'only a successful snooze moves the row', 'rejected snooze painted a parked row')
+
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      const list = api.listFolder
+      api.listFolder = async (options) => {
+        const result = await list(options)
+        if (options.folder === 'all' && !window.__releaseTriageRead) {
+          return new Promise((resolve) => { window.__releaseTriageRead = () => resolve(result) })
+        }
+        return result
+      }
+      window.__deliverMail({ subject: 'A newly archived thread', labelIds: ['SENT'] })
+      const { delta } = window.__deliverMail({ subject: 'A newly arrived thread' })
+      window.__pushSync(delta)
+    })
+    await page.waitForFunction(() => typeof window.__releaseTriageRead === 'function')
+    const remaining = thread('Waiting', 'Review request sent')
+    await pointerSwipe(remaining, 132)
+    await inbox.getByRole('button', { name: 'Toggle Waiting', exact: true }).click()
+    await thread('Settled', 'Review request sent').waitFor()
+    await page.evaluate(() => window.__releaseTriageRead())
+    await thread('Settled', 'A newly archived thread').waitFor()
+    await thread('Settled', 'Review request sent').waitFor()
+    assert(true, 'a committed swipe survives collapse and a pending Settled read keeps both changes', '')
+
     if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 600 })
     await toggle.evaluate((element) => { element.closest('.sidebar-scroll').scrollTop = 80 })
     const sticky = await toggle.evaluate((element) => {

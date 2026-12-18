@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, renameSync, writeFileSync } from 'fs'
 import type { GmailClient } from '../auth'
-import { getGmailClient } from '../auth'
+import { getGmailClient, getMailSession } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
 import { isNotFoundError } from './resilience'
@@ -105,15 +105,17 @@ export async function snoozeThread(threadId: string, restoreAt: number): Promise
     throw new Error('Snooze wake time is required')
   }
   const gmail = getGmailClient()
+  const session = getMailSession()
   const labelId = await resolveSnoozeLabelId(gmail, true)
-  setSnoozed(threadId, restoreAt)
-  armNextWake()
+  if (session !== getMailSession()) throw new Error('Mail session changed')
   await modifyLabels({
     kind: 'thread',
     id: threadId,
     addLabelIds: [labelId],
     removeLabelIds: ['INBOX']
   })
+  setSnoozed(threadId, restoreAt)
+  armNextWake()
 }
 
 export async function restoreThread(threadId: string): Promise<void> {

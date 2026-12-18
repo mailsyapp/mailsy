@@ -46,6 +46,8 @@ function formatFetchError(e: unknown): string {
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
+type ThreadAction = SwipeAction | 'unsnooze'
+type SnoozeChoice = { subject: string; resolve: (at: number | null) => void }
 function App(): React.JSX.Element {
   const [threads, setThreads] = useState<ThreadSummary[]>([])
   const [opened, setOpened] = useState<{
@@ -94,6 +96,7 @@ function App(): React.JSX.Element {
     new Map<MailFolder, ThreadSummary[]>()
   )
   const draftPruneTimers = useTimers()
+  const threadActionTimers = useTimers()
   const pageRequestRef = useRef<number | null>(null)
   const searchingRef = useRef(false)
   const pendingSyncRef = useRef<QuietFold | null>(null)
@@ -105,11 +108,10 @@ function App(): React.JSX.Element {
   const listedThreadsRef = useLatest(threads)
   const refreshRequestRef = useRef<symbol | null>(null)
   const [syncing, setSyncing] = useState(false)
-  const [snoozePicker, setSnoozePicker] = useState<{
-    subject: string
-    resolve: (at: number | null) => void
-  } | null>(null)
+  const [snoozePicker, setSnoozePicker] = useState<SnoozeChoice | null>(null)
+  const pendingSnoozeChoice = useRef<SnoozeChoice | null>(null)
   const actingOn = useRef(new Set<string>())
+  const threadActionSequence = useRef(0)
   function replaceListRequest(): number {
     if (pageRequestRef.current !== null) {
       pageRequestRef.current = null
@@ -278,6 +280,7 @@ function App(): React.JSX.Element {
   function exitToSignedOut(): void {
     closeSnoozePicker(null)
     sessionAbort.abort()
+    actingOn.current = new Set()
     setSessionAbort(new AbortController())
     replaceListRequest()
     pendingSyncRef.current = null
@@ -345,13 +348,13 @@ function App(): React.JSX.Element {
   }
   function handleThreadRemoved(
     threadId: string,
-    action?: SwipeAction | 'unsnooze',
+    action?: ThreadAction,
     source?: ThreadSummary
   ): void {
     const row = source ?? selectionRows.find((row) => row.id === threadId)
     invalidatePageCursor()
     removeListRow(listRowKey({ id: threadId }))
-    if (activeFolder !== 'inbox' || !row) return
+    if (activeFolder !== 'inbox' || isSearchActive || !row) return
     if (action === 'settle') {
       triage.move(threadId, 'Settled', { ...row, inInbox: false, snoozedByMailsy: false })
     } else if (action === 'snooze') {
@@ -367,31 +370,95 @@ function App(): React.JSX.Element {
     }
   }
 
+  const threadActionContext = useLatest({
+    viewKey,
+    committedQuery,
+    showTriage,
+    handleThreadRemoved
+  })
+
   function closeSnoozePicker(at: number | null): void {
-    snoozePicker?.resolve(at)
+    const choice = pendingSnoozeChoice.current
+    if (!choice) return
+    pendingSnoozeChoice.current = null
     setSnoozePicker(null)
+    choice.resolve(at)
   }
 
-  async function handleSwipe(row: ThreadSummary, action: SwipeAction): Promise<void> {
-    if (actingOn.current.has(row.id) || snoozePicker) return
+  async function runThreadAction(
+    row: ThreadSummary,
+    action: ThreadAction,
+    restoreAt?: number,
+    afterMs = 0
+  ): Promise<void> {
+    const needsPicker = action === 'snooze' && restoreAt === undefined
+    if (actingOn.current.has(row.id) || (needsPicker && pendingSnoozeChoice.current)) return
     const session = sessionAbort.signal
+    if (session.aborted) return
     const pending = actingOn.current
     pending.add(row.id)
-    try {
-      if (action === 'snooze') {
-        const at = await new Promise<number | null>((resolve) => {
-          setSnoozePicker({ subject: row.subject, resolve })
+    const choice = needsPicker
+      ? new Promise<number | null>((resolve) => {
+          pendingSnoozeChoice.current = { subject: row.subject, resolve }
         })
-        if (at === null || session.aborted) return
+      : null
+    try {
+      if (afterMs > 0) {
+        const timer = String(++threadActionSequence.current)
+        await new Promise<void>((resolve) => threadActionTimers.start(timer, afterMs, resolve))
+      }
+      if (session.aborted) return
+      if (action === 'snooze') {
+        if (choice) setSnoozePicker(pendingSnoozeChoice.current)
+        const at = choice ? await choice : restoreAt
+        if (at == null || session.aborted) return
         await window.api.snoozeThread(row.id, at)
+      } else if (action === 'unsnooze') {
+        if (row.snoozedByMailsy) await window.api.restoreThread(row.id)
+        else await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['INBOX'] })
       } else {
         await window.api.modifyLabels({ kind: 'thread', id: row.id, removeLabelIds: ['INBOX'] })
       }
-      if (!session.aborted) handleThreadRemoved(row.id, action, row)
-    } catch (error) {
-      if (!session.aborted) recordError(error)
+      if (session.aborted) return
+      setError(null)
+      setSearchPageCache(new Map())
+      setUnfilteredByFolder(new Map())
+      const current = threadActionContext.current
+      if (
+        current.showTriage ||
+        (current.viewKey === viewKey && current.committedQuery === committedQuery)
+      ) {
+        const focused = document.activeElement
+        const focusedRow = focused?.closest<HTMLElement>('[data-thread-id]')
+        const focusedThread =
+          focusedRow?.dataset.threadId === row.id ||
+          (selectionRef.current === listRowKey(row) && focused?.closest('.email-content'))
+        if (focusedThread) {
+          const section = focusedRow
+            ?.closest('.triage-section')
+            ?.querySelector<HTMLButtonElement>('.triage-section-toggle')
+          const search = sidebarRef.current
+            ?.closest('.email-sidebar')
+            ?.querySelector<HTMLInputElement>('[type="search"]')
+          ;(section ?? search)?.focus({ preventScroll: true })
+        }
+        current.handleThreadRemoved(row.id, action, row)
+      }
     } finally {
       pending.delete(row.id)
+    }
+  }
+
+  async function handleSwipe(
+    row: ThreadSummary,
+    action: ThreadAction,
+    afterMs?: number
+  ): Promise<void> {
+    const session = sessionAbort.signal
+    try {
+      await runThreadAction(row, action, undefined, afterMs)
+    } catch (error) {
+      if (!session.aborted) recordError(error)
     }
   }
 
@@ -451,12 +518,7 @@ function App(): React.JSX.Element {
       .catch((e: unknown) => recordError(e))
   }
   function handleRowUnsnooze(row: ThreadSummary): void {
-    const write = row.snoozedByMailsy
-      ? window.api.restoreThread(row.id)
-      : window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['INBOX'] })
-    write
-      .then(() => handleThreadRemoved(row.id, 'unsnooze', row))
-      .catch((e: unknown) => recordError(e))
+    void handleSwipe(row, 'unsnooze')
   }
   function handleThreadStarChanged(threadId: string, starred: boolean): void {
     if (
@@ -976,7 +1038,7 @@ function App(): React.JSX.Element {
         onNotSpam={handleRowNotSpam}
         onUnsnooze={handleRowUnsnooze}
         onDeleteDraft={handleDraftDiscard}
-        onSwipe={swipe ? (action) => handleSwipe(row, action) : undefined}
+        onSwipe={swipe ? (action, afterMs) => handleSwipe(row, action, afterMs) : undefined}
       />
     )
   }
@@ -1021,7 +1083,11 @@ function App(): React.JSX.Element {
         {searching && isSearchActive && <span role="status">Searching…</span>}
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {snoozePicker && (
         <TriageSnoozePicker subject={snoozePicker.subject} onChoose={closeSnoozePicker} />
       )}
@@ -1224,6 +1290,7 @@ function App(): React.JSX.Element {
                 labels={labels}
                 sessionSignal={sessionAbort.signal}
                 onThreadRemoved={handleThreadRemoved}
+                onTriageAction={(action, at) => runThreadAction(selectedThread, action, at)}
                 onThreadReadChanged={handleThreadReadChanged}
                 onThreadStarChanged={handleThreadStarChanged}
                 onThreadLabelChanged={handleThreadLabelChanged}

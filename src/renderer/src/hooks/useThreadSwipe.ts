@@ -27,7 +27,7 @@ interface ThreadSwipe {
 
 export function useThreadSwipe(
   row: RefObject<HTMLLIElement | null>,
-  onAction: ((action: SwipeAction) => Promise<void>) | undefined,
+  onAction: ((action: SwipeAction, afterMs?: number) => Promise<void>) | undefined,
   canSettle: boolean,
   canSnooze: boolean
 ): ThreadSwipe {
@@ -79,14 +79,13 @@ export function useThreadSwipe(
       armed: true,
       direction
     })
-    const commit = (): void => {
-      void action(direction).finally(() => {
-        gesture.current.busy = false
-        reset()
-      })
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) commit()
-    else timers.start('commit', SWIPE_EXIT_MS, commit)
+    const afterMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : SWIPE_EXIT_MS
+    void action(direction, afterMs).finally(() => {
+      gesture.current.busy = false
+      reset()
+    })
   }
 
   useSubscription(enabled, () => {

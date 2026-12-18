@@ -16,7 +16,7 @@ type MailListRowProps = {
   onNotSpam: (row: ThreadSummary) => void
   onUnsnooze: (row: ThreadSummary) => void
   onDeleteDraft: (row: ThreadSummary) => void
-  onSwipe?: (action: SwipeAction) => Promise<void>
+  onSwipe?: (action: SwipeAction, afterMs?: number) => Promise<void>
 }
 
 export function MailListRow({
@@ -41,6 +41,7 @@ export function MailListRow({
   return (
     <li
       ref={rowRef}
+      data-thread-id={row.id}
       className={`mail-row${unread ? ' unread' : ''}${selected ? ' selected' : ''}${swipe.enabled ? ' swipeable' : ''}`}
     >
       {reveal && (
