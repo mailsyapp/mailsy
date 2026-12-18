@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { AlarmClock, X } from 'lucide-react'
 import { useOnMount } from '../hooks/useOnMount'
-import { SNOOZE_PRESETS } from '../lib/snooze'
+import { resolveSnoozePresets } from '../lib/snooze'
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
 const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -15,9 +15,8 @@ export function TriageSnoozePicker({
 }): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   const [presets] = useState(() =>
-    SNOOZE_PRESETS.map((preset, index) => ({
-      label: preset.label,
-      at: preset.at(),
+    resolveSnoozePresets().map((preset, index) => ({
+      ...preset,
       shortcut: String(index + 1)
     }))
   )
@@ -58,13 +57,8 @@ export function TriageSnoozePicker({
         </button>
       </header>
       <p>{subject}</p>
-      {presets.map(({ label, at, shortcut }) => (
-        <button
-          type="button"
-          key={shortcut}
-          aria-keyshortcuts={shortcut}
-          onClick={() => choose(at)}
-        >
+      {presets.map(({ key, label, at, shortcut }) => (
+        <button type="button" key={key} aria-keyshortcuts={shortcut} onClick={() => choose(at)}>
           <kbd aria-hidden="true">{shortcut}</kbd>
           <span>{label}</span>
           <time dateTime={new Date(at).toISOString()}>

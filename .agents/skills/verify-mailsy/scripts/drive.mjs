@@ -3693,7 +3693,7 @@ try {
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
-    await content.getByRole('button', { name: 'Later this week', exact: true }).click()
+    await content.getByRole('button', { name: /^(Later this week|This weekend|In two days)$/ }).click()
     await open
       .getByText('Launch checklist', { exact: true })
       .first()
@@ -3953,6 +3953,7 @@ try {
   })
   journeys.set('triage-sidebar', async () => {
     if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 1060 })
+    await page.clock.setFixedTime(await page.evaluate(() => new Date(2026, 11, 17, 12).getTime()))
     const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
     const group = (name) => inbox.getByRole('region', { name, exact: true })
     const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
@@ -3976,6 +3977,8 @@ try {
     const initialWrites = await page.evaluate(() => window.__mods.length)
     const readCounts = () => inbox.locator('.triage-section-toggle small').allTextContents()
     const counts = await readCounts()
+    const readTargetDate = () => target.locator('.mail-row-date').textContent()
+    const dateAtRest = await readTargetDate()
     const assertSameCounts = async () => {
       assert(
         JSON.stringify(await readCounts()) === JSON.stringify(counts),
@@ -3983,6 +3986,7 @@ try {
         'a group count changed during an uncommitted gesture'
       )
     }
+    await page.getByRole('region', { name: 'Email content' }).hover()
     await snapshot(page, 'v2-sidebar')
     await toggle.click()
     await target.waitFor({ state: 'hidden' })
@@ -4025,6 +4029,7 @@ try {
           assert(geometry.text.length === 2 && geometry.text.every(Boolean), 'snooze leaves both text lines intact as a block', 'the snooze swipe clipped the title or sender')
         }
         await assertSameCounts()
+        assert(dateAtRest && (await readTargetDate()) === dateAtRest, `the ${direction} swipe keeps the same conversation date (${dateAtRest})`, 'the row date changed mid-swipe')
         await snapshot(page, capture)
       }
       await page.mouse.up()
@@ -4041,6 +4046,7 @@ try {
       items.map((time) => ({ resolved: Date.parse(time.dateTime), text: time.textContent.trim() }))
     )
     assert(times.length === 3 && times.every(({ resolved, text }) => Number.isFinite(resolved) && text), 'each preset shows a resolved time', 'a preset is missing its resolved time')
+    assert(times[0].resolved < times[1].resolved && times[1].resolved < times[2].resolved, 'Thursday opens three distinct snooze times in order', 'the picker offered duplicate or out-of-order snooze times')
     await assertSameCounts()
     await snapshot(page, 'v2-snooze-picker')
     await page.keyboard.press('Escape')

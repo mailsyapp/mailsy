@@ -10,7 +10,7 @@ import type {
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AlarmClockIcon } from '@hugeicons/core-free-icons'
 import { errorMessage, senderNameOf } from '../lib/format'
-import { SNOOZE_PRESETS } from '../lib/snooze'
+import { resolveSnoozePresets, type SnoozePreset } from '../lib/snooze'
 import { ThreadReplyComposer, type ThreadReplyComposerHandle } from './ThreadReplyComposer'
 import { MessageAttachments } from './MessageAttachments'
 import { sanitizeEmailHtml } from '../lib/emailHtml'
@@ -175,7 +175,7 @@ export function EmailDetail({
 
   const [changingSnooze, setChangingSnooze] = useState(false)
   const [snoozeError, setSnoozeError] = useState<string | null>(null)
-  const [pickingSnooze, setPickingSnooze] = useState(false)
+  const [snoozePresets, setSnoozePresets] = useState<SnoozePreset[] | null>(null)
 
   const [togglingRead, setTogglingRead] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
@@ -353,7 +353,7 @@ export function EmailDetail({
     if (changingSnooze) return
     setChangingSnooze(true)
     setSnoozeError(null)
-    setPickingSnooze(false)
+    setSnoozePresets(null)
     try {
       await onTriageAction('snooze', restoreAt)
     } catch (error) {
@@ -476,18 +476,18 @@ export function EmailDetail({
         <>
           <button
             className="snooze-toggle"
-            onClick={() => setPickingSnooze(!pickingSnooze)}
+            onClick={() => setSnoozePresets(snoozePresets ? null : resolveSnoozePresets())}
             disabled={changingSnooze}
-            aria-expanded={pickingSnooze}
+            aria-expanded={snoozePresets !== null}
             title="Snooze"
           >
             <HugeiconsIcon icon={AlarmClockIcon} size={15} strokeWidth={2} />
             snooze
           </button>
-          {pickingSnooze && (
+          {snoozePresets && (
             <div className="snooze-menu-list" role="group" aria-label="Snooze until">
-              {SNOOZE_PRESETS.map((preset) => (
-                <button key={preset.key} onClick={() => void handleSnooze(preset.at())}>
+              {snoozePresets.map((preset) => (
+                <button key={preset.key} onClick={() => void handleSnooze(preset.at)}>
                   {preset.label}
                 </button>
               ))}
