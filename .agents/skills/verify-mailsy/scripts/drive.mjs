@@ -1083,7 +1083,7 @@ try {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     const subject = content.getByRole('textbox', { name: 'Subject', exact: true })
-    const to = content.getByRole('textbox', { name: 'To', exact: true })
+    const to = content.getByRole('combobox', { name: 'To', exact: true })
     const editor = content.locator('.body-editor')
     const send = content.getByRole('button', { name: 'Send', exact: true })
     const undo = content.getByRole('button', { name: 'Undo', exact: true })
@@ -3143,6 +3143,210 @@ try {
     )
     await snapshot(page, 'cc-bcc')
     return 'cc-bcc'
+  })
+  journeys.set('contact-autocomplete', async () => {
+    // Recipient autocomplete across every composer surface: keyboard and
+    // mouse selection, ranked contact/previous-correspondent suggestions,
+    // manually typed recipients preserved, and multiple recipients in one
+    // line. To, Cc and Bcc are all exercised because they share the input.
+    const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    await inbox.waitFor({ timeout: 10000 })
+    const content = page.getByRole('region', { name: 'Email content' })
+    const composer = content.locator('.composer')
+    const field = (name) => composer.getByLabel(name, { exact: true })
+    const suggestions = (name) =>
+      content.getByRole('listbox', { name: `${name} contact suggestions` })
+    const selectFirstWithKeyboard = async (input, name, expected) => {
+      const list = suggestions(name)
+      await list.waitFor({ timeout: 10000 })
+      const first = await list.getByRole('option').first().textContent()
+      assert(
+        first?.includes(expected),
+        `${name}: keyboard selection uses the top-ranked ${expected} suggestion`,
+        `${name}: top suggestion was ${JSON.stringify(first)}, not ${expected}`
+      )
+      await input.press('ArrowDown')
+      await input.press('Enter')
+    }
+    const clickSuggestion = async (name, pattern) => {
+      const list = suggestions(name)
+      await list.waitFor({ timeout: 10000 })
+      await list.getByRole('option', { name: pattern }).click()
+    }
+    const assertInput = async (input, expected, label) => {
+      const actual = await input.inputValue()
+      assert(
+        actual === expected,
+        `${label}: ${actual}`,
+        `${label}: expected ${expected}, got ${actual}`
+      )
+    }
+
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    const to = field('To')
+    await to.click()
+    await to.pressSequentially('manual@example.com, gr')
+    await selectFirstWithKeyboard(to, 'To', 'Grace Hopper')
+    const afterGrace = 'manual@example.com, Grace Hopper <grace@example.com>, '
+    await assertInput(
+      to,
+      afterGrace,
+      'new compose To keeps the manual recipient while adding Grace'
+    )
+
+    await to.pressSequentially('ad')
+    const ranked = suggestions('To')
+    await ranked.waitFor({ timeout: 10000 })
+    const rankedNames = await ranked.getByRole('option').allTextContents()
+    assert(
+      rankedNames.length >= 2 &&
+        rankedNames[0].includes('Ada Lovelace') &&
+        rankedNames[1].includes('Adam Correspondent'),
+      `new compose ranks contacts ahead of previous correspondents ${JSON.stringify(rankedNames)}`,
+      `new compose ranking wrong: ${JSON.stringify(rankedNames)}`
+    )
+    const beforeUnhighlightedEnter = await to.inputValue()
+    await to.press('Enter')
+    await assertInput(
+      to,
+      beforeUnhighlightedEnter,
+      'new compose Enter without a highlighted suggestion leaves the typed recipient intact'
+    )
+    assert(
+      (await page.evaluate(() => (window.__sent ?? []).length)) === 0,
+      'new compose Enter with suggestions open still sends nothing',
+      'new compose Enter with suggestions open submitted the composer'
+    )
+    await snapshot(page, 'contact-autocomplete-dropdown')
+    await ranked.getByRole('option', { name: /Ada Lovelace/ }).click()
+    const afterAda = `${afterGrace}Ada Lovelace <ada@example.com>, `
+    await assertInput(to, afterAda, 'new compose To adds a mouse-picked second contact')
+    assert(
+      (await to.inputValue()).includes('manual@example.com,'),
+      'new compose preserves the manually typed bare address',
+      'new compose rewrote the manually typed bare address'
+    )
+    await to.pressSequentially('cecil@example.com')
+    await page.waitForFunction(
+      (query) => (window.__contactSearches ?? []).includes(query),
+      'cecil@example.com',
+      { timeout: 10000 }
+    )
+    assert(
+      (await suggestions('To').count()) === 0,
+      'new compose treats a fully typed contact address as manual text',
+      'new compose kept offering to rewrite a fully typed contact address'
+    )
+
+    await composer.getByRole('button', { name: 'Cc', exact: true }).click()
+    const cc = field('Cc')
+    await cc.click()
+    await cc.pressSequentially('ce')
+    await selectFirstWithKeyboard(cc, 'Cc', 'Cecil Carbon')
+    await assertInput(cc, 'Cecil Carbon <cecil@example.com>, ', 'new compose Cc autocomplete')
+
+    await composer.getByRole('button', { name: 'Bcc', exact: true }).click()
+    const bcc = field('Bcc')
+    await bcc.click()
+    await bcc.pressSequentially('ni')
+    await clickSuggestion('Bcc', /Nia Chambers/)
+    await assertInput(bcc, 'Nia Chambers <nia@example.com>, ', 'new compose Bcc autocomplete')
+    await composer.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await content
+      .getByRole('heading', { name: 'New email', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+
+    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    const drafts = page.getByRole('complementary', { name: 'Drafts' })
+    await drafts.waitFor({ timeout: 10000 })
+    await drafts.getByText('Draft: Q4 planning notes').first().click()
+    await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
+    const draftTo = field('To')
+    await draftTo.click()
+    await draftTo.press(KEYS.lineEnd)
+    await draftTo.pressSequentially(', be')
+    await clickSuggestion('To', /Ben Franklin/)
+    const expectedDraftTo = 'team@example.com, Ben Franklin <ben@example.com>, '
+    await assertInput(
+      draftTo,
+      expectedDraftTo,
+      'draft To autocomplete preserves the stored recipient'
+    )
+    await page.waitForFunction(
+      (expected) =>
+        (window.__draftSaves ?? []).some(
+          (save) => save.draftId === 'draft-1' && save.to === expected
+        ),
+      expectedDraftTo,
+      { timeout: 10000 }
+    )
+    assert(
+      true,
+      'draft autocomplete autosaves the multi-recipient To line',
+      'draft autosave missing recipients'
+    )
+    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await content
+      .getByRole('heading', { name: 'Draft', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await drafts.waitFor({ timeout: 10000 })
+    await drafts.getByText('Draft: Q4 planning notes').first().click()
+    await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
+    await assertInput(
+      field('To'),
+      expectedDraftTo,
+      'draft recipient autocomplete survives close and reopen'
+    )
+
+    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await inbox.waitFor({ timeout: 10000 })
+    await inbox.getByText('Launch checklist', { exact: true }).first().click()
+    await content.getByRole('button', { name: 'reply', exact: true }).click()
+    await content.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
+    const replyTo = field('To')
+    await replyTo.click()
+    await replyTo.press(KEYS.lineEnd)
+    await replyTo.pressSequentially(', ni')
+    await selectFirstWithKeyboard(replyTo, 'To', 'Nia Chambers')
+    await assertInput(
+      replyTo,
+      'Ada Lovelace <ada@example.com>, Nia Chambers <nia@example.com>, ',
+      'reply To autocomplete preserves the prefilled recipient'
+    )
+    await composer.getByRole('button', { name: 'Cc', exact: true }).click()
+    const replyCc = field('Cc')
+    await replyCc.click()
+    await replyCc.pressSequentially('bro')
+    await clickSuggestion('Cc', /Brook Correspondent/)
+    await assertInput(replyCc, 'Brook Correspondent <brook@example.com>, ', 'reply Cc autocomplete')
+    await composer.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await content
+      .getByRole('heading', { name: 'Compose email', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+
+    await content.getByRole('button', { name: 'forward', exact: true }).click()
+    await content.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
+    const forwardTo = field('To')
+    await forwardTo.click()
+    await forwardTo.pressSequentially('gr')
+    await selectFirstWithKeyboard(forwardTo, 'To', 'Grace Hopper')
+    await assertInput(
+      forwardTo,
+      'Grace Hopper <grace@example.com>, ',
+      'forward To autocomplete selects a contact'
+    )
+    await snapshot(page, 'contact-autocomplete')
+
+    const searches = await page.evaluate(() => window.__contactSearches ?? [])
+    const neededSearches = ['gr', 'ad', 'ce', 'ni', 'be', 'bro']
+    assert(
+      neededSearches.every((query) => searches.includes(query)),
+      `contact boundary saw every composer query ${JSON.stringify(searches)}`,
+      `contact boundary missed one of ${neededSearches.join(', ')}: ${JSON.stringify(searches)}`
+    )
+    return 'contact-autocomplete'
   })
   journeys.set('spam', async () => {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })

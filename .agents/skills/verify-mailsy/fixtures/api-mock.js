@@ -506,6 +506,49 @@
     updates: 'CATEGORY_UPDATES',
     forums: 'CATEGORY_FORUMS'
   }
+  const contactDirectory = [
+    { name: 'Ada Lovelace', email: 'ada@example.com', source: 'contacts' },
+    { name: 'Alan Turing', email: 'alan@example.com', source: 'contacts' },
+    { name: 'Grace Hopper', email: 'grace@example.com', source: 'contacts' },
+    { name: 'Cecil Carbon', email: 'cecil@example.com', source: 'contacts' },
+    { name: 'Adam Correspondent', email: 'adam@example.com', source: 'other' },
+    { name: 'Ben Franklin', email: 'ben@example.com', source: 'other' },
+    { name: 'Nia Chambers', email: 'nia@example.com', source: 'other' },
+    { name: 'Brook Correspondent', email: 'brook@example.com', source: 'other' }
+  ]
+  const contactSearches = []
+
+  // Mirrors the main-process contacts boundary: Google People matches prefix
+  // phrases, then Mailsy ranks exact/address/name matches ahead of looser
+  // hits and dedupes contacts before previous correspondents.
+  function rankedContacts(query) {
+    const search = query.trim().toLowerCase()
+    if (!search) return []
+    const scoreOf = ({ name, email, source }) => {
+      const contactName = name.trim().toLowerCase()
+      const address = email.trim().toLowerCase()
+      let score = 6
+      if (address === search) score = 0
+      else if (contactName === search) score = 1
+      else if (address.startsWith(search)) score = 2
+      else if (contactName.startsWith(search)) score = 3
+      else if (contactName.split(/\s+/).some((part) => part.startsWith(search))) score = 4
+      else if (address.includes(search) || contactName.includes(search)) score = 5
+      return score + (source === 'other' ? 0.5 : 0)
+    }
+    const unique = new Map()
+    for (const contact of contactDirectory) {
+      const key = contact.email.toLowerCase()
+      if (!unique.has(key)) unique.set(key, contact)
+    }
+    return [...unique.values()]
+      .map((contact, index) => ({ contact, index, score: scoreOf(contact) }))
+      .filter(({ score }) => score < 6)
+      .sort((a, b) => a.score - b.score || a.index - b.index)
+      .slice(0, 8)
+      .map(({ contact }) => ({ ...contact }))
+  }
+
   const sent = []
   const mods = []
   const saves = []
@@ -602,6 +645,7 @@
   window.__seedIds = seed.map((m) => m.id)
   window.__draftSaves = draftSaves
   window.__draftDiscards = draftDiscards
+  window.__contactSearches = contactSearches
   window.__deleteDraftRemotely = (draftId) => deletedDrafts.push(draftId)
 
   // Mirrors the real boundary: getGmailClient throws this exact sentence
@@ -730,6 +774,13 @@
         // fetches; the exclusion set for the reply-all derivation.
         userEmail: 'me@example.com'
       }
+    },
+    searchContacts: async (query) => {
+      ensureSignedIn()
+      if (typeof query !== 'string') throw new Error('Contact search query is required')
+      const search = query.trim().slice(0, 100)
+      contactSearches.push(search)
+      return rankedContacts(search)
     },
     sendEmail: async (request) => {
       ensureSignedIn()

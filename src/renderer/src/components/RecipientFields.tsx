@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import type { RecipientLines } from '../../../shared/types'
+import { RecipientAutocompleteInput } from './RecipientAutocompleteInput'
 
 type RecipientFieldsProps = {
   to: string
@@ -19,12 +20,19 @@ export function RecipientFields({
   const showCc = ccOpen || cc.trim() !== ''
   const showBcc = bccOpen || bcc.trim() !== ''
   const toId = useId()
+  const ccId = useId()
+  const bccId = useId()
 
   return (
     <>
       <div className="composerField composerField-reveal">
         <label htmlFor={toId}>To</label>
-        <input id={toId} value={to} onChange={(event) => onChange({ to: event.target.value })} />
+        <RecipientAutocompleteInput
+          id={toId}
+          label="To"
+          value={to}
+          onChange={(value) => onChange({ to: value })}
+        />
         {(!showCc || !showBcc) && (
           <span className="composerReveal">
             {!showCc && (
@@ -41,16 +49,26 @@ export function RecipientFields({
         )}
       </div>
       {showCc && (
-        <label className="composerField">
-          <span>Cc</span>
-          <input value={cc} onChange={(event) => onChange({ cc: event.target.value })} />
-        </label>
+        <div className="composerField">
+          <label htmlFor={ccId}>Cc</label>
+          <RecipientAutocompleteInput
+            id={ccId}
+            label="Cc"
+            value={cc}
+            onChange={(value) => onChange({ cc: value })}
+          />
+        </div>
       )}
       {showBcc && (
-        <label className="composerField">
-          <span>Bcc</span>
-          <input value={bcc} onChange={(event) => onChange({ bcc: event.target.value })} />
-        </label>
+        <div className="composerField">
+          <label htmlFor={bccId}>Bcc</label>
+          <RecipientAutocompleteInput
+            id={bccId}
+            label="Bcc"
+            value={bcc}
+            onChange={(value) => onChange({ bcc: value })}
+          />
+        </div>
       )}
     </>
   )

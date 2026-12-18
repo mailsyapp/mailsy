@@ -9,7 +9,11 @@ import type { AddressInfo } from 'node:net'
 import type { OAuthCredentials, OAuthCredentialsStatus } from '../shared/types'
 const CLIENT_ID = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID as string
 const CLIENT_SECRET = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET as string
-const SCOPES = ['https://www.googleapis.com/auth/gmail.modify']
+const SCOPES = [
+  'https://www.googleapis.com/auth/gmail.modify',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly'
+]
 function makeClient(redirectUri?: string): OAuth2Client {
   const credentials = resolveOAuthCredentials()
   if (!credentials) {
@@ -107,13 +111,20 @@ export function signIn(): Promise<void> {
     })
   })
 }
-export type GmailClient = ReturnType<typeof google.gmail>
-export function getGmailClient(): GmailClient {
+function authenticatedClient(): OAuth2Client {
   const refreshToken = loadRefreshToken()
   if (!refreshToken) throw new Error('Not signed in yet')
   const client = makeClient()
   client.setCredentials({ refresh_token: refreshToken })
-  return google.gmail({ version: 'v1', auth: client })
+  return client
+}
+export type GmailClient = ReturnType<typeof google.gmail>
+export function getGmailClient(): GmailClient {
+  return google.gmail({ version: 'v1', auth: authenticatedClient() })
+}
+export type PeopleClient = ReturnType<typeof google.people>
+export function getPeopleClient(): PeopleClient {
+  return google.people({ version: 'v1', auth: authenticatedClient() })
 }
 export function signOut(): void {
   const refreshToken = loadRefreshToken()

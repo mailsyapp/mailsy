@@ -13,6 +13,7 @@ declare global {
   type MailLabel = import('../shared/types').MailLabel
   type SyncReason = import('../shared/sync').SyncReason
   type SyncResult = import('../shared/sync').SyncResult
+  type ContactSuggestion = import('../shared/contacts').ContactSuggestion
   interface Window {
     api: {
       signIn(): Promise<void>
@@ -25,6 +26,7 @@ declare global {
       onSyncResult(listener: (result: SyncResult) => void): () => void
       getMessage(id: string, draftId?: string): Promise<EmailDetail>
       getThread(threadId: string): Promise<EmailThread>
+      searchContacts(query: string): Promise<ContactSuggestion[]>
       sendEmail(request: SendEmailRequest): Promise<void>
       sendDraft(request: SendDraftRequest): Promise<void>
       saveDraft(request: SaveDraftRequest): Promise<SaveDraftResult>
