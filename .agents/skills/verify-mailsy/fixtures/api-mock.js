@@ -620,9 +620,13 @@
     return Array.from(threads, ([id, messages]) => {
       const labels = new Set(messages.flatMap((message) => message.labelIds ?? []))
       const latest = messages.reduce((last, message) => at(message) >= at(last) ? message : last)
-      const move = triageMoves.get(id)
       const waitingUntil = at(latest) + 30 * day
       const inInbox = labels.has('INBOX')
+      let move = triageMoves.get(id)
+      if (inInbox && move?.group === 'Settled' && at(latest) <= move.at) {
+        move = { ...move, group: 'Open' }
+        triageMoves.set(id, move)
+      }
       const actual = labels.has(MAILSY_SNOOZE_LABEL) || labels.has('SNOOZED') ? 'Snoozed'
         : move && at(latest) <= move.at && (move.group === 'Settled' || inInbox) ? move.group
         : inInbox && at(latest) <= triageStartedAt && initialUnread.has(id) ? 'Open'
@@ -1285,13 +1289,22 @@
     if (prepend) seed.unshift(message)
     else seed.push(message)
     byId.set(message.id, message)
-    const thread = seed.filter((entry) => entry.threadId === message.threadId)
-    const delta = {
+    return { delta: changeForThread(message.threadId), subject: message.subject }
+  }
+
+  function changeForThread(id) {
+    const thread = seed.filter((entry) => entry.threadId === id)
+    return {
       kind: 'delta',
-      historyId: `mock-cursor-${n}`,
-      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, triageGroup: triageRows(null, message.threadId)[0]?.triageGroup ?? null, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
+      historyId: `mock-cursor-${deliveredCount}`,
+      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, triageGroup: triageRows(null, id)[0]?.triageGroup ?? null, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
       deletedThreadIds: []
     }
-    return { delta, subject: message.subject }
+  }
+
+  window.__moveToInboxInGmail = (id) => {
+    applyThreadLabels(id, ['INBOX'], [])
+    deliveredCount++
+    return changeForThread(id)
   }
 })()

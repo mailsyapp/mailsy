@@ -87,3 +87,24 @@ export async function recordTriageMove(
   if ((state.moves[id]?.at ?? 0) > at) return
   save(account, { ...state, moves: { ...state.moves, [id]: { at, group } } })
 }
+
+export async function reopenSettledThreads(
+  ids: Set<string>,
+  snapshot: TriageState,
+  session: symbol
+): Promise<void> {
+  if (!ids.size) return
+  const account = (await getAccountEmail()).toLowerCase()
+  if (session !== getMailSession()) return
+  const state = states()[account]
+  const moves = { ...state.moves }
+  let changed = false
+  for (const id of ids) {
+    const move = moves[id]
+    if (move === snapshot.moves[id] && move?.group === 'Settled') {
+      moves[id] = { ...move, group: 'Open' }
+      changed = true
+    }
+  }
+  if (changed) save(account, { ...state, moves })
+}

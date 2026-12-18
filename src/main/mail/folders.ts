@@ -12,7 +12,7 @@ import { readSnoozedPage } from './snoozePaging'
 import { noteHistoryId } from './sync'
 import { threadToSummary, toEmailSummary } from './message'
 import { classifyThread } from './triageState'
-import { getTriageState } from './triageStore'
+import { getTriageState, reopenSettledThreads } from './triageStore'
 interface FolderListing {
   labelIds: string[]
   fragment?: string
@@ -219,6 +219,7 @@ async function fetchTriage(
   const labelIds = group === 'Open' ? ['INBOX'] : undefined
   const skip = new Set(options.skipRowIds)
   const initialUnread = new Set(state.initialUnread)
+  const reopened = new Set<string>()
   const now = Date.now()
   const threads: ThreadSummary[] = []
   let pageToken = options.pageToken ?? undefined
@@ -249,6 +250,7 @@ async function fetchTriage(
           state.moves[id],
           now
         )
+        if (triage?.reopened) reopened.add(id)
         if (triage?.group !== group) return null
         const row = threadToSummary(thread, snoozeLabel ?? undefined)
         if (triage.waitingUntil !== undefined) row.waitingUntil = triage.waitingUntil
@@ -264,5 +266,6 @@ async function fetchTriage(
     pageToken = data.nextPageToken ?? undefined
     if (!pageToken) break
   }
+  await reopenSettledThreads(reopened, state, session)
   return { threads, nextPageToken: pageToken ?? null }
 }

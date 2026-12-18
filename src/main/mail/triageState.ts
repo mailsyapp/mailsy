@@ -20,7 +20,7 @@ export function classifyThread(
   initialUnread: boolean,
   move: TriageState['moves'][string] | undefined,
   now: number
-): { group: TriageGroup; waitingUntil?: number } | null {
+): { group: TriageGroup; waitingUntil?: number; reopened?: true } | null {
   const delivered = messages.filter((message) => !message.labelIds?.includes('DRAFT'))
   if (!delivered.length) return null
   const hasLabel = (label: string): boolean =>
@@ -31,8 +31,11 @@ export function classifyThread(
   )
   const at = Number(latest.internalDate ?? 0)
   const inInbox = hasLabel('INBOX')
-  if (move && at <= move.at && (move.group === 'Settled' || inInbox)) {
-    return { group: move.group }
+  if (move && at <= move.at) {
+    if (move.group === 'Settled') {
+      return inInbox ? { group: 'Open', reopened: true } : { group: 'Settled' }
+    }
+    if (inInbox) return { group: 'Open' }
   }
   if (inInbox && initialUnread && at <= startedAt) return { group: 'Open' }
   if (latest.labelIds?.includes('SENT')) {

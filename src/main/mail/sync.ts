@@ -12,7 +12,7 @@ import {
 import { threadToSummary } from './message'
 import { resolveSnoozeLabelId } from './snooze'
 import { classifyThread } from './triageState'
-import { getTriageState } from './triageStore'
+import { getTriageState, reopenSettledThreads } from './triageStore'
 let cursor: string | null = null
 let pendingSeed: string | null = null
 function isLaterId(a: string, b: string): boolean {
@@ -93,6 +93,7 @@ async function readChangedThreads(
     resolveSnoozeLabelId(gmail, false)
   ])
   const initialUnread = new Set(state.initialUnread)
+  const reopened = new Set<string>()
   const now = Date.now()
   const rows = await mapWithConcurrency(threadIds, DETAIL_CONCURRENCY, async (id) => {
     try {
@@ -114,6 +115,7 @@ async function readChangedThreads(
         state.moves[id],
         now
       )
+      if (triage?.reopened) reopened.add(id)
       return toSyncedRow(thread.data, triage?.group ?? null)
     } catch (e) {
       if (!isNotFoundError(e)) throw e
@@ -121,6 +123,7 @@ async function readChangedThreads(
       return null
     }
   })
+  await reopenSettledThreads(reopened, state, session)
   return {
     threads: rows.filter((row): row is ThreadSynced => row !== null),
     deletedThreadIds

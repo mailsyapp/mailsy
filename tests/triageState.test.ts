@@ -28,11 +28,22 @@ test('first sync keeps unread Inbox, snoozes and recent unanswered sends out of 
 })
 
 test('an inbound reply reopens a settled conversation, even if the reply is already read', () => {
-  const messages = [mail(now - day, 'INBOX')]
+  const messages = [mail(now - day)]
   const move = { group: 'Settled', at: now } as const
   assert.equal(classifyThread(messages, null, now, false, move, now)?.group, 'Settled')
   messages.push(mail(now + 1, 'INBOX'))
   assert.equal(classifyThread(messages, null, now, false, move, now + 1)?.group, 'Open')
+})
+
+test('restoring Inbox in Gmail reopens a locally settled conversation without a new message', () => {
+  const move = { group: 'Settled', at: now } as const
+  const messages = [mail(now - day, 'SENT')]
+  assert.deepEqual(classifyThread(messages, null, now, false, move, now), { group: 'Settled' })
+  messages[0].labelIds.push('INBOX')
+  assert.deepEqual(classifyThread(messages, null, now, false, move, now), {
+    group: 'Open',
+    reopened: true
+  })
 })
 
 test('Waiting expires at 30 days and a manual settle hides a sent-only conversation immediately', () => {

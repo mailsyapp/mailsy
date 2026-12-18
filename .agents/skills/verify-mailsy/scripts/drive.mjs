@@ -4161,6 +4161,13 @@ try {
     assert(await page.evaluate(() => window.__mods.length) === writesBeforeSentOnly,
       'sent-only Waiting conversations settle from the row or reader without Gmail writes',
       'settling a sent-only conversation wrote to Gmail')
+    const remotelyMoved = thread('Settled', 'Reader awaiting a reply')
+    await page.evaluate((id) => {
+      window.__pushSync(window.__moveToInboxInGmail(id))
+    }, await remotelyMoved.getAttribute('data-thread-id'))
+    await thread('Open', 'Reader awaiting a reply').waitFor()
+    await remotelyMoved.waitFor({ state: 'detached' })
+    assert(true, 'moving a Settled conversation to Inbox in Gmail reopens it without a new reply', '')
     await thread('Waiting', 'Review request sent').waitFor()
 
     await page.evaluate(() => {
