@@ -1,22 +1,12 @@
 import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, renameSync, writeFileSync } from 'fs'
-import type { gmail_v1 } from 'googleapis'
 import type { GmailClient } from '../auth'
 import { getGmailClient, getMailSession, isSignedIn } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
 import { isNotFoundError, withQuotaRetry } from './resilience'
-import {
-  isSnoozeEntry,
-  inboxWitnesses,
-  parkWithIntent,
-  parkingWasApplied,
-  reconcileIntent,
-  updateSnoozeSchedule,
-  type SnoozeEntry,
-  type SnoozeSchedule
-} from './snoozeIntent'
+import { SnoozeSchedule } from './snoozeSchedule'
 
 export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
 
@@ -26,43 +16,32 @@ const RETRY_MS = 30_000
 let schedule: SnoozeSchedule | null = null
 let wakeTimer: NodeJS.Timeout | null = null
 let sweep: Promise<number> | null = null
-const parking = new Set<string>()
+const busy = new Set<string>()
 
 function getSchedule(): SnoozeSchedule {
   if (schedule) return schedule
+  const path = join(app.getPath('userData'), 'snooze-schedules.json')
+  let stored: Record<string, unknown> = {}
   try {
-    const parsed = JSON.parse(readFileSync(storePath(), 'utf8')) as Record<string, unknown>
-    schedule = new Map(
-      Object.entries(parsed).filter((entry): entry is [string, SnoozeEntry] =>
-        isSnoozeEntry(entry[1])
-      )
-    )
+    stored = JSON.parse(readFileSync(path, 'utf8')) ?? {}
   } catch {
-    schedule = new Map()
+    stored = {}
   }
+  schedule = new SnoozeSchedule(
+    stored,
+    (snapshot) => {
+      const tmp = `${path}.tmp`
+      writeFileSync(tmp, JSON.stringify(snapshot))
+      renameSync(tmp, path)
+    },
+    (error) => console.warn('snooze schedule write failed:', error)
+  )
   return schedule
 }
 
 export function getSnoozeUntil(threadId: string): number | null {
-  const entry = getSchedule().get(threadId)
-  return typeof entry === 'number' ? entry : (entry?.restoreAt ?? null)
-}
-
-function storePath(): string {
-  return join(app.getPath('userData'), 'snooze-schedules.json')
-}
-
-function persistSchedule(next: SnoozeSchedule): void {
-  const path = storePath()
-  const tmp = `${path}.tmp`
-  writeFileSync(tmp, JSON.stringify(Object.fromEntries(next)))
-  renameSync(tmp, path)
-}
-
-function writeEntry(threadId: string, entry: SnoozeEntry | null): void {
-  schedule = updateSnoozeSchedule(getSchedule(), threadId, entry, persistSchedule, (error) =>
-    console.warn('snooze schedule write failed:', error)
-  )
+  const entry = getSchedule().entry(threadId)
+  return entry && entry.state !== 'deleted' ? entry.restoreAt : null
 }
 
 export async function resolveSnoozeLabelId(
@@ -88,16 +67,15 @@ export async function resolveSnoozeLabelId(
 function armNextWake(minDelay = 0): void {
   if (wakeTimer) clearTimeout(wakeTimer)
   wakeTimer = null
-  if (!isSignedIn()) return
+  const store = getSchedule()
   const now = Date.now()
   const next = Math.min(
-    ...[...getSchedule().values()].map((entry) =>
-      typeof entry === 'number' ? (entry <= now ? now + minDelay : entry) : now + RETRY_MS
-    )
+    store.needsRetry() ? now + RETRY_MS : Infinity,
+    ...(isSignedIn()
+      ? store.due().map(([, { restoreAt }]) => (restoreAt <= now ? now + minDelay : restoreAt))
+      : [])
   )
-  if (next === Infinity) {
-    return
-  }
+  if (next === Infinity) return
   const delay = Math.min(next - now, MAX_TIMEOUT_MS)
   wakeTimer = setTimeout(() => {
     wakeTimer = null
@@ -105,26 +83,20 @@ function armNextWake(minDelay = 0): void {
   }, delay)
 }
 
-function recall(threadId: string): void {
-  if (getSchedule().has(threadId)) writeEntry(threadId, null)
+async function exclusive<T>(threadId: string, action: () => Promise<T>): Promise<T> {
+  if (busy.has(threadId)) throw new Error('A snooze action is already running for this thread')
+  busy.add(threadId)
+  try {
+    return await action()
+  } finally {
+    busy.delete(threadId)
+  }
 }
 
 async function accountOf(gmail: GmailClient, session: symbol): Promise<string> {
   const { data } = await withQuotaRetry(() => gmail.users.getProfile({ userId: 'me' }), session)
   if (!data.emailAddress) throw new Error('Could not determine the signed-in Gmail address')
   return data.emailAddress
-}
-
-async function threadMessages(
-  gmail: GmailClient,
-  session: symbol,
-  threadId: string
-): Promise<gmail_v1.Schema$Message[]> {
-  const { data } = await withQuotaRetry(
-    () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
-    session
-  )
-  return data.messages ?? []
 }
 
 export async function snoozeThread(threadId: string, restoreAt: number): Promise<void> {
@@ -134,35 +106,25 @@ export async function snoozeThread(threadId: string, restoreAt: number): Promise
   if (typeof restoreAt !== 'number' || !Number.isFinite(restoreAt) || restoreAt <= Date.now()) {
     throw new Error('Snooze wake time is required')
   }
-  const gmail = getGmailClient()
-  const session = getMailSession()
-  const previous = getSchedule().get(threadId)
-  if (parking.has(threadId) || typeof previous === 'object') {
-    throw new Error('A snooze is already pending for this thread')
-  }
-  parking.add(threadId)
   try {
-    const [account, labelId, witnesses] = await Promise.all([
-      accountOf(gmail, session),
-      resolveSnoozeLabelId(gmail, true),
-      previous === undefined
-        ? undefined
-        : threadMessages(gmail, session, threadId).then(inboxWitnesses)
-    ])
-    if (session !== getMailSession()) throw new Error('Mail session changed')
-    await parkWithIntent(
-      { restoreAt, account, labelId, previous: previous ?? null, inboxWitnesses: witnesses },
-      (entry) => writeEntry(threadId, entry),
-      () =>
+    await exclusive(threadId, async () => {
+      const gmail = getGmailClient()
+      const session = getMailSession()
+      const [account, labelId] = await Promise.all([
+        accountOf(gmail, session),
+        resolveSnoozeLabelId(gmail, true)
+      ])
+      if (session !== getMailSession()) throw new Error('Mail session changed')
+      await getSchedule().park(threadId, restoreAt, account, () =>
         modifyLabels({
           kind: 'thread',
           id: threadId,
           addLabelIds: [labelId],
           removeLabelIds: ['INBOX']
         })
-    )
+      )
+    })
   } finally {
-    parking.delete(threadId)
     armNextWake()
   }
 }
@@ -171,72 +133,70 @@ export async function restoreThread(threadId: string): Promise<void> {
   if (typeof threadId !== 'string' || !threadId.trim()) {
     throw new Error('Thread ID is required')
   }
-  if (parking.has(threadId)) throw new Error('A snooze is already pending for this thread')
-  const gmail = getGmailClient()
-  const session = getMailSession()
-  const labelId = await resolveSnoozeLabelId(gmail, false)
+  try {
+    await exclusive(threadId, async () => {
+      const session = getMailSession()
+      const labelId = await resolveSnoozeLabelId(getGmailClient(), false)
+      await restoreLabels(threadId, labelId, session)
+      getSchedule().forget(threadId)
+    })
+  } finally {
+    armNextWake()
+  }
+}
+
+function restoreLabels(threadId: string, labelId: string | null, session: symbol): Promise<void> {
   if (session !== getMailSession()) throw new Error('Mail session changed')
-  await modifyLabels({
+  return modifyLabels({
     kind: 'thread',
     id: threadId,
     addLabelIds: ['INBOX'],
     ...(labelId ? { removeLabelIds: [labelId] } : {})
   })
-  recall(threadId)
-}
-
-async function reconcilePending(): Promise<void> {
-  const pending = [...getSchedule()].filter(([, entry]) => typeof entry === 'object')
-  if (pending.length === 0) return
-  const gmail = getGmailClient()
-  const session = getMailSession()
-  const account = await accountOf(gmail, session)
-  for (const [threadId, intent] of pending) {
-    if (typeof intent !== 'object' || intent.account !== account || parking.has(threadId)) continue
-    try {
-      await reconcileIntent(
-        intent,
-        async () => {
-          try {
-            return parkingWasApplied(intent, await threadMessages(gmail, session, threadId))
-          } catch (error) {
-            if (isNotFoundError(error)) return false
-            throw error
-          }
-        },
-        (entry) => {
-          if (session === getMailSession() && getSchedule().get(threadId) === intent) {
-            writeEntry(threadId, entry)
-          }
-        }
-      )
-    } catch (error) {
-      console.warn('pending snooze reconciliation deferred:', error)
-    }
-  }
 }
 
 async function sweepSchedule(): Promise<number> {
+  const store = getSchedule()
+  store.retry()
   if (!isSignedIn()) return 0
+  const due = store.due(Date.now())
+  if (!due.length) return 0
+  const gmail = getGmailClient()
   const session = getMailSession()
-  try {
-    await reconcilePending()
-  } catch (error) {
-    console.warn('pending snooze lookup deferred:', error)
-  }
-  const now = Date.now()
-  const due = [...getSchedule()].filter(([, entry]) => typeof entry === 'number' && entry <= now)
+  const [labelId, account] = await Promise.all([
+    resolveSnoozeLabelId(gmail, false),
+    due.some(([, entry]) => entry.account) ? accountOf(gmail, session) : undefined
+  ])
   let restored = 0
   for (const [threadId, entry] of due) {
     if (session !== getMailSession()) break
-    if (parking.has(threadId) || getSchedule().get(threadId) !== entry) continue
-    try {
-      await restoreThread(threadId)
-      restored++
-    } catch (e) {
-      if (isNotFoundError(e)) recall(threadId)
-      else console.warn(`snooze wake for ${threadId} deferred:`, e)
-    }
+    if (
+      busy.has(threadId) ||
+      store.entry(threadId) !== entry ||
+      (entry.account && entry.account !== account)
+    )
+      continue
+    await exclusive(threadId, async () => {
+      try {
+        const woke = await store.wake(
+          threadId,
+          async () => {
+            if (!labelId) return false
+            const { data } = await withQuotaRetry(
+              () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
+              session
+            )
+            if (session !== getMailSession()) throw new Error('Mail session changed')
+            return data.messages?.some((message) => message.labelIds?.includes(labelId)) ?? false
+          },
+          () => restoreLabels(threadId, labelId, session)
+        )
+        if (woke) restored++
+      } catch (error) {
+        if (isNotFoundError(error)) store.forget(threadId)
+        else console.warn(`snooze wake for ${threadId} deferred:`, error)
+      }
+    })
   }
   return restored
 }
