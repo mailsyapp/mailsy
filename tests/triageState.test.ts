@@ -57,3 +57,24 @@ test('Waiting expires at 30 days and a manual settle hides a sent-only conversat
   const move = { group: 'Settled', at: now + 2 } as const
   assert.equal(classifyThread(sent, null, now, false, move, now + 2)?.group, 'Settled')
 })
+
+test('trashed and spam messages do not determine the latest reply or create triage rows', () => {
+  const discarded = [mail(now, 'TRASH'), mail(now, 'SPAM')]
+  assert.equal(classifyThread(discarded, null, now, false, undefined, now), null)
+  assert.equal(
+    classifyThread([mail(now - day, 'SENT'), ...discarded], null, now, false, undefined, now)
+      ?.group,
+    'Waiting'
+  )
+  assert.equal(
+    classifyThread(
+      [mail(now - day, 'INBOX'), mail(now, 'TRASH', 'SENT'), mail(now, 'SPAM', 'SENT')],
+      null,
+      now,
+      false,
+      undefined,
+      now
+    )?.group,
+    'Settled'
+  )
+})

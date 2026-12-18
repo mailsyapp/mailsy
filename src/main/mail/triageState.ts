@@ -21,7 +21,9 @@ export function classifyThread(
   move: TriageState['moves'][string] | undefined,
   now: number
 ): { group: TriageGroup; waitingUntil?: number; reopened?: true } | null {
-  const delivered = messages.filter((message) => !message.labelIds?.includes('DRAFT'))
+  const delivered = messages.filter(
+    (message) => !message.labelIds?.some((label) => ['DRAFT', 'TRASH', 'SPAM'].includes(label))
+  )
   if (!delivered.length) return null
   const hasLabel = (label: string): boolean =>
     delivered.some((message) => message.labelIds?.includes(label))
