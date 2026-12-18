@@ -3961,15 +3961,19 @@ try {
     const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
     const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
     const target = thread('Open', 'Launch checklist')
-    await target.waitFor()
     if (!EXECUTABLE) {
       for (const [name, subject] of [
         ['Open', 'Historical unread inbox'],
+        ['Settled', 'Launch checklist'],
+        ['Settled', 'Q3 budget draft'],
         ['Settled', 'Historical read inbox'],
         ['Waiting', 'Historical send 29 days ago'],
         ['Settled', 'Historical send 31 days ago'],
         ['Settled', 'Historical answered send']
       ]) await thread(name, subject).waitFor()
+      const openRows = group('Open').getByRole('listitem')
+      assert(await openRows.count() === 1 && await openRows.first().getByRole('button', { name: 'mark read' }).isVisible(),
+        'only the unread Inbox conversation starts in Open', 'first-sync Open contains read Inbox mail')
       assert(await page.evaluate(() => window.__mods.length === 0),
         'first sync classifies history without altering Gmail labels', 'first sync wrote to Gmail')
       await snapshot(page, 'first-sync-sidebar')
@@ -3981,7 +3985,13 @@ try {
       await thread('Open', 'Historical read inbox').waitFor()
       await thread('Settled', 'Historical read inbox').waitFor({ state: 'detached' })
       assert(true, 'a new inbound reply reopens a historical Settled conversation', '')
+      await page.evaluate(() => {
+        window.__pushSync(window.__deliverMail({
+          subject: 'Re: Launch checklist', threadId: 'thread-launch', labelIds: ['INBOX']
+        }).delta)
+      })
     }
+    await target.waitFor()
     await page.evaluate(() => {
       for (const [subject, labelIds] of [
         ['Review request sent', ['INBOX', 'SENT']],

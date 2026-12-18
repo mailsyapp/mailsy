@@ -491,9 +491,6 @@
   const historyFixture = new URLSearchParams(location.search).has('triage-history')
   const triageStartedAt = historyFixture ? new Date(2026, 11, 17, 12).getTime() : 0
   if (historyFixture) {
-    for (const message of seed) {
-      if ((message.labelIds ?? []).includes('INBOX')) message.internalDate = triageStartedAt + 1
-    }
     for (const [id, subject, days, labelIds] of [
       ['history-unread', 'Historical unread inbox', 90, ['INBOX', 'UNREAD']],
       ['history-read', 'Historical read inbox', 90, ['INBOX']],
