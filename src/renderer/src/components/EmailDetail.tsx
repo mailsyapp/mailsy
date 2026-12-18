@@ -1,5 +1,14 @@
-import { useMemo, useRef, useState } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject
+} from 'react'
+import { AlarmClock, Check } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
+import { SWIPE_SHORTCUTS, useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -13,6 +22,7 @@ import { errorMessage, senderNameOf } from '../lib/format'
 import { resolveSnoozePresets, type SnoozePreset } from '../lib/snooze'
 import { ThreadReplyComposer, type ThreadReplyComposerHandle } from './ThreadReplyComposer'
 import { MessageAttachments } from './MessageAttachments'
+import { SwipeReveal } from './SwipeReveal'
 import { sanitizeEmailHtml } from '../lib/emailHtml'
 
 const REPORT_SPAM_FOLDERS: MailFolder[] = ['inbox', 'all', 'starred', 'label']
@@ -36,6 +46,10 @@ type EmailDetailProps = {
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
+  readerSwipe?: (action: SwipeAction, afterMs?: number) => Promise<void>
+  enterFrom?: SwipeAction
+  focusReader?: boolean
+  preview?: boolean
   waiting?: boolean
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
@@ -48,6 +62,35 @@ function fitFrame(frame: HTMLIFrameElement): void {
   frame.style.height = '0px'
   const height = Math.max(doc.body?.scrollHeight ?? 0, doc.documentElement?.scrollHeight ?? 0)
   frame.style.height = `${height}px`
+}
+
+function ReaderSwipeFrame({
+  surface,
+  enabled,
+  view: { offset, following, armed, direction },
+  enterFrom,
+  children
+}: {
+  surface: RefObject<HTMLDivElement | null>
+  enabled: boolean
+  view: ReturnType<typeof useThreadSwipe>['view']
+  enterFrom?: SwipeAction
+  children: ReactNode
+}): React.JSX.Element {
+  if (!enabled) return <div ref={surface}>{children}</div>
+  return (
+    <div ref={surface} className="reader-swipe">
+      {direction && <SwipeReveal direction={direction} armed={armed} />}
+      <div
+        className={`reader-swipe-surface${following ? ' following' : ''}`}
+        style={offset ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
+      >
+        <div className="reader-swipe-content">
+          <div className={enterFrom ? `reader-enter ${enterFrom}` : undefined}>{children}</div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function ThreadMessage({
@@ -67,9 +110,10 @@ function ThreadMessage({
     <style>
       html, body {
         margin: 0;
-        overflow: hidden;
+        overflow-y: hidden;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,"Helvetica Neue", Arial, sans-serif;
       }
+      html { overflow-x: auto; }
       /* Sender markup often carries huge intrinsic or authored sizes; like
          Gmail, cap images to the pane width and keep their aspect ratio,
          but never upscale small ones. !important beats sender styling,
@@ -154,6 +198,10 @@ export function EmailDetail({
   sessionSignal,
   onThreadRemoved,
   onTriageAction,
+  readerSwipe,
+  enterFrom,
+  focusReader,
+  preview,
   waiting,
   onThreadReadChanged,
   onThreadStarChanged,
@@ -190,9 +238,18 @@ export function EmailDetail({
   const [labelError, setLabelError] = useState<string | null>(null)
 
   const autoReadRef = useRef<string | null>(null)
+  const surface = useRef<HTMLDivElement>(null)
+  const swipeHeader = useRef<HTMLElement>(null)
+  const canSettle = folder === 'inbox' || Boolean(waiting)
+  const swipe = useThreadSwipe(surface, readerSwipe, canSettle, folder !== 'snoozed', true)
+  useReaction([enterFrom, focusReader], () => {
+    if (enterFrom) surface.current?.parentElement?.scrollTo(0, 0)
+    if (focusReader) swipeHeader.current?.focus({ preventScroll: true })
+  })
 
-  useReaction([thread.id, thread.unreadCount], () => {
-    if (thread.unreadCount === 0 || !thread.id || autoReadRef.current === thread.id) return
+  useReaction([thread.id, thread.unreadCount, preview], () => {
+    if (preview || thread.unreadCount === 0 || !thread.id || autoReadRef.current === thread.id)
+      return
     autoReadRef.current = thread.id
     window.api
       .modifyLabels({ kind: 'thread', id: thread.id, removeLabelIds: ['UNREAD'] })
@@ -375,9 +432,56 @@ export function EmailDetail({
   }
 
   return (
-    <div>
-      <h2>{thread.subject}</h2>
-      <div>
+    <ReaderSwipeFrame
+      surface={surface}
+      enabled={swipe.enabled}
+      view={swipe.view}
+      enterFrom={enterFrom}
+    >
+      <header
+        ref={swipeHeader}
+        className={swipe.enabled ? 'reader-swipe-header' : undefined}
+        tabIndex={swipe.enabled ? 0 : undefined}
+        aria-label={swipe.enabled ? 'Conversation swipe controls' : undefined}
+        aria-keyshortcuts={
+          swipe.enabled
+            ? [canSettle && SWIPE_SHORTCUTS.settle, SWIPE_SHORTCUTS.snooze]
+                .filter(Boolean)
+                .join(' ')
+            : undefined
+        }
+        onPointerDown={swipe.onPointerDown}
+        onPointerMove={swipe.onPointerMove}
+        onPointerUp={swipe.onPointerUp}
+        onPointerCancel={swipe.onPointerCancel}
+        onLostPointerCapture={swipe.onPointerCancel}
+        onKeyDown={swipe.onKeyDown}
+      >
+        <h2>{thread.subject}</h2>
+        {swipe.enabled && (
+          <div className="reader-swipe-actions">
+            <button
+              type="button"
+              className="sidebar-icon-button"
+              aria-label="Snooze conversation"
+              data-tooltip="Snooze · Swipe left or Shift+← on the conversation"
+              onClick={() => void readerSwipe?.('snooze')}
+            >
+              <AlarmClock size={17} aria-hidden="true" />
+            </button>
+            {canSettle && (
+              <button
+                type="button"
+                className="sidebar-icon-button"
+                aria-label="Settle"
+                data-tooltip="Settle · Swipe right or Shift+→ on the conversation"
+                onClick={() => void readerSwipe?.('settle')}
+              >
+                <Check size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
         <div>{thread.participants.map(senderNameOf).join(', ')}</div>
         <div>{thread.date}</div>
         {messages.length > 1 && <div>{messages.length} messages in conversation</div>}
@@ -390,7 +494,7 @@ export function EmailDetail({
         >
           {thread.starred ? 'starred' : 'not starred'}
         </button>
-      </div>
+      </header>
 
       {threadLoading ? (
         <p>Loading email...</p>
@@ -519,6 +623,6 @@ export function EmailDetail({
           if (threadId) void loadThread(threadId, true)
         }}
       />
-    </div>
+    </ReaderSwipeFrame>
   )
 }

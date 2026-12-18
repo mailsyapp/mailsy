@@ -52,7 +52,12 @@ export function TriageSnoozePicker({
       <header>
         <AlarmClock size={17} aria-hidden="true" />
         <h2 id="triage-picker-title">Snooze until</h2>
-        <button type="button" onClick={() => choose(null)} aria-label="Cancel snooze">
+        <button
+          type="button"
+          onClick={() => choose(null)}
+          aria-label="Cancel snooze"
+          data-tooltip="Cancel snooze · Esc"
+        >
           <X size={16} aria-hidden="true" />
         </button>
       </header>

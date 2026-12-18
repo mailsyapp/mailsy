@@ -102,6 +102,7 @@ export function FolderMenu({
         ref={trigger}
         aria-expanded={open}
         aria-controls="mail-folders"
+        data-tooltip="Mail folders and labels"
         onClick={() => (open ? close() : setOpen(true))}
       >
         <FolderOpen size={15} aria-hidden="true" />
@@ -150,6 +151,7 @@ export function FolderMenu({
                 type="button"
                 className="sidebar-icon-button"
                 aria-label={`Delete ${label.name}`}
+                data-tooltip={`Delete ${label.name}`}
                 onClick={() => onDeleteLabel(label)}
               >
                 <X size={13} aria-hidden="true" />
