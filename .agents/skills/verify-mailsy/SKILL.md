@@ -22,6 +22,18 @@ All paths below are relative to the skill directory `.agents/skills/verify-mails
 - Feature map: `features/` (the maintained verification source — read it before driving)
 - Evidence: `artifacts/<run-id>/` (survives cleanup; never delete; gitignored — evidence lives on the machine, not in git)
 
+## Trying it by hand in a browser
+
+To click around the real renderer with the fixture mailbox (no Google account, no Playwright), start the scaffold server with the mock injected into the page:
+
+```bash
+VERIFY_MAILSY_MOCK=1 VERIFY_MAILSY_PORT=4317 .agents/skills/verify-mailsy/scripts/serve.sh start
+# open http://127.0.0.1:4317/ — signed in, showing the seed mailbox
+.agents/skills/verify-mailsy/scripts/serve.sh stop
+```
+
+`VERIFY_MAILSY_MOCK=1` makes the scaffold config prepend an import of `fixtures/api-mock.js` to the app entry, so the mock runs before the app reads `window.api`. Without it, `serve.sh` serves the page with no `window.api`, which is only useful for `drive.mjs`, since the driver injects the mock itself. All state is in memory, so reloading the page resets the mailbox.
+
 ## Launch
 
 Each run gets an ID and an isolated server. Do not reuse another run's port or PID file, and never drive an instance you did not start.
@@ -63,7 +75,7 @@ node scripts/drive.mjs --feature inbox --run-id "$RUN_ID" --port "$VERIFY_MAILSY
 node scripts/drive.mjs --feature search --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"
 ```
 
-Available `--feature` values mirror the map: `sign-in`, `sign-out`, `inbox`, `search`, `search-state`, `read-thread`, `compose-send`, `compose-new`, `drafts`, `draft-autosave`, `draft-attachments-safe`, `forward-attachments`, `delete-draft`, `delete-to-trash`, `archive`, `mark-read`, `starred`, `all-mail`, `reply-all`, `cc-bcc`, `spam`, `snooze`, `snooze-emulation`, `snooze-wake`, `category-views`, `unread-bold`, `sidebar`, `sidebar-expanded`, `labels`, `refresh`, `pagination`, `background-work`, `attachments`, `inline-images`, `signature`, `rich-text`, `implicit-submit`. Each journey uses stable handles only — ARIA roles and accessible names (`Search emails` searchbox, `Inbox`/`Drafts` complementary landmarks, `Clear search` button, `reply`/`forward` buttons, `Send` button, `Compose email`/`Draft` headings, `Email content` region). No coordinates, no tab order.
+Available `--feature` values mirror the map: `sign-in`, `sign-out`, `inbox`, `search`, `search-state`, `read-thread`, `compose-send`, `compose-new`, `contact-autocomplete`, `drafts`, `draft-autosave`, `draft-attachments-safe`, `forward-attachments`, `delete-draft`, `delete-to-trash`, `archive`, `mark-read`, `starred`, `all-mail`, `reply-all`, `cc-bcc`, `spam`, `snooze`, `snooze-emulation`, `snooze-wake`, `category-views`, `unread-bold`, `sidebar`, `sidebar-expanded`, `labels`, `refresh`, `pagination`, `background-work`, `attachments`, `inline-images`, `signature`, `rich-text`, `implicit-submit`. Each journey uses stable handles only — ARIA roles and accessible names (`Search emails` searchbox, `Inbox`/`Drafts` complementary landmarks, `Clear search` button, `reply`/`forward` buttons, `Send` button, `Compose email`/`Draft` headings, recipient comboboxes and contact-suggestion listboxes, `Email content` region). No coordinates, no tab order.
 
 Proof standards (every run):
 
@@ -111,7 +123,7 @@ node .agents/skills/verify-mailsy/scripts/drive.mjs --feature signature \
   --run-id packaged-signature --executable "$PWD/dist/linux-unpacked/mailsy"
 ```
 
-All 37 mapped features are supported, including `sign-in --signed-out`.
+All 38 mapped features are supported, including `sign-in --signed-out`.
 `drive.mjs` registers each feature's journey by ID and checks the executed
 journey's ID against the request; unknown IDs and mismatches fail the run.
 Run each with its own run ID. Their journey assertions and

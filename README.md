@@ -1,53 +1,26 @@
-<!-- LOGO -->
-<h1>
+# Mailsy
+
 <p align="center">
   <img src="build/icon.png" alt="Logo" width="128">
-  <br>Mailsy
-</h1>
-  <p align="center">
-    The fast, beautiful, keyboard-first email client that’s open source.
-    <br />
-    Read, search, snooze, and send mail.
-    <br />
-    <a href="#about">About</a>
-    ·
-    <a href="#download">Download</a>
-    ·
-    <a href="#screenshots">Screenshots</a>
-    ·
-    <a href="#developing">Developing</a>
-    ·
-    <a href="#roadmap">Roadmap</a>
-  </p>
+  <br>Mailsy is a fast, beautiful, keyboard-first email client.<br>Open source. Read, search, snooze, and send mail.
+  <br>
+  <a href="#about">About</a> · <a href="#download">Download</a> · <a href="#screenshots">Screenshots</a> · <a href="#developing">Developing</a> · <a href="#roadmap">Roadmap</a>
 </p>
 
 ## About
 
-Mailsy is an email client that differentiates itself by being fast,
-keyboard-friendly, and native. Webmail gives you a lot of features but weighs
-you down with tabs, toolbars, and a slow, uncustomizeable experience.
-Mailsy gives you the mail you actually use in a small, quick desktop app.
+Mailsy is a native, keyboard-first email client built for speed. Webmail has a lot of features, but they come at the cost of cluttered tabs and toolbars, sluggish performance, and limited customization. Mailsy gives you the mail features you actually use, without the bloat.
 
-Mailsy is built with Electron, React, and TypeScript, and talks to the
-Gmail API over OAuth, it requests only the `gmail.modify` scope and stores
-your refresh token encrypted with your OS keychain. You can revoke access
-any time from your [Google account security settings](https://myaccount.google.com/permissions).
+It's built with Electron, React, and TypeScript, and talks to the Gmail and Google People APIs over OAuth. It uses `gmail.modify` for mail, `contacts.readonly` for saved-contact autocomplete, and `contacts.other.readonly` for previous-correspondent autocomplete. Your refresh token is stored encrypted with your OS keychain, and you can revoke access any time from your [Google account security settings](https://myaccount.google.com/permissions).
 
 ## Download
 
-Installers for macOS (Apple Silicon and Intel), Windows, and Linux
-(AppImage and deb) are attached to the
-[latest release](https://github.com/mailsyapp/mailsy/releases/latest).
-Install, sign in with Google, and you're in.
+Installers are available for macOS (Apple Silicon and Intel), Windows, and Linux (AppImage and deb) from the [latest release](https://github.com/mailsyapp/mailsy/releases/latest). Download, install, sign in with Google, and you're ready to go.
 
 <details>
 <summary>macOS Gatekeeper</summary>
 
-Mailsy isn't notarized with an Apple Developer certificate, so the first
-launch may be blocked with *"mailsy can't be opened because it is from an
-unidentified developer."* Right-click **mailsy** in Applications and choose
-**Open**, then **Open** again in the dialog — this only needs to happen
-once. If that doesn't work:
+Mailsy isn't notarized with an Apple Developer certificate, so macOS may block the first launch with *"mailsy can't be opened because it is from an unidentified developer."* Right-click **mailsy** in Applications, select **Open**, then click **Open** in the dialog. You only need to do this once. If it still doesn't open, run:
 
 ```bash
 xattr -d com.apple.quarantine /Applications/mailsy.app
@@ -63,7 +36,7 @@ xattr -d com.apple.quarantine /Applications/mailsy.app
 
 ## Developing
 
-mailsy is a standard Electron application. To build it yourself:
+mailsy is a standard Electron app. To build it yourself:
 
 ```bash
 git clone https://github.com/mailsyapp/mailsy.git
@@ -72,30 +45,25 @@ npm install
 npm run dev
 ```
 
-Google OAuth credentials are baked in at build time. For development,
-create a `.env` in the repo root:
+Google OAuth credentials are baked in at build time. For development, create a `.env` in the repo root:
 
 ```
 MAIN_VITE_GOOGLE_CLIENT_ID=<your client id>
 MAIN_VITE_GOOGLE_CLIENT_SECRET=<your client secret>
 ```
 
-To create your own: enable the Gmail API in the
-[Google Cloud Console](https://console.cloud.google.com/), create an OAuth
-client of type *Web application* with the authorized redirect URI
-`http://127.0.0.1:<port>`, and use the client ID/secret from there.
+To make your own credentials, enable the Gmail API and People API in the [Google Cloud Console](https://console.cloud.google.com/), create an OAuth client of type *Web application* with the authorized redirect URI `http://127.0.0.1:<port>`, and use the client ID and secret from there.
 
 ```bash
-npm run typecheck    # typecheck main and renderer
-npm run build        # typecheck + production build
-npm run build:mac    # macOS dmg
-npm run build:win    # Windows installer
-npm run build:linux  # Linux AppImage + deb
+npm run typecheck
+npm run build
+npm run build:mac
+npm run build:win
+npm run build:linux
 ```
 
-Releases are built automatically by GitHub Actions on every `v*` tag and
-attached to the GitHub Release.
+GitHub Actions builds releases automatically on every `v*` tag and attaches them to the GitHub Release.
 
 ## License
 
-mailsy is distributed under the [AGPL-3.0-only](LICENSE) license.
+mailsy is licensed under [AGPL-3.0-only](LICENSE).
