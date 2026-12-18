@@ -36,6 +36,7 @@ type EmailDetailProps = {
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
+  waiting?: boolean
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
   onThreadLabelChanged: (threadId: string, labelId: string, applied: boolean) => void
@@ -153,6 +154,7 @@ export function EmailDetail({
   sessionSignal,
   onThreadRemoved,
   onTriageAction,
+  waiting,
   onThreadReadChanged,
   onThreadStarChanged,
   onThreadLabelChanged
@@ -452,9 +454,9 @@ export function EmailDetail({
       <button onClick={handleToggleRead} disabled={togglingRead}>
         {thread.unreadCount > 0 ? 'mark as read' : 'mark as unread'}
       </button>
-      {folder === 'inbox' && (
+      {(folder === 'inbox' || waiting) && (
         <button onClick={handleArchive} disabled={archiving}>
-          archive
+          {folder === 'inbox' ? 'archive' : 'settle'}
         </button>
       )}
       {folder !== 'trash' && folder !== 'drafts' && folder !== 'spam' && folder !== 'snoozed' && (

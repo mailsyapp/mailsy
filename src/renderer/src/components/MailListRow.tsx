@@ -17,6 +17,7 @@ type MailListRowProps = {
   onUnsnooze: (row: ThreadSummary) => void
   onDeleteDraft: (row: ThreadSummary) => void
   onSwipe?: (action: SwipeAction, afterMs?: number) => Promise<void>
+  waiting?: boolean
 }
 
 export function MailListRow({
@@ -29,11 +30,12 @@ export function MailListRow({
   onNotSpam,
   onUnsnooze,
   onDeleteDraft,
-  onSwipe
+  onSwipe,
+  waiting
 }: MailListRowProps): React.JSX.Element {
   const unread = row.unreadCount > 0
   const participants = row.participants.map(senderNameOf).join(', ')
-  const canSettle = folder !== 'all' && folder !== 'snoozed'
+  const canSettle = waiting || (folder !== 'all' && folder !== 'snoozed')
   const canSnooze = folder !== 'snoozed'
   const rowRef = useRef<HTMLLIElement>(null)
   const swipe = useThreadSwipe(rowRef, onSwipe, canSettle, canSnooze)

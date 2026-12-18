@@ -4139,15 +4139,28 @@ try {
     assert(true, 'a sent reply moves Open → Waiting and an inbound reply moves Waiting → Open', '')
 
     await page.evaluate(() => {
-      const { delta } = window.__deliverMail({ subject: 'Awaiting a reply', labelIds: ['INBOX', 'SENT'] })
-      window.__pushSync(delta)
+      for (const subject of ['Awaiting a reply', 'Reader awaiting a reply']) {
+        const { delta } = window.__deliverMail({ subject, labelIds: ['SENT'] })
+        window.__pushSync(delta)
+      }
     })
-    const waiting = thread('Waiting', 'Awaiting a reply')
+    const waiting = group('Waiting').getByRole('listitem').filter({
+      has: page.getByText('Awaiting a reply', { exact: true })
+    })
+    const writesBeforeSentOnly = await page.evaluate(() => window.__mods.length)
+    await waiting.getByRole('button', { name: 'Settle', exact: true }).waitFor()
     await waiting.locator('.mail-row-main').hover()
     await page.mouse.wheel(-125, 0)
     await thread('Settled', 'Awaiting a reply').waitFor()
     await waiting.waitFor({ state: 'detached' })
     assert(true, 'trackpad swipe right moves Waiting → Settled', '')
+    const reader = page.getByRole('region', { name: 'Email content' })
+    await thread('Waiting', 'Reader awaiting a reply').locator('.mail-row-main').click()
+    await reader.getByRole('button', { name: 'settle', exact: true }).click()
+    await thread('Settled', 'Reader awaiting a reply').waitFor()
+    assert(await page.evaluate(() => window.__mods.length) === writesBeforeSentOnly,
+      'sent-only Waiting conversations settle from the row or reader without Gmail writes',
+      'settling a sent-only conversation wrote to Gmail')
     await thread('Waiting', 'Review request sent').waitFor()
 
     await page.evaluate(() => {
@@ -4169,7 +4182,6 @@ try {
       }
     })
     await target.locator('.mail-row-main').click()
-    const reader = page.getByRole('region', { name: 'Email content' })
     const archive = reader.getByRole('button', { name: 'archive', exact: true })
     await pointerSwipe(target, 132)
     await archive.click()

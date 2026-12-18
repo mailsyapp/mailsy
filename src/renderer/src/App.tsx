@@ -424,7 +424,7 @@ function App(): React.JSX.Element {
         await window.api.modifyLabels({
           kind: 'thread',
           id: row.id,
-          removeLabelIds: ['INBOX'],
+          ...(row.inInbox !== false ? { removeLabelIds: ['INBOX'] } : {}),
           settle: true
         })
       }
@@ -1047,7 +1047,12 @@ function App(): React.JSX.Element {
         if (isMounted()) recordError(e)
       })
   })
-  function renderMailRow(row: ThreadSummary, folder: MailFolder, swipe = false): React.JSX.Element {
+  function renderMailRow(
+    row: ThreadSummary,
+    folder: MailFolder,
+    swipe = false,
+    waiting = false
+  ): React.JSX.Element {
     return (
       <MailListRow
         key={listRowKey(row)}
@@ -1061,6 +1066,7 @@ function App(): React.JSX.Element {
         onUnsnooze={handleRowUnsnooze}
         onDeleteDraft={handleDraftDiscard}
         onSwipe={swipe ? (action, afterMs) => handleSwipe(row, action, afterMs) : undefined}
+        waiting={waiting}
       />
     )
   }
@@ -1230,7 +1236,8 @@ function App(): React.JSX.Element {
                         renderMailRow(
                           row,
                           name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
-                          true
+                          true,
+                          name === 'Waiting'
                         )
                       )}
                     </TriageSection>
@@ -1309,6 +1316,7 @@ function App(): React.JSX.Element {
                 key={selectedThread.id}
                 thread={selectedThread}
                 folder={detailFolder}
+                waiting={showTriage && waiting.some((row) => row.id === selectedThread.id)}
                 labels={labels}
                 sessionSignal={sessionAbort.signal}
                 onThreadRemoved={handleThreadRemoved}

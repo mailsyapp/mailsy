@@ -8,7 +8,8 @@ function assertModifyFields(request: ModifyLabelsRequest): void {
   if (
     !request ||
     (request.kind !== 'message' && request.kind !== 'thread') ||
-    ((!request.addLabelIds || request.addLabelIds.length === 0) &&
+    (!(request.settle === true && request.kind === 'thread') &&
+      (!request.addLabelIds || request.addLabelIds.length === 0) &&
       (!request.removeLabelIds || request.removeLabelIds.length === 0)) ||
     request.addLabelIds?.some((id) => typeof id !== 'string') ||
     request.removeLabelIds?.some((id) => typeof id !== 'string')
@@ -29,7 +30,7 @@ export async function modifyLabels(request: ModifyLabelsRequest): Promise<void> 
     request.kind === 'thread'
       ? request.addLabelIds?.includes('INBOX')
         ? 'Open'
-        : request.settle && request.removeLabelIds?.includes('INBOX')
+        : request.settle === true
           ? 'Settled'
           : null
       : null
@@ -40,13 +41,15 @@ export async function modifyLabels(request: ModifyLabelsRequest): Promise<void> 
     ...(request.removeLabelIds?.length ? { removeLabelIds: request.removeLabelIds } : {})
   }
 
-  await withQuotaRetry(
-    () =>
-      request.kind === 'message'
-        ? gmail.users.messages.modify({ userId: 'me', id: request.id, requestBody })
-        : gmail.users.threads.modify({ userId: 'me', id: request.id, requestBody }),
-    session
-  )
+  if (requestBody.addLabelIds || requestBody.removeLabelIds) {
+    await withQuotaRetry(
+      () =>
+        request.kind === 'message'
+          ? gmail.users.messages.modify({ userId: 'me', id: request.id, requestBody })
+          : gmail.users.threads.modify({ userId: 'me', id: request.id, requestBody }),
+      session
+    )
+  }
   if (triageMove === 'Settled') await recordTriageMove(request.id, triageMove, at, gmail, session)
   if (triageMove === 'Open') {
     await recordTriageMove(request.id, triageMove, at, gmail, session).catch((error: unknown) => {

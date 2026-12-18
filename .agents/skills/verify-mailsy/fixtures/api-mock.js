@@ -1010,6 +1010,8 @@
     // what ends Gmail's parking state, so that add clears the marker.
     modifyLabels: async (request) => {
       ensureSignedIn()
+      const localSettle = request?.kind === 'thread' && request.settle === true &&
+        !request.addLabelIds?.length && !request.removeLabelIds?.length
       const hasMods =
         (request && Array.isArray(request.addLabelIds) && request.addLabelIds.length > 0) ||
         (Array.isArray(request?.removeLabelIds) && request.removeLabelIds.length > 0)
@@ -1017,7 +1019,7 @@
       if (
         !request ||
         (request.kind !== 'message' && request.kind !== 'thread') ||
-        !hasMods ||
+        (!hasMods && !localSettle) ||
         (request.addLabelIds && !stringOnly(request.addLabelIds)) ||
         (request.removeLabelIds && !stringOnly(request.removeLabelIds))
       ) {
@@ -1056,7 +1058,7 @@
           triageMoves.set(request.id, { group: 'Open', at: fixtureNow() })
         }
       }
-      mods.push({ ...request })
+      if (!localSettle) mods.push({ ...request })
     }
   }
 
