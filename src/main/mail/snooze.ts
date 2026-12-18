@@ -2,28 +2,31 @@ import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, renameSync, writeFileSync } from 'fs'
 import type { GmailClient } from '../auth'
-import { getGmailClient, getMailSession } from '../auth'
+import { getGmailClient, getMailSession, isSignedIn } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
-import { isNotFoundError } from './resilience'
+import { isNotFoundError, withQuotaRetry } from './resilience'
+import { isSnoozeEntry, parkWithIntent, reconcileIntent, type SnoozeEntry } from './snoozeIntent'
 
 export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
 
-type SnoozeSchedule = Map<string, number>
+type SnoozeSchedule = Map<string, SnoozeEntry>
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
+const RETRY_MS = 30_000
 
 let schedule: SnoozeSchedule | null = null
 let wakeTimer: NodeJS.Timeout | null = null
+let sweep: Promise<number> | null = null
+const parking = new Set<string>()
 
 function getSchedule(): SnoozeSchedule {
   if (schedule) return schedule
   try {
     const parsed = JSON.parse(readFileSync(storePath(), 'utf8')) as Record<string, unknown>
     schedule = new Map(
-      Object.entries(parsed).filter(
-        (entry): entry is [string, number] =>
-          typeof entry[0] === 'string' && typeof entry[1] === 'number' && Number.isFinite(entry[1])
+      Object.entries(parsed).filter((entry): entry is [string, SnoozeEntry] =>
+        isSnoozeEntry(entry[1])
       )
     )
   } catch {
@@ -33,23 +36,23 @@ function getSchedule(): SnoozeSchedule {
 }
 
 export function getSnoozeUntil(threadId: string): number | null {
-  return getSchedule().get(threadId) ?? null
+  const entry = getSchedule().get(threadId)
+  return typeof entry === 'number' ? entry : (entry?.restoreAt ?? null)
 }
 
 function storePath(): string {
   return join(app.getPath('userData'), 'snooze-schedules.json')
 }
 
-function persist(next: SnoozeSchedule): void {
+function writeEntry(threadId: string, entry: SnoozeEntry | null): void {
+  const next = new Map(getSchedule())
+  if (entry === null) next.delete(threadId)
+  else next.set(threadId, entry)
+  const path = storePath()
+  const tmp = `${path}.tmp`
+  writeFileSync(tmp, JSON.stringify(Object.fromEntries(next)))
+  renameSync(tmp, path)
   schedule = next
-  try {
-    const path = storePath()
-    const tmp = `${path}.tmp`
-    writeFileSync(tmp, JSON.stringify(Object.fromEntries(next)))
-    renameSync(tmp, path)
-  } catch (e) {
-    console.warn('snooze schedule write failed:', e)
-  }
 }
 
 export async function resolveSnoozeLabelId(
@@ -72,14 +75,20 @@ export async function resolveSnoozeLabelId(
   return created.id
 }
 
-function armNextWake(): void {
+function armNextWake(minDelay = 0): void {
   if (wakeTimer) clearTimeout(wakeTimer)
-  const next = Math.min(...getSchedule().values())
+  wakeTimer = null
+  if (!isSignedIn()) return
+  const now = Date.now()
+  const next = Math.min(
+    ...[...getSchedule().values()].map((entry) =>
+      typeof entry === 'number' ? (entry <= now ? now + minDelay : entry) : now + RETRY_MS
+    )
+  )
   if (next === Infinity) {
-    wakeTimer = null
     return
   }
-  const delay = Math.min(Math.max(next - Date.now(), 0), MAX_TIMEOUT_MS)
+  const delay = Math.min(next - now, MAX_TIMEOUT_MS)
   wakeTimer = setTimeout(() => {
     wakeTimer = null
     void sweepDueSnoozed().catch((e) => console.warn('snooze sweep failed:', e))
@@ -87,14 +96,13 @@ function armNextWake(): void {
 }
 
 function recall(threadId: string): void {
-  if (!getSchedule().has(threadId)) return
-  getSchedule().delete(threadId)
-  persist(getSchedule())
+  if (getSchedule().has(threadId)) writeEntry(threadId, null)
 }
 
-function setSnoozed(threadId: string, restoreAt: number): void {
-  getSchedule().set(threadId, restoreAt)
-  persist(getSchedule())
+async function accountOf(gmail: GmailClient, session: symbol): Promise<string> {
+  const { data } = await withQuotaRetry(() => gmail.users.getProfile({ userId: 'me' }), session)
+  if (!data.emailAddress) throw new Error('Could not determine the signed-in Gmail address')
+  return data.emailAddress
 }
 
 export async function snoozeThread(threadId: string, restoreAt: number): Promise<void> {
@@ -106,24 +114,43 @@ export async function snoozeThread(threadId: string, restoreAt: number): Promise
   }
   const gmail = getGmailClient()
   const session = getMailSession()
-  const labelId = await resolveSnoozeLabelId(gmail, true)
-  if (session !== getMailSession()) throw new Error('Mail session changed')
-  await modifyLabels({
-    kind: 'thread',
-    id: threadId,
-    addLabelIds: [labelId],
-    removeLabelIds: ['INBOX']
-  })
-  setSnoozed(threadId, restoreAt)
-  armNextWake()
+  const previous = getSchedule().get(threadId)
+  if (parking.has(threadId) || typeof previous === 'object') {
+    throw new Error('A snooze is already pending for this thread')
+  }
+  parking.add(threadId)
+  try {
+    const [account, labelId] = await Promise.all([
+      accountOf(gmail, session),
+      resolveSnoozeLabelId(gmail, true)
+    ])
+    if (session !== getMailSession()) throw new Error('Mail session changed')
+    await parkWithIntent(
+      { restoreAt, account, labelId, previous: previous ?? null },
+      (entry) => writeEntry(threadId, entry),
+      () =>
+        modifyLabels({
+          kind: 'thread',
+          id: threadId,
+          addLabelIds: [labelId],
+          removeLabelIds: ['INBOX']
+        })
+    )
+  } finally {
+    parking.delete(threadId)
+    armNextWake()
+  }
 }
 
 export async function restoreThread(threadId: string): Promise<void> {
   if (typeof threadId !== 'string' || !threadId.trim()) {
     throw new Error('Thread ID is required')
   }
+  if (parking.has(threadId)) throw new Error('A snooze is already pending for this thread')
   const gmail = getGmailClient()
+  const session = getMailSession()
   const labelId = await resolveSnoozeLabelId(gmail, false)
+  if (session !== getMailSession()) throw new Error('Mail session changed')
   await modifyLabels({
     kind: 'thread',
     id: threadId,
@@ -133,11 +160,57 @@ export async function restoreThread(threadId: string): Promise<void> {
   recall(threadId)
 }
 
-export async function sweepDueSnoozed(): Promise<number> {
+async function reconcilePending(): Promise<void> {
+  const pending = [...getSchedule()].filter(([, entry]) => typeof entry === 'object')
+  if (pending.length === 0) return
+  const gmail = getGmailClient()
+  const session = getMailSession()
+  const account = await accountOf(gmail, session)
+  for (const [threadId, intent] of pending) {
+    if (typeof intent !== 'object' || intent.account !== account || parking.has(threadId)) continue
+    try {
+      await reconcileIntent(
+        intent,
+        async () => {
+          try {
+            const { data } = await withQuotaRetry(
+              () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
+              session
+            )
+            return (
+              data.messages?.some((message) => message.labelIds?.includes(intent.labelId)) ?? false
+            )
+          } catch (error) {
+            if (isNotFoundError(error)) return false
+            throw error
+          }
+        },
+        (entry) => {
+          if (session === getMailSession() && getSchedule().get(threadId) === intent) {
+            writeEntry(threadId, entry)
+          }
+        }
+      )
+    } catch (error) {
+      console.warn('pending snooze reconciliation deferred:', error)
+    }
+  }
+}
+
+async function sweepSchedule(): Promise<number> {
+  if (!isSignedIn()) return 0
+  const session = getMailSession()
+  try {
+    await reconcilePending()
+  } catch (error) {
+    console.warn('pending snooze lookup deferred:', error)
+  }
   const now = Date.now()
-  const due = [...getSchedule().entries()].filter(([, restoreAt]) => restoreAt <= now)
+  const due = [...getSchedule()].filter(([, entry]) => typeof entry === 'number' && entry <= now)
   let restored = 0
-  for (const [threadId] of due) {
+  for (const [threadId, entry] of due) {
+    if (session !== getMailSession()) break
+    if (parking.has(threadId) || getSchedule().get(threadId) !== entry) continue
     try {
       await restoreThread(threadId)
       restored++
@@ -146,6 +219,13 @@ export async function sweepDueSnoozed(): Promise<number> {
       else console.warn(`snooze wake for ${threadId} deferred:`, e)
     }
   }
-  armNextWake()
   return restored
+}
+
+export function sweepDueSnoozed(): Promise<number> {
+  sweep ??= sweepSchedule().finally(() => {
+    sweep = null
+    armNextWake(RETRY_MS)
+  })
+  return sweep
 }

@@ -4204,6 +4204,61 @@ try {
       'the Open header pins to the top of the scrolling list',
       `the Open header scrolled out of view: ${JSON.stringify(sticky)}`
     )
+
+    const overlapId = 'thread-snoozed-reply'
+    await page.evaluate((threadId) => {
+      const { delta } = window.__deliverMail({ threadId, subject: 'Parked before a reply' })
+      window.__pushSync(delta)
+    }, overlapId)
+    const toPark = thread('Open', 'Parked before a reply')
+    await toPark.getByRole('button', { name: 'Snooze conversation' }).click()
+    await picker.waitFor()
+    await page.keyboard.press('1')
+    const parked = thread('Snoozed', 'Parked before a reply')
+    await parked.waitFor()
+    await page.evaluate((threadId) => {
+      const { delta } = window.__deliverMail({ threadId, subject: 'Re: Parked before a reply' })
+      window.__pushSync(delta)
+    }, overlapId)
+    await group('Snoozed').getByRole('status').waitFor({ state: 'hidden' })
+    await parked.locator('.mail-row-main').click()
+    await reader.getByRole('button', { name: 'unsnooze', exact: true }).click()
+    await toPark.waitFor()
+    assert(await page.evaluate((id) =>
+      !window.__snoozeSchedule.has(id) &&
+      window.__mods.some((mod) => mod.id === id && mod.addLabelIds?.includes('INBOX') &&
+        mod.removeLabelIds?.includes('Snoozed by Mailsy')), overlapId),
+    'reader unsnooze removes the parking label and wake even after an Inbox reply',
+    'reader unsnooze left a Mailsy schedule or label behind')
+
+    await page.evaluate(() => {
+      for (let i = 1; i <= 35; i++) {
+        window.__deliverMail({ subject: `Paged archived ${i}`, labelIds: ['SENT'] })
+      }
+      for (let i = 1; i <= 35; i++) {
+        window.__deliverMail({ subject: `Paged parked ${i}`, labelIds: ['Snoozed by Mailsy'] })
+      }
+      window.__pushSync(window.__deliverMail({ subject: 'Start triage paging' }).delta)
+    })
+    for (const [name, subject] of [['Snoozed', 'Paged parked 35'], ['Settled', 'Paged archived 35']]) {
+      const older = thread(name, subject)
+      const more = group(name).getByRole('button', { name: `Load more ${name.toLowerCase()}` })
+      await more.waitFor()
+      assert((await older.count()) === 0, `${subject} starts beyond page one`, 'paging precondition failed')
+      await more.click()
+      await older.locator('.mail-row-main').click()
+      const heading = reader.getByRole('heading', { name: subject, exact: true })
+      await heading.waitFor()
+      await page.evaluate((name) => {
+        const labelIds = name === 'Snoozed' ? ['Snoozed by Mailsy'] : ['SENT']
+        window.__deliverMail({ subject: `New first page: ${name}`, labelIds, prepend: true })
+        window.__pushSync(window.__deliverMail({ subject: `Refresh while reading ${name}` }).delta)
+      }, name)
+      await thread(name, `New first page: ${name}`).waitFor()
+      assert(await older.isVisible() && await heading.isVisible(),
+        `sync refreshes ${name} through page two without closing the reader`,
+        `sync dropped the selected ${name} conversation`)
+    }
     return 'triage-sidebar'
   })
   journeys.set('sidebar', async () => {

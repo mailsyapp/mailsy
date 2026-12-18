@@ -5,7 +5,7 @@ import { useReaction } from './useReaction'
 type Group = 'Snoozed' | 'Settled'
 type GroupPage = { rows: ThreadSummary[]; nextPageToken: string | null; loading: boolean }
 type RowTransform = (rows: ThreadSummary[]) => ThreadSummary[]
-type Request = { updates: RowTransform[] }
+type Request = { updates: RowTransform[]; depth: number }
 interface TriageLists {
   groups: Record<Group, GroupPage>
   failure: { error: unknown } | null
@@ -27,43 +27,60 @@ export function useTriageLists(active: boolean): TriageLists {
   const [groups, setGroups] = useState(() => ({ Snoozed: empty(), Settled: empty() }))
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const requests = useRef<Partial<Record<Group, Request>>>({})
+  const loadedDepth = useRef<Partial<Record<Group, number>>>({})
 
   function load(group: Group, pageToken?: string): void {
     if (!active) return
-    const request: Request = { updates: [] }
+    if (pageToken && requests.current[group]) return
+    const previousDepth = loadedDepth.current[group] ?? 0
+    const request: Request = {
+      updates: requests.current[group]?.updates ?? [],
+      depth: pageToken
+        ? previousDepth + 1
+        : (requests.current[group]?.depth ?? Math.max(1, previousDepth))
+    }
     requests.current[group] = request
     setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: true } }))
-    void window.api
-      .listFolder({ ...OPTIONS[group], pageToken })
-      .then((page) => {
+    async function read(): Promise<void> {
+      const incoming = new Map<string, ThreadSummary>()
+      let token: string | null | undefined = pageToken
+      let depth = pageToken ? previousDepth : 0
+      do {
+        const page = await window.api.listFolder({ ...OPTIONS[group], pageToken: token })
         if (requests.current[group] !== request) return
-        delete requests.current[group]
-        const rows =
-          group === 'Snoozed'
-            ? page.threads
-            : page.threads.filter((row) => !row.inInbox && !row.snoozedByMailsy)
-        setGroups((prev) => {
-          const merged = new Map((pageToken ? prev[group].rows : []).map((row) => [row.id, row]))
-          for (const row of rows) merged.set(row.id, row)
-          return {
-            ...prev,
-            [group]: {
-              rows: request.updates.reduce(
-                (rows, transform) => transform(rows),
-                [...merged.values()]
-              ),
-              nextPageToken: page.nextPageToken,
-              loading: false
-            }
+        for (const row of page.threads) {
+          if (group === 'Snoozed' || (!row.inInbox && !row.snoozedByMailsy)) {
+            incoming.set(row.id, row)
           }
-        })
+        }
+        token = page.nextPageToken
+        depth++
+      } while (token !== null && depth < request.depth)
+      delete requests.current[group]
+      loadedDepth.current[group] = depth
+      const nextPageToken = token
+      setGroups((prev) => {
+        const merged = new Map((pageToken ? prev[group].rows : []).map((row) => [row.id, row]))
+        for (const row of incoming.values()) merged.set(row.id, row)
+        return {
+          ...prev,
+          [group]: {
+            rows: request.updates.reduce(
+              (rows, transform) => transform(rows),
+              [...merged.values()]
+            ),
+            nextPageToken,
+            loading: false
+          }
+        }
       })
-      .catch((error: unknown) => {
-        if (requests.current[group] !== request) return
-        delete requests.current[group]
-        setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: false } }))
-        setFailure({ error })
-      })
+    }
+    void read().catch((error: unknown) => {
+      if (requests.current[group] !== request) return
+      delete requests.current[group]
+      setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: false } }))
+      setFailure({ error })
+    })
   }
 
   function refresh(): void {
@@ -75,6 +92,7 @@ export function useTriageLists(active: boolean): TriageLists {
     if (active) refresh()
     else {
       requests.current = {}
+      loadedDepth.current = {}
       setGroups({ Snoozed: empty(), Settled: empty() })
     }
   })

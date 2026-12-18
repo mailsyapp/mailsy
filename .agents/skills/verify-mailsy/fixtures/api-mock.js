@@ -702,7 +702,9 @@
         if (!groups.has(m.threadId)) groups.set(m.threadId, [])
         groups.get(m.threadId).push(m)
       }
-      return pageSlice([...groups.values()].map(threadRowOf), options)
+      const rows = [...groups.values()].map(threadRowOf)
+      if (folder === 'inbox') rows.forEach((row) => delete row.snoozedByMailsy)
+      return pageSlice(rows, options)
     },
     getMessage: async (id, draftId) => {
       ensureSignedIn()
@@ -1222,7 +1224,7 @@
     const delta = {
       kind: 'delta',
       historyId: `mock-cursor-${n}`,
-      threads: [{ ...threadRowOf(thread), labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
+      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
       deletedThreadIds: []
     }
     return { delta, subject: message.subject }

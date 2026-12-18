@@ -214,7 +214,7 @@ function App(): React.JSX.Element {
     opened?.query !== committedQuery && cachedSearchPage
       ? cachedSearchPage.threads
       : showTriage
-        ? [...displayedThreads, ...triage.groups.Snoozed.rows, ...triage.groups.Settled.rows]
+        ? [...triage.groups.Snoozed.rows, ...displayedThreads, ...triage.groups.Settled.rows]
         : displayedThreads
   const selectedThread =
     selectionRows.find((e) => listRowKey(e) === selectedKey) ??

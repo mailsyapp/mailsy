@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  isSnoozeEntry,
+  parkWithIntent,
+  reconcileIntent,
+  type SnoozeEntry
+} from '../src/main/mail/snoozeIntent.ts'
+import { readSnoozedPage } from '../src/main/mail/snoozePaging.ts'
+
+const intent = { restoreAt: 200, account: 'mail@example.com', labelId: 'parking', previous: null }
+type TestPage = { threads: { id: string }[]; nextPageToken?: string }
+
+test('a snooze writes its intent before Gmail and commits after acceptance', async () => {
+  const writes: (SnoozeEntry | null)[] = []
+  await parkWithIntent(
+    intent,
+    (entry) => writes.push(entry),
+    async () => {
+      assert.deepEqual(writes, [intent])
+    }
+  )
+  assert.deepEqual(writes, [intent, 200])
+})
+
+test('a rejected snooze rolls back but an ambiguous write remains recoverable after restart', async () => {
+  const reschedule = { ...intent, previous: 100 }
+  const writes: (SnoozeEntry | null)[] = []
+  const write = (entry: SnoozeEntry | null): void => {
+    writes.push(entry)
+  }
+  await assert.rejects(
+    parkWithIntent(reschedule, write, async () => {
+      throw Object.assign(new Error('rejected'), { response: { status: 403 } })
+    }),
+    /rejected/
+  )
+  assert.deepEqual(writes, [reschedule, 100])
+  writes.length = 0
+  await assert.rejects(
+    parkWithIntent(intent, write, async () => {
+      throw new Error('connection closed')
+    }),
+    /connection closed/
+  )
+  assert.deepEqual(writes, [intent])
+
+  const stored: unknown = JSON.parse(JSON.stringify(writes[0]))
+  assert(isSnoozeEntry(stored) && typeof stored === 'object')
+  await assert.rejects(
+    reconcileIntent(
+      stored,
+      async () => {
+        throw new Error('offline')
+      },
+      write
+    )
+  )
+  assert.deepEqual(writes, [intent])
+  await reconcileIntent(stored, async () => true, write)
+  await reconcileIntent(stored, async () => false, write)
+  assert.deepEqual(writes, [intent, 200, null])
+})
+
+test('Snoozed continues past thirty emulated rows even after native results end', async () => {
+  const calls: [string, string | undefined][] = []
+  const readNative = async (cursor: string | undefined): Promise<TestPage> => {
+    calls.push(['native', cursor])
+    return { threads: [{ id: 'overlap' }], nextPageToken: 'native-more' }
+  }
+  const firstIds = Array.from({ length: 29 }, (_, i) => ({ id: `parked-${i}` }))
+  const readEmulated = async (cursor: string | undefined): Promise<TestPage> => {
+    calls.push(['emulated', cursor])
+    if (!cursor) return { threads: [{ id: 'overlap' }, ...firstIds], nextPageToken: 'mailsy-more' }
+    if (cursor === 'mailsy-more') return { threads: [{ id: 'parked-30' }], nextPageToken: 'last' }
+    return { threads: [{ id: 'parked-31' }] }
+  }
+  const first = await readSnoozedPage(null, readNative, readEmulated)
+  assert.equal(first.ids.length, 30)
+  const second = await readSnoozedPage(
+    first.nextPageToken,
+    async (cursor) => {
+      calls.push(['native', cursor])
+      return { threads: [] }
+    },
+    readEmulated
+  )
+  assert.deepEqual(second.ids, ['parked-30'])
+  const third = await readSnoozedPage(second.nextPageToken, readNative, readEmulated)
+  assert.deepEqual(third, { ids: ['parked-31'], nextPageToken: null })
+  assert.deepEqual(calls, [
+    ['native', undefined],
+    ['emulated', undefined],
+    ['native', 'native-more'],
+    ['emulated', 'mailsy-more'],
+    ['emulated', 'last']
+  ])
+})

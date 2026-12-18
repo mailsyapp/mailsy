@@ -8,6 +8,7 @@ import {
   withQuotaRetry
 } from './resilience'
 import { resolveSnoozeLabelId } from './snooze'
+import { readSnoozedPage } from './snoozePaging'
 import { noteHistoryId } from './sync'
 import { threadToSummary, toEmailSummary } from './message'
 interface FolderListing {
@@ -94,35 +95,38 @@ async function fetchSnoozed(
 ): Promise<ThreadPage> {
   const nativeQuery = [userQuery, 'in:snoozed'].filter((part) => part).join(' ')
   const mailSnoozeLabelId = await resolveSnoozeLabelId(gmail, false)
-  const [native, emulated] = await Promise.all([
-    withQuotaRetry(
-      () =>
-        gmail.users.threads.list({
-          userId: 'me',
-          maxResults,
-          ...(options.pageToken ? { pageToken: options.pageToken } : {}),
-          ...(nativeQuery ? { q: nativeQuery } : {})
-        }),
-      session
-    ),
-    mailSnoozeLabelId && !options.pageToken
-      ? withQuotaRetry(
+  const { ids, nextPageToken } = await readSnoozedPage(
+    options.pageToken,
+    async (pageToken) =>
+      (
+        await withQuotaRetry(
           () =>
             gmail.users.threads.list({
               userId: 'me',
               maxResults,
-              labelIds: [mailSnoozeLabelId],
-              ...(userQuery ? { q: userQuery } : {})
+              pageToken,
+              q: nativeQuery
             }),
           session
         )
-      : Promise.resolve(null)
-  ])
-  const idSets = [
-    (native.data.threads ?? []).map((thread) => thread.id ?? '').filter((id) => id.trim()),
-    (emulated?.data.threads ?? []).map((thread) => thread.id ?? '').filter((id) => id.trim())
-  ]
-  const ids = [...new Set(idSets[0].concat(idSets[1]))]
+      ).data,
+    mailSnoozeLabelId
+      ? async (pageToken) =>
+          (
+            await withQuotaRetry(
+              () =>
+                gmail.users.threads.list({
+                  userId: 'me',
+                  maxResults,
+                  pageToken,
+                  labelIds: [mailSnoozeLabelId],
+                  ...(userQuery ? { q: userQuery } : {})
+                }),
+              session
+            )
+          ).data
+      : null
+  )
   const skip = new Set(options.skipRowIds)
   const threads = await mapWithConcurrency(
     ids.filter((id) => !skip.has(id)),
@@ -142,7 +146,7 @@ async function fetchSnoozed(
       return threadToSummary(thread.data, mailSnoozeLabelId ?? undefined)
     }
   )
-  return { threads, nextPageToken: native.data.nextPageToken ?? null }
+  return { threads, nextPageToken }
 }
 export async function fetchFolder(options: ListFolderOptions = {}): Promise<ThreadPage> {
   const gmail = getGmailClient()
