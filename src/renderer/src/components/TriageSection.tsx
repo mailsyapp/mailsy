@@ -11,6 +11,7 @@ const GROUPS = {
 export function TriageSection({
   name,
   count,
+  partial,
   children,
   more,
   loading,
@@ -18,6 +19,7 @@ export function TriageSection({
 }: {
   name: keyof typeof GROUPS
   count: number
+  partial: boolean
   children: ReactNode
   more?: () => void
   loading?: boolean
@@ -43,6 +45,7 @@ export function TriageSection({
           <span>{name}</span>
           <small id={`${id}-count`} aria-hidden="true">
             {count}
+            {partial ? '+' : ''}
           </small>
         </button>
       </h2>

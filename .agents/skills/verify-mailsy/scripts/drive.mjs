@@ -531,7 +531,9 @@ try {
     // Fast-forwarding journeys need fake timers installed before the app's
     // intervals exist; other features run on real time, unchanged.
     if (CLOCK_FEATURES.has(FEATURE)) await page.clock.install()
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
+    const triageHistory = FEATURE === 'triage-sidebar'
+    if (triageHistory) await page.clock.setFixedTime(new Date(2026, 11, 17, 12))
+    await page.goto(`http://127.0.0.1:${PORT}/${triageHistory ? '?triage-history' : ''}`, { waitUntil: 'domcontentloaded' })
   }
 
   const journeys = new Map()
@@ -3952,7 +3954,7 @@ try {
     return 'unread-bold'
   })
   journeys.set('triage-sidebar', async () => {
-    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 1060 })
+    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 1240 })
     await page.clock.setFixedTime(await page.evaluate(() => new Date(2026, 11, 17, 12).getTime()))
     const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
     const group = (name) => inbox.getByRole('region', { name, exact: true })
@@ -3960,7 +3962,26 @@ try {
     const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
     const target = thread('Open', 'Launch checklist')
     await target.waitFor()
-    await group('Waiting').getByText('No conversations waiting for a reply').waitFor()
+    if (!EXECUTABLE) {
+      for (const [name, subject] of [
+        ['Open', 'Historical unread inbox'],
+        ['Settled', 'Historical read inbox'],
+        ['Waiting', 'Historical send 29 days ago'],
+        ['Settled', 'Historical send 31 days ago'],
+        ['Settled', 'Historical answered send']
+      ]) await thread(name, subject).waitFor()
+      assert(await page.evaluate(() => window.__mods.length === 0),
+        'first sync classifies history without altering Gmail labels', 'first sync wrote to Gmail')
+      await snapshot(page, 'first-sync-sidebar')
+      await page.evaluate(() => {
+        window.__pushSync(window.__deliverMail({
+          subject: 'Re: Historical read inbox', threadId: 'history-read'
+        }).delta)
+      })
+      await thread('Open', 'Historical read inbox').waitFor()
+      await thread('Settled', 'Historical read inbox').waitFor({ state: 'detached' })
+      assert(true, 'a new inbound reply reopens a historical Settled conversation', '')
+    }
     await page.evaluate(() => {
       for (const [subject, labelIds] of [
         ['Review request sent', ['INBOX', 'SENT']],
@@ -3994,7 +4015,7 @@ try {
     await snapshot(page, 'v2-collapsed')
     await toggle.click()
     await target.waitFor()
-    assert(true, 'an empty group explains itself and Open collapses and expands', '')
+    assert(true, 'Open collapses and expands', '')
 
     async function pointerSwipe(row, distance, capture) {
       const button = row.locator('.mail-row-main')
@@ -4170,12 +4191,12 @@ try {
       const list = api.listFolder
       api.listFolder = async (options) => {
         const result = await list(options)
-        if (options.folder === 'all' && !window.__releaseTriageRead) {
+        if (options.triageGroup === 'Settled' && !window.__releaseTriageRead) {
           return new Promise((resolve) => { window.__releaseTriageRead = () => resolve(result) })
         }
         return result
       }
-      window.__deliverMail({ subject: 'A newly archived thread', labelIds: ['SENT'] })
+      window.__deliverMail({ subject: 'A newly archived thread', labelIds: [] })
       const { delta } = window.__deliverMail({ subject: 'A newly arrived thread' })
       window.__pushSync(delta)
     })
@@ -4233,7 +4254,7 @@ try {
 
     await page.evaluate(() => {
       for (let i = 1; i <= 35; i++) {
-        window.__deliverMail({ subject: `Paged archived ${i}`, labelIds: ['SENT'] })
+        window.__deliverMail({ subject: `Paged archived ${i}`, labelIds: [] })
       }
       for (let i = 1; i <= 35; i++) {
         window.__deliverMail({ subject: `Paged parked ${i}`, labelIds: ['Snoozed by Mailsy'] })
@@ -4250,7 +4271,7 @@ try {
       const heading = reader.getByRole('heading', { name: subject, exact: true })
       await heading.waitFor()
       await page.evaluate((name) => {
-        const labelIds = name === 'Snoozed' ? ['Snoozed by Mailsy'] : ['SENT']
+        const labelIds = name === 'Snoozed' ? ['Snoozed by Mailsy'] : []
         window.__deliverMail({ subject: `New first page: ${name}`, labelIds, prepend: true })
         window.__pushSync(window.__deliverMail({ subject: `Refresh while reading ${name}` }).delta)
       }, name)

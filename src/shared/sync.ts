@@ -1,4 +1,4 @@
-import type { MailFolder, ThreadSummary } from './types'
+import type { MailFolder, ThreadSummary, TriageGroup } from './types'
 
 export type SyncReason = 'button' | 'clock' | 'focus'
 
@@ -11,6 +11,7 @@ export interface MailSyncDelta {
 
 export interface ThreadSynced extends ThreadSummary {
   labelIds: string[]
+  triageGroup?: TriageGroup | null
 }
 
 export interface MailSyncReset {

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
-import type { ListFolderOptions, ThreadSummary } from '../../../shared/types'
+import type { ThreadSummary, TriageGroup } from '../../../shared/types'
+import { useInterval } from './useInterval'
 import { useReaction } from './useReaction'
 
-type Group = 'Snoozed' | 'Settled'
+type Group = Exclude<TriageGroup, 'Open'>
+const GROUPS = ['Waiting', 'Snoozed', 'Settled'] as const
 type GroupPage = { rows: ThreadSummary[]; nextPageToken: string | null; loading: boolean }
 type RowTransform = (rows: ThreadSummary[]) => ThreadSummary[]
 type Request = { updates: RowTransform[]; depth: number }
@@ -14,17 +16,16 @@ interface TriageLists {
   update: (transform: (rows: ThreadSummary[], group: Group) => ThreadSummary[]) => void
   move: (id: string, destination?: Group, row?: ThreadSummary) => void
 }
-const OPTIONS: Record<Group, ListFolderOptions> = {
-  Snoozed: { folder: 'snoozed' },
-  Settled: { folder: 'all', q: '-in:inbox -in:snoozed -in:drafts' }
-}
-
 function empty(): GroupPage {
   return { rows: [], nextPageToken: null, loading: false }
 }
 
+function emptyGroups(): Record<Group, GroupPage> {
+  return { Waiting: empty(), Snoozed: empty(), Settled: empty() }
+}
+
 export function useTriageLists(active: boolean): TriageLists {
-  const [groups, setGroups] = useState(() => ({ Snoozed: empty(), Settled: empty() }))
+  const [groups, setGroups] = useState(emptyGroups)
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const requests = useRef<Partial<Record<Group, Request>>>({})
   const loadedDepth = useRef<Partial<Record<Group, number>>>({})
@@ -46,13 +47,9 @@ export function useTriageLists(active: boolean): TriageLists {
       let token: string | null | undefined = pageToken
       let depth = pageToken ? previousDepth : 0
       do {
-        const page = await window.api.listFolder({ ...OPTIONS[group], pageToken: token })
+        const page = await window.api.listFolder({ triageGroup: group, pageToken: token })
         if (requests.current[group] !== request) return
-        for (const row of page.threads) {
-          if (group === 'Snoozed' || (!row.inInbox && !row.snoozedByMailsy)) {
-            incoming.set(row.id, row)
-          }
-        }
+        for (const row of page.threads) incoming.set(row.id, row)
         token = page.nextPageToken
         depth++
       } while (token !== null && depth < request.depth)
@@ -84,8 +81,7 @@ export function useTriageLists(active: boolean): TriageLists {
   }
 
   function refresh(): void {
-    load('Snoozed')
-    load('Settled')
+    for (const group of GROUPS) load(group)
   }
 
   useReaction([active], () => {
@@ -93,18 +89,31 @@ export function useTriageLists(active: boolean): TriageLists {
     else {
       requests.current = {}
       loadedDepth.current = {}
-      setGroups({ Snoozed: empty(), Settled: empty() })
+      setGroups(emptyGroups())
+    }
+  })
+
+  useInterval(active, 30_000, () => {
+    if (
+      !requests.current.Waiting &&
+      groups.Waiting.rows.some((row) => (row.waitingUntil ?? Infinity) <= Date.now())
+    ) {
+      load('Waiting')
+      load('Settled')
     }
   })
 
   function update(transform: (rows: ThreadSummary[], group: Group) => ThreadSummary[]): void {
-    for (const group of ['Snoozed', 'Settled'] as const) {
+    for (const group of GROUPS) {
       requests.current[group]?.updates.push((rows) => transform(rows, group))
     }
-    setGroups((prev) => ({
-      Snoozed: { ...prev.Snoozed, rows: transform(prev.Snoozed.rows, 'Snoozed') },
-      Settled: { ...prev.Settled, rows: transform(prev.Settled.rows, 'Settled') }
-    }))
+    setGroups((prev) => {
+      const next = { ...prev }
+      for (const group of GROUPS) {
+        next[group] = { ...prev[group], rows: transform(prev[group].rows, group) }
+      }
+      return next
+    })
   }
 
   function move(id: string, destination?: Group, row?: ThreadSummary): void {

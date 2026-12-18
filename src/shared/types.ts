@@ -66,7 +66,9 @@ export interface ThreadSummary {
   snoozedByMailsy?: boolean
   inInbox?: boolean
   lastMessageSent?: boolean
+  waitingUntil?: number
 }
+export type TriageGroup = 'Open' | 'Waiting' | 'Snoozed' | 'Settled'
 export interface ListFolderOptions {
   maxResults?: number
   pageToken?: string | null
@@ -74,6 +76,7 @@ export interface ListFolderOptions {
   q?: string
   folder?: MailFolder
   userLabelId?: string
+  triageGroup?: TriageGroup
 }
 export interface ThreadPage {
   threads: ThreadSummary[]
@@ -179,4 +182,5 @@ export interface ModifyLabelsRequest {
   id: string
   addLabelIds?: string[]
   removeLabelIds?: string[]
+  settle?: boolean
 }

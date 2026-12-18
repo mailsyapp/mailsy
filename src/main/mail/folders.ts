@@ -11,6 +11,8 @@ import { resolveSnoozeLabelId } from './snooze'
 import { readSnoozedPage } from './snoozePaging'
 import { noteHistoryId } from './sync'
 import { threadToSummary, toEmailSummary } from './message'
+import { classifyThread } from './triageState'
+import { getTriageState } from './triageStore'
 interface FolderListing {
   labelIds: string[]
   fragment?: string
@@ -154,6 +156,12 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
   const maxResults = Math.min(Math.max(options.maxResults ?? 30, 1), 100)
   const userQuery = options.q?.trim() || undefined
   const folder = options.folder ?? 'inbox'
+  if (options.triageGroup === 'Snoozed') {
+    return fetchSnoozed(gmail, session, options, maxResults, undefined)
+  }
+  if (options.triageGroup) {
+    return fetchTriage(gmail, session, options.triageGroup, options, maxResults)
+  }
   if (folder === 'drafts') return fetchDrafts(gmail, session, options, maxResults, userQuery)
   if (folder === 'snoozed') return fetchSnoozed(gmail, session, options, maxResults, userQuery)
   const userLabelId = folder === 'label' ? options.userLabelId : undefined
@@ -194,4 +202,67 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
     }
   )
   return { threads, nextPageToken: list.data.nextPageToken ?? null }
+}
+
+async function fetchTriage(
+  gmail: GmailClient,
+  session: symbol,
+  group: 'Open' | 'Waiting' | 'Settled',
+  options: ListFolderOptions,
+  maxResults: number
+): Promise<ThreadPage> {
+  const [state, snoozeLabel] = await Promise.all([
+    getTriageState(gmail, session),
+    resolveSnoozeLabelId(gmail, false)
+  ])
+  const q = group === 'Waiting' ? 'in:sent newer_than:30d -in:snoozed' : '-in:snoozed'
+  const labelIds = group === 'Open' ? ['INBOX'] : undefined
+  const skip = new Set(options.skipRowIds)
+  const initialUnread = new Set(state.initialUnread)
+  const now = Date.now()
+  const threads: ThreadSummary[] = []
+  let pageToken = options.pageToken ?? undefined
+  for (let pages = 0; pages < 3 && threads.length === 0; pages++) {
+    const { data } = await withQuotaRetry(
+      () => gmail.users.threads.list({ userId: 'me', labelIds, q, maxResults, pageToken }),
+      session
+    )
+    const ids = (data.threads ?? []).flatMap(({ id }) => (id && !skip.has(id) ? [id] : []))
+    const rows = await mapWithConcurrency(ids, DETAIL_CONCURRENCY, async (id) => {
+      try {
+        const { data: thread } = await withQuotaRetry(
+          () =>
+            gmail.users.threads.get({
+              userId: 'me',
+              id,
+              format: 'metadata',
+              metadataHeaders: ['From', 'Subject', 'Date']
+            }),
+          session
+        )
+        noteHistoryId(thread.historyId, session)
+        const triage = classifyThread(
+          thread.messages ?? [],
+          snoozeLabel,
+          state.startedAt,
+          initialUnread.has(id),
+          state.moves[id],
+          now
+        )
+        if (triage?.group !== group) return null
+        const row = threadToSummary(thread, snoozeLabel ?? undefined)
+        if (triage.waitingUntil !== undefined) row.waitingUntil = triage.waitingUntil
+        return row
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error
+        return null
+      }
+    })
+    for (const row of rows) {
+      if (row) threads.push(row)
+    }
+    pageToken = data.nextPageToken ?? undefined
+    if (!pageToken) break
+  }
+  return { threads, nextPageToken: pageToken ?? null }
 }

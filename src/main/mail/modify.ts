@@ -1,7 +1,8 @@
-import { getGmailClient } from '../auth'
+import { getGmailClient, getMailSession } from '../auth'
 import type { GmailClient } from '../auth'
 import type { ModifyLabelsRequest } from '../../shared/types'
 import { withQuotaRetry } from './resilience'
+import { getTriageState, recordTriageMove } from './triageStore'
 
 function assertModifyFields(request: ModifyLabelsRequest): void {
   if (
@@ -23,14 +24,33 @@ export async function modifyLabels(request: ModifyLabelsRequest): Promise<void> 
   assertModifyFields(request)
 
   const gmail: GmailClient = getGmailClient()
+  const session = getMailSession()
+  const triageMove =
+    request.kind === 'thread'
+      ? request.addLabelIds?.includes('INBOX')
+        ? 'Open'
+        : request.settle && request.removeLabelIds?.includes('INBOX')
+          ? 'Settled'
+          : null
+      : null
+  if (triageMove === 'Settled') await getTriageState(gmail, session)
+  const at = Date.now()
   const requestBody = {
     ...(request.addLabelIds?.length ? { addLabelIds: request.addLabelIds } : {}),
     ...(request.removeLabelIds?.length ? { removeLabelIds: request.removeLabelIds } : {})
   }
 
-  await withQuotaRetry(() =>
-    request.kind === 'message'
-      ? gmail.users.messages.modify({ userId: 'me', id: request.id, requestBody })
-      : gmail.users.threads.modify({ userId: 'me', id: request.id, requestBody })
+  await withQuotaRetry(
+    () =>
+      request.kind === 'message'
+        ? gmail.users.messages.modify({ userId: 'me', id: request.id, requestBody })
+        : gmail.users.threads.modify({ userId: 'me', id: request.id, requestBody }),
+    session
   )
+  if (triageMove === 'Settled') await recordTriageMove(request.id, triageMove, at, gmail, session)
+  if (triageMove === 'Open') {
+    await recordTriageMove(request.id, triageMove, at, gmail, session).catch((error: unknown) => {
+      console.warn('could not record triage reopen:', error)
+    })
+  }
 }

@@ -487,6 +487,33 @@
     `<p>family: important</p><style>img { width: 3000px !important; height: auto !important; }</style><img src="${WHALE}" width="3000" height="1500" alt="important whale"><p>tail text</p>`
   )
 
+  const day = 24 * 60 * 60 * 1000
+  const historyFixture = new URLSearchParams(location.search).has('triage-history')
+  const triageStartedAt = historyFixture ? new Date(2026, 11, 17, 12).getTime() : 0
+  if (historyFixture) {
+    for (const message of seed) {
+      if ((message.labelIds ?? []).includes('INBOX')) message.internalDate = triageStartedAt + 1
+    }
+    for (const [id, subject, days, labelIds] of [
+      ['history-unread', 'Historical unread inbox', 90, ['INBOX', 'UNREAD']],
+      ['history-read', 'Historical read inbox', 90, ['INBOX']],
+      ['history-recent-sent', 'Historical send 29 days ago', 29, ['SENT']],
+      ['history-old-sent', 'Historical send 31 days ago', 31, ['SENT']],
+      ['history-answered', 'Historical answered send', 5, ['SENT']],
+      ['history-answered', 'Re: Historical answered send', 4, []]
+    ]) {
+      const internalDate = triageStartedAt - days * day
+      seed.push({
+        ...seed[0], id: `msg-${id}-${days}`, threadId: id, subject, snippet: subject, labelIds, internalDate,
+        date: new Date(internalDate).toUTCString()
+      })
+    }
+  }
+  const initialUnread = new Set(seed
+    .filter((message) => ['INBOX', 'UNREAD'].every((label) => message.labelIds?.includes(label)))
+    .map((message) => message.threadId))
+  const triageMoves = new Map()
+  const fixtureNow = () => Math.max(Date.now(), triageStartedAt + 1) + deliveredCount
   const byId = new Map(seed.map((m) => [m.id, m]))
   // Mailsy's own parking label: the emulated snooze writes it plus INBOX
   // removal (main's snooze module), and it is a real Gmail-side user label,
@@ -583,6 +610,35 @@
     }
   }
 
+  function triageRows(group, threadId) {
+    const threads = new Map()
+    const now = Date.now()
+    const at = (message) => message.internalDate ?? Date.parse(message.date)
+    for (const message of seed) {
+      if (threadId && message.threadId !== threadId) continue
+      if (message.labelIds?.some((label) => ['TRASH', 'SPAM', 'DRAFT'].includes(label))) continue
+      if (!threads.has(message.threadId)) threads.set(message.threadId, [])
+      threads.get(message.threadId).push(message)
+    }
+    return Array.from(threads, ([id, messages]) => {
+      const labels = new Set(messages.flatMap((message) => message.labelIds ?? []))
+      const latest = messages.reduce((last, message) => at(message) >= at(last) ? message : last)
+      const move = triageMoves.get(id)
+      const waitingUntil = at(latest) + 30 * day
+      const inInbox = labels.has('INBOX')
+      const actual = labels.has(MAILSY_SNOOZE_LABEL) || labels.has('SNOOZED') ? 'Snoozed'
+        : move && at(latest) <= move.at && (move.group === 'Settled' || inInbox) ? move.group
+        : inInbox && at(latest) <= triageStartedAt && initialUnread.has(id) ? 'Open'
+        : latest.labelIds?.includes('SENT') ? (waitingUntil > now ? 'Waiting' : 'Settled')
+        : inInbox && at(latest) > triageStartedAt ? 'Open' : 'Settled'
+      if (group && actual !== group) return null
+      const row = threadRowOf(messages)
+      if (!group) row.triageGroup = actual
+      if (actual === 'Waiting') row.waitingUntil = waitingUntil
+      return row
+    }).filter(Boolean)
+  }
+
   // Minimal Gmail-style query support: plain text and selected label predicates.
   function matches(m, q) {
     if (!q || !q.trim()) return true
@@ -646,6 +702,7 @@
     },
     listFolder: async (options = {}) => {
       ensureSignedIn()
+      if (options.triageGroup) return pageSlice(triageRows(options.triageGroup), options)
       const q = options.q || ''
       const folder = options.folder || 'inbox'
       // Drafts stay one row per draft message (the real boundary enumerates
@@ -996,6 +1053,12 @@
         }
         target.labelIds = labelIds
       }
+      if (request.kind === 'thread') {
+        if (request.settle) triageMoves.set(request.id, { group: 'Settled', at: fixtureNow() })
+        else if (request.addLabelIds?.includes('INBOX')) {
+          triageMoves.set(request.id, { group: 'Open', at: fixtureNow() })
+        }
+      }
       mods.push({ ...request })
     }
   }
@@ -1050,6 +1113,7 @@
       throw new Error('Thread ID is required')
     }
     applyThreadLabels(threadId, ['INBOX'], [MAILSY_SNOOZE_LABEL])
+    triageMoves.set(threadId, { group: 'Open', at: fixtureNow() })
     snoozeSchedule.delete(threadId)
     mods.push({ kind: 'thread', id: threadId, addLabelIds: ['INBOX'], removeLabelIds: [MAILSY_SNOOZE_LABEL] })
   }
@@ -1061,6 +1125,7 @@
       if (restoreAt > Date.now()) continue
       try {
         applyThreadLabels(threadId, ['INBOX'], [MAILSY_SNOOZE_LABEL])
+        triageMoves.set(threadId, { group: 'Open', at: fixtureNow() })
         restored++
         mods.push({
           kind: 'thread',
@@ -1205,6 +1270,7 @@
       from: from || 'Sweep Wire <news@delivered.example>',
       subject: subject || `Delivered mid-session ${n}`,
       date: 'Tue, 20 Oct 2026 12:00:00 +0000',
+      internalDate: fixtureNow(),
       snippet: snippet || 'Fresh mail the sweep pushed between folds.',
       to: 'me@example.com',
       cc: '',
@@ -1224,7 +1290,7 @@
     const delta = {
       kind: 'delta',
       historyId: `mock-cursor-${n}`,
-      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
+      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, triageGroup: triageRows(null, message.threadId)[0]?.triageGroup ?? null, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
       deletedThreadIds: []
     }
     return { delta, subject: message.subject }

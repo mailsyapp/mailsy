@@ -6,6 +6,7 @@ import type {
   EmailDetail as EmailDetailData,
   ThreadPage,
   MailFolder,
+  ListFolderOptions,
   MailLabel
 } from '../../shared/types'
 import { EmailDetail } from './components/EmailDetail'
@@ -214,7 +215,12 @@ function App(): React.JSX.Element {
     opened?.query !== committedQuery && cachedSearchPage
       ? cachedSearchPage.threads
       : showTriage
-        ? [...triage.groups.Snoozed.rows, ...displayedThreads, ...triage.groups.Settled.rows]
+        ? [
+            ...triage.groups.Snoozed.rows,
+            ...displayedThreads,
+            ...triage.groups.Waiting.rows,
+            ...triage.groups.Settled.rows
+          ]
         : displayedThreads
   const selectedThread =
     selectionRows.find((e) => listRowKey(e) === selectedKey) ??
@@ -359,14 +365,12 @@ function App(): React.JSX.Element {
       triage.move(threadId, 'Settled', { ...row, inInbox: false, snoozedByMailsy: false })
     } else if (action === 'snooze') {
       triage.move(threadId, 'Snoozed', { ...row, inInbox: false, snoozedByMailsy: true })
+    } else if (action === 'unsnooze') {
+      const restored = { ...row, inInbox: true, snoozedByMailsy: false }
+      triage.move(threadId)
+      setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== threadId)])
     } else {
       triage.move(threadId)
-      if (action === 'unsnooze') {
-        setThreads((prev) => [
-          { ...row, inInbox: true, snoozedByMailsy: false },
-          ...prev.filter((entry) => entry.id !== threadId)
-        ])
-      }
     }
   }
 
@@ -417,7 +421,12 @@ function App(): React.JSX.Element {
         if (row.snoozedByMailsy) await window.api.restoreThread(row.id)
         else await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['INBOX'] })
       } else {
-        await window.api.modifyLabels({ kind: 'thread', id: row.id, removeLabelIds: ['INBOX'] })
+        await window.api.modifyLabels({
+          kind: 'thread',
+          id: row.id,
+          removeLabelIds: ['INBOX'],
+          settle: true
+        })
       }
       if (session.aborted) return
       setError(null)
@@ -661,6 +670,7 @@ function App(): React.JSX.Element {
               pageToken,
               ...(skipRowIds ? { skipRowIds } : {}),
               folder: activeFolder,
+              ...(activeFolder === 'inbox' && !committedQuery ? { triageGroup: 'Open' } : {}),
               ...(activeLabel ? { userLabelId: activeLabel.id } : {}),
               ...(committedQuery ? { q: committedQuery } : {})
             })
@@ -726,9 +736,10 @@ function App(): React.JSX.Element {
     if (!quiet) setError(null)
     if (mode === 'load') closeEmail()
     const invalidCursor = invalidCursorRef.current
-    const options = {
+    const options: ListFolderOptions = {
       maxResults: committedQuery ? SEARCH_PAGE_SIZE : LIST_PAGE_SIZE,
       folder: activeFolder,
+      ...(activeFolder === 'inbox' && !committedQuery ? { triageGroup: 'Open' } : {}),
       ...(activeLabel ? { userLabelId: activeLabel.id } : {}),
       ...(committedQuery ? { q: committedQuery } : {})
     }
@@ -909,9 +920,20 @@ function App(): React.JSX.Element {
       if (result.threads.length > 0 || result.deletedThreadIds.length > 0) loadFirstPage('sync')
       return
     }
+    const delta =
+      activeFolder === 'inbox'
+        ? {
+            ...result,
+            threads: result.threads.map((row) =>
+              row.triageGroup !== undefined && row.triageGroup !== 'Open'
+                ? { ...row, labelIds: row.labelIds.filter((label) => label !== 'INBOX') }
+                : row
+            )
+          }
+        : result
     const departingIds = new Set([
       ...result.deletedThreadIds,
-      ...result.threads.filter((row) => !row.labelIds.includes(viewLabel)).map((row) => row.id)
+      ...delta.threads.filter((row) => !row.labelIds.includes(viewLabel)).map((row) => row.id)
     ])
     if (
       departingIds.size > 0 &&
@@ -923,7 +945,7 @@ function App(): React.JSX.Element {
     }
     setThreads(
       (prev) =>
-        applyMailDelta(prev, result, {
+        applyMailDelta(prev, delta, {
           labelId: viewLabel,
           isSearchActive: false
         }) ?? prev
@@ -1044,18 +1066,15 @@ function App(): React.JSX.Element {
   }
   const snoozed = triage.groups.Snoozed.rows
   const snoozedIds = new Set(snoozed.map((row) => row.id))
-  const inboxRows = displayedThreads.filter((row) => !snoozedIds.has(row.id))
-  const inboxIds = new Set(inboxRows.map((row) => row.id))
-  const open = inboxRows.filter((row) => !row.lastMessageSent)
-  const waiting = inboxRows.filter((row) => row.lastMessageSent)
-  const settled = triage.groups.Settled.rows.filter(
-    (row) => !inboxIds.has(row.id) && !snoozedIds.has(row.id)
-  )
+  const open = displayedThreads.filter((row) => !snoozedIds.has(row.id))
+  const waiting = triage.groups.Waiting.rows.filter((row) => !snoozedIds.has(row.id))
+  const unsettledIds = new Set([...snoozed, ...open, ...waiting].map((row) => row.id))
+  const settled = triage.groups.Settled.rows.filter((row) => !unsettledIds.has(row.id))
   const detailFolder =
     showTriage && selectedThread
       ? snoozedIds.has(selectedThread.id)
         ? 'snoozed'
-        : inboxIds.has(selectedThread.id)
+        : selectedThread.inInbox
           ? 'inbox'
           : 'all'
       : activeFolder
@@ -1187,6 +1206,7 @@ function App(): React.JSX.Element {
                 <TriageSection
                   name="Open"
                   count={open.length}
+                  partial={typeof nextPageToken === 'string'}
                   loading={searching || loadingMore}
                   loadingMore={loadingMore}
                   more={typeof nextPageToken === 'string' ? loadMore : undefined}
@@ -1194,22 +1214,24 @@ function App(): React.JSX.Element {
                   {open.map((row) => renderMailRow(row, 'inbox', true))}
                 </TriageSection>
                 <div ref={sentinelRef} aria-hidden="true" />
-                <TriageSection name="Waiting" count={waiting.length} loading={searching}>
-                  {waiting.map((row) => renderMailRow(row, 'inbox', true))}
-                </TriageSection>
-                {(['Snoozed', 'Settled'] as const).map((name) => {
+                {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
                   const { loading, nextPageToken } = triage.groups[name]
-                  const rows = name === 'Snoozed' ? snoozed : settled
+                  const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
                   return (
                     <TriageSection
                       key={name}
                       name={name}
                       count={rows.length}
+                      partial={nextPageToken !== null}
                       loading={loading}
                       more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
                     >
                       {rows.map((row) =>
-                        renderMailRow(row, name === 'Snoozed' ? 'snoozed' : 'all', true)
+                        renderMailRow(
+                          row,
+                          name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
+                          true
+                        )
                       )}
                     </TriageSection>
                   )
