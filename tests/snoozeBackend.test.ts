@@ -134,6 +134,22 @@ test('a stale wake cannot undo an archive even if its tombstone was not saved', 
   assert.deepEqual(io.reopen().due(200), [])
 })
 
+test('a due wake restores the thread even when the parking label was deleted', async () => {
+  const io = disk({ thread: 100 })
+  const store = io.reopen()
+  const restores: string[] = []
+  for (const [id] of store.due(200)) {
+    assert.equal(
+      await store.wake(id, null, async () => {
+        restores.push(id)
+      }),
+      true
+    )
+  }
+  assert.deepEqual(restores, ['thread'])
+  assert.deepEqual(io.reopen().due(200), [])
+})
+
 test('legacy schedules migrate and persisted tombstones never wake', () => {
   const store = disk({
     legacy: 100,

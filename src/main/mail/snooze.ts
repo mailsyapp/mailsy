@@ -180,15 +180,18 @@ async function sweepSchedule(): Promise<number> {
       try {
         const woke = await store.wake(
           threadId,
-          async () => {
-            if (!labelId) return false
-            const { data } = await withQuotaRetry(
-              () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
-              session
-            )
-            if (session !== getMailSession()) throw new Error('Mail session changed')
-            return data.messages?.some((message) => message.labelIds?.includes(labelId)) ?? false
-          },
+          labelId
+            ? async () => {
+                const { data } = await withQuotaRetry(
+                  () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
+                  session
+                )
+                if (session !== getMailSession()) throw new Error('Mail session changed')
+                return (
+                  data.messages?.some((message) => message.labelIds?.includes(labelId)) ?? false
+                )
+              }
+            : null,
           () => restoreLabels(threadId, labelId, session)
         )
         if (woke) restored++

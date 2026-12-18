@@ -99,10 +99,10 @@ export class SnoozeSchedule {
 
   async wake(
     id: string,
-    isParked: () => Promise<boolean>,
+    isParked: (() => Promise<boolean>) | null,
     restore: () => Promise<void>
   ): Promise<boolean> {
-    const parked = await isParked()
+    const parked = isParked === null || (await isParked())
     if (parked) await restore()
     this.forget(id)
     return parked
