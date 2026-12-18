@@ -4164,7 +4164,127 @@ try {
     const group = (name) => inbox.getByRole('region', { name, exact: true })
     const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
     const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
+    const settledToggle = inbox.getByRole('button', { name: 'Toggle Settled', exact: true })
     const target = thread('Open', 'Launch checklist')
+    if (!EXECUTABLE) {
+      const reader = page.getByRole('region', { name: 'Email content' })
+      const first = 'Historical unread inbox'
+      const next = 'Next reader conversation'
+      const firstHeading = reader.getByRole('heading', { name: first, exact: true })
+      await firstHeading.waitFor()
+      assert(await settledToggle.getAttribute('aria-expanded') === 'false' &&
+        (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) === 'Toggle Settled',
+        'Settled is last and starts collapsed; the first Open conversation is already selected',
+        'incorrect initial section order, collapse or selection')
+      await page.setViewportSize({ width: 1440, height: 760 })
+      const subject = thread('Open', first).locator('.mail-row-subject')
+      const geometry = () => subject.evaluate((el) => {
+        const { x, width } = el.getBoundingClientRect()
+        const list = el.closest('.sidebar-scroll')
+        return { x, width, scrolls: list.scrollHeight > list.clientHeight }
+      })
+      const before = await geometry()
+      await snapshot(page, 'v3-sidebar')
+      await settledToggle.click()
+      await thread('Settled', 'Launch checklist').waitFor()
+      const after = await geometry()
+      await snapshot(page, 'v3-sidebar-expanded')
+      assert(!before.scrolls && after.scrolls && before.x === after.x && before.width === after.width,
+        'opening Settled adds a scrollbar without shifting or narrowing the Open subject',
+        `subject moved when the scroller changed: ${JSON.stringify({ before, after })}`)
+      await settledToggle.click()
+      await page.getByRole('button', { name: 'Refresh mail' }).hover()
+      await page.getByRole('tooltip').filter({ hasText: 'Refresh mail' }).waitFor()
+      await snapshot(page, 'v3-tooltip')
+      await page.keyboard.press('Escape')
+      await page.getByRole('tooltip').waitFor({ state: 'hidden' })
+
+      const frame = reader.frameLocator('iframe').first()
+      const pane = frame.locator('body')
+      await pane.evaluate((body) => {
+        body.insertAdjacentHTML('afterbegin',
+          '<div id="wide-mail" style="overflow-x:auto"><table><tr><td style="min-width:3000px">Wide email table</td></tr></table></div>')
+      })
+      const wideMail = frame.locator('#wide-mail')
+      await wideMail.hover()
+      await page.mouse.wheel(165, 0)
+      await page.waitForFunction(() => document.querySelector('.email-content iframe')
+        ?.contentDocument?.querySelector('#wide-mail')?.scrollLeft > 0)
+      assert(await firstHeading.isVisible() && await reader.locator('.swipe-reveal').count() === 0,
+        'horizontal wheel scrolls a wide email table instead of triaging it',
+        'table scrolling started a reader swipe')
+      await wideMail.evaluate((el) => el.remove())
+      await page.setViewportSize({ width: 1440, height: 290 })
+      await pane.hover()
+      await page.mouse.wheel(0, 200)
+      await page.waitForFunction(() => document.querySelector('.email-content').scrollTop > 0)
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'vertical wheel still scrolls the reader normally', 'vertical scrolling started a reader swipe')
+      await page.setViewportSize({ width: 1440, height: 760 })
+      await reader.evaluate((el) => el.scrollTo(0, 0))
+
+      await page.evaluate((subject) => {
+        window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
+      }, next)
+      await thread('Open', next).waitFor()
+      const header = reader.getByLabel('Conversation swipe controls')
+      const dragReader = async (distance) => {
+        const { x, y, width, height } = await header.boundingBox()
+        await page.mouse.move(x + width / 2, y + height / 2)
+        await page.mouse.down()
+        await page.mouse.move(x + width / 2 + distance, y + height / 2, { steps: 6 })
+      }
+      await dragReader(-30)
+      await page.mouse.up()
+      await firstHeading.waitFor()
+      assert(await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
+        'a short reader swipe returns without moving the conversation', 'short reader swipe wrote to Gmail')
+
+      await dragReader(155)
+      await reader.locator('.swipe-reveal.settle.armed').waitFor()
+      await snapshot(page, 'v3-reader-mid-settle')
+      await page.mouse.up()
+      await reader.getByRole('heading', { name: next, exact: true }).waitFor()
+      assert(await reader.locator('.reader-enter.settle').count() === 1,
+        'reader settle slides in the next conversation with the sidebar open', 'reader did not advance with a slide')
+      await reader.locator('.reader-enter').evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished)))
+      await snapshot(page, 'v3-reader-next')
+      await dragReader(-155)
+      await reader.locator('.swipe-reveal.snooze.armed').waitFor()
+      assert(await reader.getByRole('heading', { name: next, exact: true }).evaluate((heading) => {
+        const range = document.createRange()
+        range.selectNodeContents(heading)
+        return range.getBoundingClientRect().left >= heading.closest('.reader-swipe').getBoundingClientRect().left
+      }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
+      await snapshot(page, 'v3-reader-mid-snooze')
+      await page.mouse.up()
+      const picker = page.getByRole('dialog', { name: 'Snooze until' })
+      await picker.waitFor()
+      await page.keyboard.press('Escape')
+      await picker.waitFor({ state: 'hidden' })
+      const mailBody = reader.frameLocator('iframe').first().locator('body')
+      await mailBody.hover()
+      await page.mouse.wheel(155, 0)
+      await picker.waitFor()
+      await page.keyboard.press('Escape')
+      await picker.waitFor({ state: 'hidden' })
+      await header.press('Shift+ArrowLeft')
+      await picker.waitFor()
+      await page.keyboard.press('1')
+      await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
+      await thread('Snoozed', next).waitFor()
+      await page.keyboard.press('Escape')
+      await snapshot(page, 'v3-reader-caught-up')
+      assert(true, 'the reader supports pointer, body wheel and keyboard snooze, cancel, and a caught-up state', '')
+      await settledToggle.click()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.setViewportSize({ width: 1440, height: 1240 })
+      assert(await settledToggle.getAttribute('aria-expanded') === 'true',
+        'Settled remembers an explicit expansion across launches', 'the Settled expansion was not saved')
+    } else if (await settledToggle.getAttribute('aria-expanded') !== 'true') {
+      await settledToggle.click()
+    }
     if (!EXECUTABLE) {
       for (const [name, subject] of [
         ['Open', 'Historical unread inbox'],

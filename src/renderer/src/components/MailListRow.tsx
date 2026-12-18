@@ -4,7 +4,8 @@ import { AlarmClock, Check, Mail, MailOpen, Trash2, Undo2 } from 'lucide-react'
 import { useRef, type CSSProperties } from 'react'
 import type { MailFolder, ThreadSummary } from '../../../shared/types'
 import { listDateLabel, senderNameOf } from '../lib/format'
-import { useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
+import { SWIPE_SHORTCUTS, useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
+import { SwipeReveal } from './SwipeReveal'
 
 type MailListRowProps = {
   row: ThreadSummary
@@ -46,19 +47,7 @@ export function MailListRow({
       data-thread-id={row.id}
       className={`mail-row${unread ? ' unread' : ''}${selected ? ' selected' : ''}${swipe.enabled ? ' swipeable' : ''}`}
     >
-      {reveal && (
-        <span className={`swipe-reveal ${reveal}${armed ? ' armed' : ''}`} aria-hidden="true">
-          {reveal === 'settle' ? (
-            <>
-              <Check size={15} /> Settle
-            </>
-          ) : (
-            <>
-              Snooze <AlarmClock size={15} />
-            </>
-          )}
-        </span>
-      )}
+      {reveal && <SwipeReveal direction={reveal} armed={armed} />}
       <div
         className={`mail-row-surface${following ? ' following' : ''}`}
         style={offset ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
@@ -74,6 +63,13 @@ export function MailListRow({
           onPointerUp={swipe.onPointerUp}
           onPointerCancel={swipe.onPointerCancel}
           onLostPointerCapture={swipe.onPointerCancel}
+          onKeyDown={swipe.onKeyDown}
+          aria-keyshortcuts={
+            onSwipe &&
+            [canSettle && SWIPE_SHORTCUTS.settle, canSnooze && SWIPE_SHORTCUTS.snooze]
+              .filter(Boolean)
+              .join(' ')
+          }
           aria-current={selected ? 'true' : undefined}
           title={row.snippet || undefined}
         >
@@ -104,7 +100,7 @@ export function MailListRow({
               className="mail-row-action"
               onClick={() => void onSwipe('settle')}
               aria-label="Settle"
-              title="Settle"
+              data-tooltip="Settle · Swipe right or Shift+→ on the conversation"
             >
               <Check size={14} aria-hidden="true" />
             </button>
@@ -115,7 +111,7 @@ export function MailListRow({
               className="mail-row-action"
               onClick={() => void onSwipe('snooze')}
               aria-label="Snooze conversation"
-              title="Snooze"
+              data-tooltip="Snooze · Swipe left or Shift+← on the conversation"
             >
               <AlarmClock size={14} aria-hidden="true" />
             </button>
@@ -126,7 +122,7 @@ export function MailListRow({
               className="mail-row-action"
               onClick={() => onNotSpam(row)}
               aria-label="not spam"
-              title="Not spam"
+              data-tooltip="Not spam"
             >
               <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
             </button>
@@ -137,7 +133,7 @@ export function MailListRow({
               className="mail-row-action"
               onClick={() => onUnsnooze(row)}
               aria-label="unsnooze"
-              title="Unsnooze"
+              data-tooltip="Unsnooze"
             >
               <AlarmClock size={15} strokeWidth={1.8} aria-hidden="true" />
             </button>
@@ -148,7 +144,7 @@ export function MailListRow({
               className="mail-row-action"
               onClick={() => onDeleteDraft(row)}
               aria-label="delete draft"
-              title="Delete draft"
+              data-tooltip="Delete draft"
             >
               <Trash2 size={15} strokeWidth={1.8} aria-hidden="true" />
             </button>
@@ -159,7 +155,7 @@ export function MailListRow({
                 className="mail-row-action"
                 onClick={() => onReadToggle(row)}
                 aria-label={unread ? 'mark read' : 'mark unread'}
-                title={unread ? 'Mark read' : 'Mark unread'}
+                data-tooltip={unread ? 'Mark read' : 'Mark unread'}
               >
                 {unread ? (
                   <MailOpen size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -171,7 +167,7 @@ export function MailListRow({
                 type="button"
                 className={`mail-row-action star-toggle${row.starred ? ' starred' : ''}`}
                 onClick={() => onStarToggle(row)}
-                title={row.starred ? 'Unstar' : 'Star'}
+                data-tooltip={row.starred ? 'Unstar' : 'Star'}
                 aria-label={row.starred ? 'Unstar' : 'Star'}
                 aria-pressed={row.starred}
               >

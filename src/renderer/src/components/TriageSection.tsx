@@ -26,7 +26,14 @@ export function TriageSection({
   loadingMore?: boolean
 }): React.JSX.Element {
   const id = useId()
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(() => {
+    if (name !== 'Settled') return true
+    try {
+      return localStorage.getItem('mailsy.settled-expanded') === 'true'
+    } catch {
+      return false
+    }
+  })
   const { Icon, empty } = GROUPS[name]
   return (
     <section className="triage-section" aria-label={name}>
@@ -38,7 +45,17 @@ export function TriageSection({
           aria-expanded={expanded}
           aria-controls={id}
           aria-describedby={`${id}-count`}
-          onClick={() => setExpanded(!expanded)}
+          data-tooltip={`${expanded ? 'Collapse' : 'Expand'} ${name}`}
+          onClick={() => {
+            setExpanded(!expanded)
+            if (name === 'Settled') {
+              try {
+                localStorage.setItem('mailsy.settled-expanded', String(!expanded))
+              } catch {
+                return
+              }
+            }
+          }}
         >
           <ChevronDown size={12} className="triage-chevron" aria-hidden="true" />
           <Icon size={15} aria-hidden="true" />
