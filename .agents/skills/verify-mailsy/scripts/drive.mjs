@@ -425,9 +425,11 @@ async function signInWithPendingMail(page) {
   await page.evaluate(() => {
     const subjects = Array.from({ length: 32 }, (_, i) => `New account ${i + 1}`)
     const rows = subjects.map((subject) => window.__deliverMail({ subject }).delta.threads[0])
-    ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => options.pageToken
-      ? { threads: rows.slice(30), nextPageToken: null }
-      : { threads: rows.slice(0, 30), nextPageToken: '30' }
+    ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => options.folder !== 'inbox'
+      ? { threads: [], nextPageToken: null }
+      : options.pageToken
+        ? { threads: rows.slice(30), nextPageToken: null }
+        : { threads: rows.slice(0, 30), nextPageToken: '30' }
   })
   await page.getByRole('button', { name: 'Sign in with Google' }).click()
   const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
@@ -800,7 +802,7 @@ try {
         window.__searchCalls = []
         const listFolder = (window.__packagedFixtureApi ?? window.api).listFolder
         ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => {
-          if (options?.q) window.__searchCalls.push(options.q)
+          if (options?.q && options.folder === 'inbox') window.__searchCalls.push(options.q)
           return listFolder(options)
         }
       })
@@ -2759,6 +2761,7 @@ try {
   })
   journeys.set('archive', async () => {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     const content = page.getByRole('region', { name: 'Email content' })
     await page.getByText('Deploy window', { exact: true }).first().click()
@@ -2768,11 +2771,11 @@ try {
     await content.getByRole('button', { name: 'archive', exact: true }).click()
     // Both rows of the thread are removed together by App's thread filter,
     // so the exact subject match leaving the list is the archive proof.
-    await inbox
+    await open
       .getByText('Deploy window', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
-    const retired = await inbox.getByText('Deploy window', { exact: true }).count()
+    const retired = await open.getByText('Deploy window', { exact: true }).count()
     assert(retired === 0, 'Deploy window rows left the inbox list', 'thread rows still listed')
     await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
     assert(true, 'detail pane closed after archive', 'detail pane stayed open')
@@ -2791,8 +2794,7 @@ try {
     await page.getByRole('complementary', { name: 'Drafts' }).waitFor({ timeout: 10000 })
     await page.getByRole('button', { name: 'Inbox' }).click()
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    const afterRefetch = await page
-      .getByRole('complementary', { name: 'Inbox' })
+    const afterRefetch = await open
       .getByText('Deploy window', { exact: true })
       .count()
     assert(afterRefetch === 0, 'refetched inbox still hides the archived thread', 'archived thread reappeared after refetch')
@@ -2917,11 +2919,12 @@ try {
     // lives in Inbox details only, and All Mail exists to surface rows the
     // Inbox has dropped.
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     await page.getByText('Deploy window', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Deploy window' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'archive', exact: true }).click()
-    await inbox
+    await open
       .getByText('Deploy window', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
@@ -2954,7 +2957,7 @@ try {
     await page.getByRole('button', { name: 'Inbox' }).click()
     await inbox.waitFor({ timeout: 10000 })
     assert(
-      (await inbox.getByText('Deploy window', { exact: true }).count()) === 0,
+      (await open.getByText('Deploy window', { exact: true }).count()) === 0,
       'refetched Inbox still hides the archived thread',
       'archived thread reappeared in Inbox'
     )
@@ -3509,6 +3512,7 @@ try {
     // the Inbox. The mock holds the schedule; the clock makes the wake
     // deterministic without waiting real 24-hour presets out.
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     const content = page.getByRole('region', { name: 'Email content' })
     // Park from the detail pane through the Tomorrow preset.
@@ -3521,7 +3525,7 @@ try {
       'preset choices did not open'
     )
     await content.getByRole('button', { name: 'Tomorrow', exact: true }).click()
-    await inbox
+    await open
       .getByText('Launch checklist', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
@@ -3671,7 +3675,7 @@ try {
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
     await content.getByRole('button', { name: 'Next week', exact: true }).click()
-    await inbox
+    await open
       .getByText('Q3 budget draft', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
@@ -3706,7 +3710,7 @@ try {
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
     await content.getByRole('button', { name: 'Later this week', exact: true }).click()
-    await inbox
+    await open
       .getByText('Launch checklist', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
@@ -3962,6 +3966,102 @@ try {
     assert(clearedWeight === '400', `read row is normal weight again (${clearedWeight})`, 'row kept the bold weight after read')
     await snapshot(page, 'unread-bold')
     return 'unread-bold'
+  })
+  journeys.set('triage-sidebar', async () => {
+    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 1180 })
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    const group = (name) => inbox.getByRole('region', { name, exact: true })
+    const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
+    const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
+    const target = thread('Open', 'Launch checklist')
+    await target.waitFor()
+    await group('Waiting').getByText('No conversations waiting for a reply').waitFor()
+    await toggle.click()
+    await target.waitFor({ state: 'hidden' })
+    await toggle.click()
+    await target.waitFor()
+    assert(true, 'an empty group explains itself and Open collapses and expands', '')
+
+    async function pointerSwipe(row, distance, capture) {
+      const button = row.locator('.mail-row-main')
+      await button.scrollIntoViewIfNeeded()
+      const { x, y, width, height } = await button.boundingBox()
+      const startX = x + width / 2
+      const startY = y + height / 2
+      await page.mouse.move(startX, startY)
+      await page.mouse.down()
+      await page.mouse.move(startX + distance, startY, { steps: 6 })
+      if (capture) {
+        await row.locator('.swipe-reveal.settle').waitFor()
+        await snapshot(page, capture)
+      }
+      await page.mouse.up()
+    }
+
+    await pointerSwipe(target, 73, 'triage-mid-swipe')
+    await page.waitForFunction(() => !document.querySelector('.mail-row-surface.following'))
+    assert((await page.evaluate(() => window.__mods.length)) === 0, 'a short drag cancels without a mail write', 'short drag modified a thread')
+
+    await pointerSwipe(target, 110)
+    const settled = thread('Settled', 'Launch checklist')
+    await settled.waitFor()
+    await target.waitFor({ state: 'detached' })
+    const mods = await page.evaluate(() => window.__mods)
+    assert(mods.some((entry) => entry.id === 'thread-launch' && entry.removeLabelIds?.includes('INBOX')), 'pointer swipe right archives and moves Open → Settled', 'settling did not archive')
+
+    await settled.locator('.mail-row-main').hover()
+    await page.mouse.wheel(125, 0)
+    const picker = page.getByRole('dialog', { name: 'Snooze until' })
+    await picker.waitFor()
+    await page.keyboard.press('Escape')
+    await picker.waitFor({ state: 'detached' })
+    await settled.locator('.mail-row-main').hover()
+    await page.mouse.wheel(125, 0)
+    await picker.getByRole('button', { name: 'Tomorrow', exact: true }).click()
+    const snoozed = thread('Snoozed', 'Launch checklist')
+    await snoozed.waitFor()
+    await settled.waitFor({ state: 'detached' })
+    assert(await page.evaluate(() => window.__snoozeSchedule.has('thread-launch')), 'trackpad swipe left opens presets, Escape cancels, and choosing Tomorrow moves Settled → Snoozed', 'snooze schedule missing')
+    await snoozed.getByRole('button', { name: 'unsnooze' }).focus()
+    await page.keyboard.press('Enter')
+    await target.waitFor()
+    await snoozed.waitFor({ state: 'detached' })
+    assert(true, 'keyboard-accessible unsnooze moves Snoozed → Open', '')
+
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({ subject: 'Re: Launch checklist', threadId: 'thread-launch', labelIds: ['SENT'] })
+      window.__pushSync(delta)
+    })
+    const waitingLaunch = thread('Waiting', 'Launch checklist')
+    await waitingLaunch.waitFor()
+    await target.waitFor({ state: 'detached' })
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({ subject: 'Re: Launch checklist', threadId: 'thread-launch' })
+      window.__pushSync(delta)
+    })
+    await target.waitFor()
+    await waitingLaunch.waitFor({ state: 'detached' })
+    assert(true, 'a sent reply moves Open → Waiting and an inbound reply moves Waiting → Open', '')
+
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({ subject: 'Awaiting a reply', labelIds: ['INBOX', 'SENT'] })
+      window.__pushSync(delta)
+    })
+    const waiting = thread('Waiting', 'Awaiting a reply')
+    await waiting.locator('.mail-row-main').hover()
+    await page.mouse.wheel(-125, 0)
+    await thread('Settled', 'Awaiting a reply').waitFor()
+    await waiting.waitFor({ state: 'detached' })
+    assert(true, 'trackpad swipe right moves Waiting → Settled', '')
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({ subject: 'Review request sent', labelIds: ['INBOX', 'SENT'] })
+      window.__pushSync(delta)
+    })
+    await thread('Waiting', 'Review request sent').waitFor()
+    await page.getByRole('button', { name: 'Back to top', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.sidebar-scroll')?.scrollTop === 0)
+    await snapshot(page, 'triage-sidebar')
+    return 'triage-sidebar'
   })
   journeys.set('sidebar', async () => {
     // The folder rail: every affordance renders once and opens its view.
@@ -4393,7 +4493,7 @@ try {
     assert(true, 'a pushed reset re-folds the first page with its new mail', 'pushed reset did not re-fold')
 
     const firstPageSize = 30
-    const rows = inbox.getByRole('listitem')
+    const rows = inbox.getByRole('region', { name: 'Open', exact: true }).getByRole('listitem')
     const loadMore = inbox.getByRole('button', { name: 'Load more', exact: true })
     const remaining = firstPageSize - (await rows.count())
     assert(remaining > 0, 'the starting inbox fits on one page', 'fixtures already fill the first page')
@@ -4527,7 +4627,8 @@ try {
   })
   journeys.set('pagination', async () => {
     const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
-    const rows = inbox.getByRole('listitem')
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
+    const rows = open.getByRole('listitem')
     const loadMore = inbox.getByRole('button', { name: 'Load more', exact: true })
     await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
     const firstPageSize = 30
@@ -4544,6 +4645,7 @@ try {
       const listFolder = (window.__packagedFixtureApi ?? window.api).listFolder
       window.__paginationRequests = []
       ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => {
+        if (options.folder !== 'inbox') return listFolder(options)
         window.__paginationRequests.push(options)
         const result = await listFolder(options)
         if (window.__paginationRequests.length === 1) {
@@ -4578,7 +4680,7 @@ try {
     const content = page.getByRole('region', { name: 'Email content' })
     for (const [number, action] of [[31, 'archive'], [32, 'delete']]) {
       const subject = `Paging thread ${number}`
-      const row = inbox.getByRole('button').filter({
+      const row = open.getByRole('button').filter({
         has: page.getByText(subject, { exact: true })
       })
       // Avoid scrolling the list or triggering its pagination sentinel.
@@ -4591,7 +4693,7 @@ try {
     await activateLoadMore(page, inbox)
     await inbox.getByText(`Paging thread ${deliveries}`, { exact: true }).waitFor({ timeout: 5000 })
     for (let i = 1; i <= deliveries; i++) {
-      const count = await inbox.getByText(`Paging thread ${i}`, { exact: true }).count()
+      const count = await open.getByText(`Paging thread ${i}`, { exact: true }).count()
       if (count !== (i === 31 || i === 32 ? 0 : 1)) {
         throw new Error(`ASSERT: wrong occurrence count for Paging thread ${i}: ${count}`)
       }
@@ -4717,7 +4819,7 @@ try {
       }
     })
     await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-    const archivedWhilePaging = inbox.getByText('Launch checklist', { exact: true })
+    const archivedWhilePaging = open.getByText('Launch checklist', { exact: true })
     await archivedWhilePaging.waitFor({ timeout: 5000 })
     const pageControl = loadMore.or(inbox.getByText('Loading more...', { exact: true }))
     if (await pageControl.evaluate((el) => el.tagName === 'BUTTON', undefined, { timeout: 5000 })) {
@@ -5299,14 +5401,15 @@ try {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
-    const rows = page.locator('.emails > li')
+    const openRows = '.triage-section[aria-label="Open"] .emails > li'
+    const rows = page.locator(openRows)
 
     await page.evaluate(() => {
       window.__queries = []
       const api = window.__packagedFixtureApi ?? window.api
       const listFolder = api.listFolder
       api.listFolder = (options = {}) => {
-        if (options.q) window.__queries.push(options.q)
+        if (options.q && options.folder === 'inbox') window.__queries.push(options.q)
         return listFolder(options)
       }
     })
@@ -5340,8 +5443,8 @@ try {
     await page.getByRole('complementary', { name: 'Starred' }).waitFor({ timeout: 10000 })
     await folders.getByRole('button', { name: 'Inbox', exact: true }).click()
     await page.waitForFunction(
-      (count) => document.querySelectorAll('.emails > li').length > count,
-      before,
+      ({ selector, count }) => document.querySelectorAll(selector).length > count,
+      { selector: openRows, count: before },
       { timeout: 10000 }
     )
     const firstPage = await rows.count()
@@ -5352,8 +5455,8 @@ try {
     )
     await rows.last().scrollIntoViewIfNeeded()
     await page.waitForFunction(
-      (total) => document.querySelectorAll('.emails > li').length === total,
-      before + 45,
+      ({ selector, total }) => document.querySelectorAll(selector).length === total,
+      { selector: openRows, total: before + 45 },
       { timeout: 10000 }
     )
     await inbox.getByText('Backlog mail 45', { exact: true }).first().waitFor({ timeout: 10000 })

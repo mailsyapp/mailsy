@@ -61,6 +61,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
 - [Folder rail](./sidebar.md) covers the rail's thirteen folder affordances: one each, the labels surface hidden in the default view, and folder clicks opening their views.
+- [Triage sidebar](./triage-sidebar.md) covers the four Inbox groups, pointer and trackpad swipes, the snooze picker, and thread movement between groups.
 - [Expanded sidebar](./sidebar-expanded.md) covers the rail's collapse/expand control: a drawer that opens over the mail (the list never moves), named rows and the re-exposed Labels section while expanded, collapsing on any selection, and a clean round trip.
 - [User labels](./labels.md) covers the open thread's `Labels` menu apply/remove with a refetch round trip, and the rail labels surface hidden in the default view.
 - [Delete draft](./delete-draft.md) covers the draft-row delete affordance and the confirm gate around the boundary call.

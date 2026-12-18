@@ -64,6 +64,8 @@ export interface ThreadSummary {
   draftId?: string
   hasDraft?: boolean
   snoozedByMailsy?: boolean
+  inInbox?: boolean
+  lastMessageSent?: boolean
 }
 export interface ListFolderOptions {
   maxResults?: number

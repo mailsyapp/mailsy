@@ -34,7 +34,7 @@ type EmailDetailProps = {
   folder: MailFolder
   labels: MailLabel[]
   sessionSignal: AbortSignal
-  onThreadRemoved: (threadId: string) => void
+  onThreadRemoved: (threadId: string, action?: 'settle' | 'snooze' | 'unsnooze') => void
   onThreadReadChanged: (threadId: string, unread: boolean) => void
   onThreadStarChanged: (threadId: string, starred: boolean) => void
   onThreadLabelChanged: (threadId: string, labelId: string, applied: boolean) => void
@@ -293,7 +293,7 @@ export function EmailDetail({
         id: thread.id,
         removeLabelIds: ['INBOX']
       })
-      onThreadRemoved(thread.id)
+      onThreadRemoved(thread.id, 'settle')
     } catch (error) {
       setArchiveError(errorMessage(error))
     } finally {
@@ -349,7 +349,7 @@ export function EmailDetail({
       } else {
         await window.api.modifyLabels({ kind: 'thread', id: thread.id, addLabelIds: ['INBOX'] })
       }
-      onThreadRemoved(thread.id)
+      onThreadRemoved(thread.id, 'unsnooze')
     } catch (error) {
       setSnoozeError(errorMessage(error))
     } finally {
@@ -364,7 +364,7 @@ export function EmailDetail({
     setPickingSnooze(false)
     try {
       await window.api.snoozeThread(thread.id, restoreAt)
-      onThreadRemoved(thread.id)
+      onThreadRemoved(thread.id, 'snooze')
     } catch (error) {
       setSnoozeError(errorMessage(error))
     } finally {

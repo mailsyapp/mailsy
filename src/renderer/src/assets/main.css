@@ -1378,6 +1378,7 @@ button {
   padding: 2px 0 10px;
   scrollbar-color: var(--sidebar-line-strong) transparent;
   scrollbar-width: thin;
+  overscroll-behavior-x: contain;
 }
 
 .email-sidebar .user-label-heading {
@@ -1678,4 +1679,271 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: 2px 2px 0;
+}
+
+.triage-sections {
+  display: grid;
+  gap: 12px;
+  padding: 0 8px;
+}
+
+.triage-section h2 {
+  margin: 0 0 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.triage-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 9px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-ink-soft);
+  font: inherit;
+  text-align: left;
+}
+
+.triage-section-toggle:hover,
+.triage-more:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.triage-section-toggle svg,
+.triage-section-toggle small {
+  flex: none;
+  color: var(--sidebar-muted);
+}
+
+.triage-section-toggle small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.triage-chevron {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.triage-section-toggle[aria-expanded='false'] .triage-chevron {
+  transform: rotate(-90deg);
+}
+
+.triage-section p,
+.triage-more {
+  margin: 0;
+  padding: 4px 8px 5px 25px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.triage-more {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.mail-row-surface {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.triage-section .mail-row {
+  isolation: isolate;
+  overflow: hidden;
+  margin: 1px 0 1px 16px;
+  border-radius: 6px;
+}
+
+.triage-section .mail-row.selected::before {
+  display: none;
+}
+
+.triage-section .mail-row-surface {
+  background: var(--sidebar-bg);
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.triage-section .mail-row:hover .mail-row-surface,
+.triage-section .mail-row:focus-within .mail-row-surface {
+  background: #171717;
+}
+
+.triage-section .selected .mail-row-surface {
+  background: #222;
+}
+
+.triage-section .mail-row-surface.following {
+  transition: none;
+}
+
+.triage-section .mail-row-main {
+  grid-template-columns: 15px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 5px 8px;
+}
+
+.swipeable .mail-row-main {
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.triage-section .mail-row-mark {
+  width: 15px;
+  height: 17px;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+
+.triage-section .mail-row-mark::after {
+  top: -1px;
+  right: -2px;
+  width: 4px;
+  height: 4px;
+}
+
+.triage-section .mail-row-body {
+  gap: 1px;
+}
+
+.triage-section .mail-row-from {
+  font-size: 11px;
+}
+
+.triage-section .mail-row-actions {
+  position: absolute;
+  right: 3px;
+  gap: 0;
+  padding: 0 1px;
+  border-radius: 5px;
+  background: #171717;
+  opacity: 0;
+}
+
+.triage-section .mail-row:hover .mail-row-actions,
+.triage-section .mail-row:focus-within .mail-row-actions {
+  opacity: 1;
+}
+
+.triage-section .mail-row-action {
+  width: 23px;
+  height: 24px;
+}
+
+.swipe-reveal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: white;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.swipe-reveal.settle {
+  background: #236348;
+}
+
+.swipe-reveal.settle.armed {
+  background: #277f57;
+}
+
+.swipe-reveal.snooze {
+  justify-content: flex-end;
+  background: #4b427e;
+}
+
+.swipe-reveal.snooze.armed {
+  background: #6551a2;
+}
+
+.triage-swipe-hint {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 6px 7px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.triage-picker {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #171717;
+  color: #ededed;
+  box-shadow: 0 16px 56px #0005;
+}
+
+.triage-picker::backdrop {
+  background: #0d0d0d66;
+}
+
+.triage-picker header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.triage-picker h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+}
+
+.triage-picker p {
+  margin: 5px 0 13px;
+  overflow: hidden;
+  color: #a9a9a9;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.triage-picker button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.triage-picker header button {
+  display: grid;
+  padding: 4px;
+}
+
+.triage-picker > button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.triage-picker button:hover {
+  background: #282828;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .triage-chevron,
+  .triage-section .mail-row-surface {
+    transition: none;
+  }
 }

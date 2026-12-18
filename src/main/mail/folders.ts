@@ -169,6 +169,8 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
   )
   const skip = new Set(options.skipRowIds)
   const ids = (list.data.threads ?? []).flatMap((t) => (t.id && !skip.has(t.id) ? [t.id] : []))
+  const snoozeLabelId =
+    folder === 'all' && ids.length ? await resolveSnoozeLabelId(gmail, false) : null
   const threads = await mapWithConcurrency(
     ids,
     DETAIL_CONCURRENCY,
@@ -184,7 +186,7 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
         session
       )
       noteHistoryId(thread.data.historyId, session)
-      return threadToSummary(thread.data)
+      return threadToSummary(thread.data, snoozeLabelId ?? undefined)
     }
   )
   return { threads, nextPageToken: list.data.nextPageToken ?? null }

@@ -14,6 +14,9 @@ export function rowsEqual(a: ThreadSummary, b: ThreadSummary): boolean {
     a.starred === b.starred &&
     (a.draftId ?? null) === (b.draftId ?? null) &&
     a.hasDraft === b.hasDraft &&
+    a.inInbox === b.inInbox &&
+    a.lastMessageSent === b.lastMessageSent &&
+    a.snoozedByMailsy === b.snoozedByMailsy &&
     a.participants.join('\n') === b.participants.join('\n') &&
     a.messageIds.join('\n') === b.messageIds.join('\n')
   )

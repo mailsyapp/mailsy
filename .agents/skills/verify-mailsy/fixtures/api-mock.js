@@ -545,6 +545,8 @@
   function threadRowOf(messages) {
     const first = messages[0]
     const last = messages[messages.length - 1]
+    const thread = seed.filter((message) => message.threadId === last.threadId)
+    const latest = thread.findLast((message) => !(message.labelIds || []).includes('DRAFT'))
     const participants = []
     for (const m of messages) {
       if (m.from && !participants.includes(m.from)) participants.push(m.from)
@@ -557,7 +559,9 @@
       date: last.date || first.date || '',
       messageIds: messages.map((m) => m.id),
       unreadCount: messages.filter((m) => (m.labelIds || []).includes('UNREAD')).length,
-      starred: messages.some((m) => (m.labelIds || []).includes('STARRED'))
+      starred: messages.some((m) => (m.labelIds || []).includes('STARRED')),
+      inInbox: thread.some((m) => (m.labelIds || []).includes('INBOX')),
+      lastMessageSent: (latest?.labelIds || []).includes('SENT')
     }
     if (last.draftId) row.draftId = last.draftId
     if (messages.some((m) => (m.labelIds || []).includes(MAILSY_SNOOZE_LABEL))) {
@@ -590,6 +594,8 @@
         const inInbox = (m.labelIds ?? []).includes('INBOX')
         if (tok === 'in:inbox') return inInbox
         if (tok === '-in:inbox') return !inInbox
+        if (tok === '-in:snoozed') return !(m.labelIds ?? []).includes('SNOOZED')
+        if (tok === '-in:drafts') return !(m.labelIds ?? []).includes('DRAFT')
         if (tok === 'is:starred') return (m.labelIds ?? []).includes('STARRED')
         if (tok === 'is:unread') return (m.labelIds ?? []).includes('UNREAD')
         return hay.includes(tok)
@@ -1185,15 +1191,15 @@
     for (const listener of [...syncListeners]) listener(result)
   }
 
-  // Adds one single-message thread to the mailbox so a sweep has real
+  // Adds a message to the mailbox so a sweep has real
   // movement behind it, and answers the same delta shape the real
   // boundary builds: a fresh list row plus the thread's current label
   // set, so pushing it is the faithful stand-in for main's pushed sweep.
-  window.__deliverMail = ({ from, subject, snippet, prepend = false }) => {
+  window.__deliverMail = ({ from, subject, snippet, threadId, prepend = false, labelIds = ['INBOX', 'UNREAD'] }) => {
     const n = ++deliveredCount
     const message = {
       id: `msg-delivered-${n}`,
-      threadId: `thread-delivered-${n}`,
+      threadId: threadId || `thread-delivered-${n}`,
       from: from || 'Sweep Wire <news@delivered.example>',
       subject: subject || `Delivered mid-session ${n}`,
       date: 'Tue, 20 Oct 2026 12:00:00 +0000',
@@ -1207,15 +1213,16 @@
       bodyText: snippet || 'Fresh mail the sweep pushed between folds.',
       bodyHtml: '<p>Fresh mail the sweep pushed between folds.</p>',
       folder: 'inbox',
-      labelIds: ['INBOX', 'UNREAD']
+      labelIds
     }
     if (prepend) seed.unshift(message)
     else seed.push(message)
     byId.set(message.id, message)
+    const thread = seed.filter((entry) => entry.threadId === message.threadId)
     const delta = {
       kind: 'delta',
       historyId: `mock-cursor-${n}`,
-      threads: [{ ...threadRowOf([message]), labelIds: ['INBOX', 'UNREAD'] }],
+      threads: [{ ...threadRowOf(thread), labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
       deletedThreadIds: []
     }
     return { delta, subject: message.subject }
