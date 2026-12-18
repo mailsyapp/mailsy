@@ -4,6 +4,8 @@ import {
   isSnoozeEntry,
   parkWithIntent,
   reconcileIntent,
+  updateSnoozeSchedule,
+  type SnoozeSchedule,
   type SnoozeEntry
 } from '../src/main/mail/snoozeIntent.ts'
 import { readSnoozedPage } from '../src/main/mail/snoozePaging.ts'
@@ -60,6 +62,43 @@ test('a rejected snooze rolls back but an ambiguous write remains recoverable af
   await reconcileIntent(stored, async () => true, write)
   await reconcileIntent(stored, async () => false, write)
   assert.deepEqual(writes, [intent, 200, null])
+})
+
+test('a durable intent can still arm and clear its wake when later disk writes fail', async () => {
+  const threadId = 'thread'
+  let onDisk: SnoozeSchedule = new Map()
+  let schedule = onDisk
+  let writable = true
+  const errors: unknown[] = []
+  const diskError = new Error('read-only filesystem')
+  const persist = (next: SnoozeSchedule): void => {
+    if (!writable) throw diskError
+    onDisk = next
+  }
+  const write = (entry: SnoozeEntry | null): void => {
+    schedule = updateSnoozeSchedule(schedule, threadId, entry, persist, (error) =>
+      errors.push(error)
+    )
+  }
+  await parkWithIntent(intent, write, async () => {
+    assert.deepEqual(onDisk.get(threadId), intent)
+    writable = false
+  })
+  assert.equal(schedule.get(threadId), intent.restoreAt)
+  assert.deepEqual(onDisk.get(threadId), intent)
+
+  schedule = onDisk
+  await reconcileIntent(intent, async () => true, write)
+  assert.equal(schedule.get(threadId), intent.restoreAt)
+  write(null)
+  assert.equal(schedule.has(threadId), false)
+  assert.deepEqual(errors, [diskError, diskError, diskError])
+  await assert.rejects(
+    parkWithIntent(intent, write, async () => {
+      assert.fail('Gmail must not be called if the intent cannot be saved')
+    }),
+    diskError
+  )
 })
 
 test('Snoozed continues past thirty emulated rows even after native results end', async () => {

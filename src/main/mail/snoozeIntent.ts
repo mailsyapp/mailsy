@@ -5,6 +5,26 @@ export type PendingSnooze = {
   previous: number | null
 }
 export type SnoozeEntry = number | PendingSnooze
+export type SnoozeSchedule = Map<string, SnoozeEntry>
+
+export function updateSnoozeSchedule(
+  current: SnoozeSchedule,
+  threadId: string,
+  entry: SnoozeEntry | null,
+  persist: (next: SnoozeSchedule) => void,
+  onPersistFailure: (error: unknown) => void
+): SnoozeSchedule {
+  const next = new Map(current)
+  if (entry === null) next.delete(threadId)
+  else next.set(threadId, entry)
+  try {
+    persist(next)
+  } catch (error) {
+    if (entry !== null && typeof entry === 'object') throw error
+    onPersistFailure(error)
+  }
+  return next
+}
 
 export function isSnoozeEntry(value: unknown): value is SnoozeEntry {
   if (typeof value === 'number') return Number.isFinite(value)

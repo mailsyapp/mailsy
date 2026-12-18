@@ -6,11 +6,16 @@ import { getGmailClient, getMailSession, isSignedIn } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
 import { isNotFoundError, withQuotaRetry } from './resilience'
-import { isSnoozeEntry, parkWithIntent, reconcileIntent, type SnoozeEntry } from './snoozeIntent'
+import {
+  isSnoozeEntry,
+  parkWithIntent,
+  reconcileIntent,
+  updateSnoozeSchedule,
+  type SnoozeEntry,
+  type SnoozeSchedule
+} from './snoozeIntent'
 
 export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
-
-type SnoozeSchedule = Map<string, SnoozeEntry>
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 const RETRY_MS = 30_000
@@ -44,15 +49,17 @@ function storePath(): string {
   return join(app.getPath('userData'), 'snooze-schedules.json')
 }
 
-function writeEntry(threadId: string, entry: SnoozeEntry | null): void {
-  const next = new Map(getSchedule())
-  if (entry === null) next.delete(threadId)
-  else next.set(threadId, entry)
+function persistSchedule(next: SnoozeSchedule): void {
   const path = storePath()
   const tmp = `${path}.tmp`
   writeFileSync(tmp, JSON.stringify(Object.fromEntries(next)))
   renameSync(tmp, path)
-  schedule = next
+}
+
+function writeEntry(threadId: string, entry: SnoozeEntry | null): void {
+  schedule = updateSnoozeSchedule(getSchedule(), threadId, entry, persistSchedule, (error) =>
+    console.warn('snooze schedule write failed:', error)
+  )
 }
 
 export async function resolveSnoozeLabelId(
