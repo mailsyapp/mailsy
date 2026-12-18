@@ -26,3 +26,21 @@ export function listDateLabel(date: string, now = Date.now()): string {
     return then.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   return then.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
 }
+
+const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const relativeUnits = [
+  ['year', 365 * 24 * 60],
+  ['month', 30 * 24 * 60],
+  ['day', 24 * 60],
+  ['hour', 60],
+  ['minute', 1]
+] as const
+
+export function readerDateLabel(date: string, now = Date.now()): string {
+  const minutes = (Date.parse(date) - now) / 60_000
+  if (!Number.isFinite(minutes)) return ''
+  const [unit, size] =
+    relativeUnits.find(([, size]) => Math.abs(minutes) >= size) ??
+    relativeUnits[relativeUnits.length - 1]
+  return relativeTime.format(Math.trunc(minutes / size), unit)
+}

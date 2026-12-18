@@ -79,7 +79,9 @@ export function useThreadSwipe(
     const allowed = allows(distance)
     const magnitude = Math.abs(distance)
     const offset = allowed
-      ? Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
+      ? reader
+        ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
+        : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
       : Math.min(magnitude ** 0.65, 24)
     setView({
       offset: Math.sign(distance) * offset,
@@ -102,7 +104,9 @@ export function useThreadSwipe(
     gesture.current.busy = true
     const direction = distance > 0 ? 'settle' : 'snooze'
     setView({
-      offset: Math.sign(distance) * (surface.current?.clientWidth ?? 320),
+      offset:
+        Math.sign(distance) *
+        ((reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320),
       following: false,
       armed: true,
       direction
