@@ -33,11 +33,6 @@ export function MailListRow({
 }: MailListRowProps): React.JSX.Element {
   const unread = row.unreadCount > 0
   const participants = row.participants.map(senderNameOf).join(', ')
-  const mark = row.draftId
-    ? 'D'
-    : participants.trim()
-      ? participants.trim().charAt(0).toUpperCase()
-      : '·'
   const canSettle = folder !== 'all' && folder !== 'snoozed'
   const canSnooze = folder !== 'snoozed'
   const rowRef = useRef<HTMLLIElement>(null)
@@ -79,9 +74,6 @@ export function MailListRow({
           aria-current={selected ? 'true' : undefined}
           title={row.snippet || undefined}
         >
-          <span className="mail-row-mark" aria-hidden="true">
-            {mark}
-          </span>
           <span className="mail-row-body">
             <span className="email-text mail-row-subject">{row.subject}</span>
             <span className="from email-text mail-row-from">{participants}</span>

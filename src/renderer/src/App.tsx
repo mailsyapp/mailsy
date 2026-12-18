@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { errorMessage } from './lib/format'
-import { ArrowUp, ChevronRight, LogOut, RefreshCw, Search, SquarePen, X } from 'lucide-react'
+import { Inbox, LogOut, RefreshCw, Search, SquarePen, X } from 'lucide-react'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -16,7 +16,7 @@ import { leftSends } from './lib/pendingSend'
 import type { SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
-import { FolderRail } from './components/FolderRail'
+import { FolderMenu } from './components/FolderMenu'
 import { MailListRow } from './components/MailListRow'
 import { TriageSection } from './components/TriageSection'
 import { TriageSnoozePicker } from './components/TriageSnoozePicker'
@@ -65,7 +65,6 @@ function App(): React.JSX.Element {
   const [activeFolder, setActiveFolder] = useState<MailFolder>('inbox')
   const [activeLabel, setActiveLabel] = useState<MailLabel | null>(null)
   const [labels, setLabels] = useState<MailLabel[]>([])
-  const [railExpanded, setRailExpanded] = useState(false)
   const [composing, setComposing] = useState(false)
   const [draftDiscard, setDraftDiscard] = useState<{
     rowKey: string
@@ -206,8 +205,6 @@ function App(): React.JSX.Element {
     hasPendingInput,
     activeFolder
   ])
-  const summaryName = activeLabel ? activeLabel.name : FOLDER_CONFIG[activeFolder].label
-  const summaryCount = hasMore ? `${displayedThreads.length}+` : `${displayedThreads.length}`
   const cachedSearchPage = isSearchActive
     ? searchPageCache.get(viewKey)?.get(committedQuery)
     : undefined
@@ -895,9 +892,6 @@ function App(): React.JSX.Element {
         setSyncing(false)
       })
   }
-  function scrollListToTop(): void {
-    sidebarRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
-  }
   useInterval(
     signedIn === true,
     SNOOZE_TICK_MS,
@@ -1033,17 +1027,6 @@ function App(): React.JSX.Element {
       )}
 
       <main className="mail-layout">
-        <FolderRail
-          activeFolder={activeFolder}
-          activeLabelId={activeLabel?.id ?? null}
-          labels={labels}
-          expanded={railExpanded}
-          onExpandedChange={setRailExpanded}
-          onSelect={handleFolderSelect}
-          onSelectLabel={handleLabelSelect}
-          onCreateLabel={handleCreateLabel}
-          onDeleteLabel={handleDeleteLabel}
-        />
         <aside
           className="email-sidebar"
           aria-label={activeLabel ? activeLabel.name : FOLDER_CONFIG[activeFolder].label}
@@ -1121,6 +1104,11 @@ function App(): React.JSX.Element {
                 </button>
               </div>
             )}
+            {!activeLabel && activeFolder !== 'inbox' && (
+              <div className="user-label-heading">
+                <h2>{FOLDER_CONFIG[activeFolder].label}</h2>
+              </div>
+            )}
             {isSearchActive && !searching && !hasPendingInput && (
               <p className="snippet" role="status">
                 {displayedThreads.length > 0
@@ -1191,45 +1179,19 @@ function App(): React.JSX.Element {
           </div>
           {signedIn === true && (
             <footer className="sidebar-footer">
-              {showTriage && (
-                <div
-                  className="triage-swipe-hint"
-                  aria-label="Swipe left to snooze or right to settle"
-                >
-                  <span>← Snooze</span>
-                  <span>Settle →</span>
-                </div>
-              )}
-              <button
-                type="button"
-                className="sidebar-summary"
-                onClick={() => setRailExpanded(true)}
-                aria-label={`Browse folders: ${summaryName}, ${summaryCount} conversations`}
-              >
-                <span className="sidebar-summary-name">{summaryName}</span>
-                <span className="sidebar-summary-count">{summaryCount}</span>
-                <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+              <FolderMenu
+                activeFolder={activeFolder}
+                activeLabelId={activeLabel?.id ?? null}
+                labels={labels}
+                onSelect={handleFolderSelect}
+                onSelectLabel={handleLabelSelect}
+                onCreateLabel={handleCreateLabel}
+                onDeleteLabel={handleDeleteLabel}
+              />
+              <button type="button" className="sidebar-footer-button" onClick={handleSignOut}>
+                <LogOut size={15} aria-hidden="true" />
+                Sign out
               </button>
-              <div className="sidebar-toolbar" role="toolbar" aria-label="Sidebar actions">
-                <button
-                  type="button"
-                  className="sidebar-icon-button"
-                  onClick={handleSignOut}
-                  aria-label="Sign out"
-                  title="Sign out"
-                >
-                  <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="sidebar-icon-button"
-                  onClick={scrollListToTop}
-                  aria-label="Back to top"
-                  title="Back to top"
-                >
-                  <ArrowUp size={16} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              </div>
             </footer>
           )}
         </aside>
@@ -1268,7 +1230,11 @@ function App(): React.JSX.Element {
               />
             )
           ) : (
-            <p>Nothing open yet :P</p>
+            <div className="reader-empty">
+              <Inbox size={22} strokeWidth={1.5} aria-hidden="true" />
+              <h2>No conversation selected</h2>
+              <p>Choose a conversation to read it here.</p>
+            </div>
           )}
         </section>
       </main>

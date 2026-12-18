@@ -60,10 +60,10 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Spam](./spam.md) covers the Spam rail view, report spam, not spam, and the All Mail exclusion.
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
-- [Folder rail](./sidebar.md) covers the rail's thirteen folder affordances: one each, the labels surface hidden in the default view, and folder clicks opening their views.
+- [Folder menu](./sidebar.md) covers the collapsed Folders control and its thirteen destinations.
 - [Triage sidebar](./triage-sidebar.md) covers the four Inbox groups, pointer and trackpad swipes, the snooze picker, and thread movement between groups.
-- [Expanded sidebar](./sidebar-expanded.md) covers the rail's collapse/expand control: a drawer that opens over the mail (the list never moves), named rows and the re-exposed Labels section while expanded, collapsing on any selection, and a clean round trip.
-- [User labels](./labels.md) covers the open thread's `Labels` menu apply/remove with a refetch round trip, and the rail labels surface hidden in the default view.
+- [Expanded folder menu](./sidebar-expanded.md) covers the overlay, its Labels section, and keyboard dismissal.
+- [User labels](./labels.md) covers the open thread's `Labels` menu apply/remove with a refetch round trip and labels hidden until Folders opens.
 - [Delete draft](./delete-draft.md) covers the draft-row delete affordance and the confirm gate around the boundary call.
 - [Attachments](./attachments.md) covers attaching files in all three composers (picker and drag-drop as two entrances into one set) with chips, removal, sends and autosaves carrying bytes, the stored-draft round trip, and the message's own files in the read view: image previews inline, non-image chips with native-dialog saving.
 - [Safe draft attachments](./draft-attachments-safe.md) covers loading and failure protection, explicit Retry/Remove recovery, and atomic cumulative limits for concurrent additions.

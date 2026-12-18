@@ -2,14 +2,13 @@ body {
   font-family: system-ui, sans-serif;
   margin: 0;
   color: #1a1a1a;
-  padding: 24px;
   background: #fff;
 }
 
 .app {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 48px);
+  height: 100dvh;
 }
 
 .app h1 {
@@ -137,25 +136,53 @@ button {
 }
 
 .email-sidebar {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  border: 0;
+  border-right: 1px solid var(--sidebar-line);
   background: var(--sidebar-bg);
   color: var(--sidebar-ink);
 }
 
 .email-content {
-  border: 2px solid black;
-  margin-left: 12px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
+}
+
+.reader-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  flex: 1;
+  color: var(--sidebar-muted);
+  text-align: center;
+}
+
+.reader-empty > svg {
+  box-sizing: content-box;
+  padding: 12px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 12px;
+  background: var(--sidebar-bg);
+}
+
+.reader-empty h2 {
+  margin: 13px 0 4px;
+  color: var(--sidebar-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reader-empty p {
+  margin: 0;
+  font-size: 13px;
 }
 
 .search-bar {
@@ -223,413 +250,30 @@ button {
 }
 
 .mail-layout {
-  /* The left column speaks the prototype's dark monochrome palette; the
-     values are scoped here so the mail pane keeps its own light surface. */
-  --sidebar-bg: #0d0d0d;
-  --sidebar-surface: #141414;
-  --sidebar-ink: #ededed;
-  --sidebar-ink-soft: #c4c4c4;
-  --sidebar-muted: #8f8f8f;
-  --sidebar-line: rgba(255, 255, 255, 0.1);
-  --sidebar-line-soft: rgba(255, 255, 255, 0.06);
-  --sidebar-line-strong: rgba(255, 255, 255, 0.18);
-  --sidebar-hover: rgba(255, 255, 255, 0.04);
-  --sidebar-active: rgba(255, 255, 255, 0.08);
+  --sidebar-bg: #f7f7f5;
+  --sidebar-surface: #fff;
+  --sidebar-ink: #242722;
+  --sidebar-ink-soft: #41463f;
+  --sidebar-muted: #666b63;
+  --sidebar-line: #e4e6e0;
+  --sidebar-line-strong: #c8ccc2;
+  --sidebar-hover: #eeefeb;
+  --sidebar-active: #e6e8e2;
   display: grid;
   flex: 1;
-  /* The track stays 56px even while the rail is expanded: the expanded
-     rail is an overlay in that column (it draws wider into the list
-     column, see .folder-rail.expanded below), so pushing the mail ever
-     wider or resetting the list on every open/close never happens. */
-  grid-template-columns: 56px minmax(260px, 32%) minmax(0, 1fr);
-  column-gap: 0;
-  row-gap: 12px;
+  grid-template-columns: clamp(275px, 29vw, 360px) minmax(0, 1fr);
   min-height: 0;
-}
-
-.folder-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 0;
-  /* The 2px border is invisible but kept: the expanded drawer's icon
-     calibration and the geometry journeys measure against this box. */
-  border: 2px solid transparent;
-  background: var(--sidebar-bg);
-  color: var(--sidebar-muted);
-  /* Collapsed, the rail fills exactly the 56px track the grid reserves
-     (border included). */
-  box-sizing: border-box;
-  width: 56px;
-}
-
-.folder-rail-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-}
-
-.folder-rail-button:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
-.folder-rail-button.active {
-  background: var(--sidebar-ink);
-  color: var(--sidebar-bg);
-}
-
-/* Expanded rail: an overlay drawer — the same box the collapsed rail
-   occupies, drawn wider into the list column. Its grid track stays 56px,
-   so the mail never reflows: opening the drawer covers the list's left
-   edge instead of pushing it. Expanding above the list is why the drawer
-   carries its own background and stacking. contain: size keeps the
-   drawer's own content (the labels section it adds) from inflating the
-   auto row that also sizes the mail column — without it, opening the
-   drawer taller than the layout stretches the whole row. */
-.folder-rail.expanded {
-  width: 220px;
-  z-index: 3;
-  background: var(--sidebar-bg);
-  box-shadow:
-    1px 0 0 var(--sidebar-line),
-    8px 0 24px rgba(0, 0, 0, 0.35);
-  align-items: stretch;
-  contain: size;
-  overflow-y: auto;
-  scrollbar-color: var(--sidebar-line-strong) transparent;
-  scrollbar-width: thin;
-}
-
-/* The drawer's children are flex items in a sized, scrollable column: at
-   default flex-shrink they squeeze to fit (a 40px row can end up 31px),
-   which is exactly the icon drift this section forbids. Content taller
-   than the rail scrolls instead. */
-.folder-rail.expanded > * {
-  flex-shrink: 0;
-}
-
-/* The highlight pill keeps the collapsed drawing, not a full-bleed bar:
-   the rows inset 6px each side, the exact air the 40px square sits in
-   inside the 56px column, so active black, hover grey and the rows all
-   end where the collapsed pill's edges are. The inset also starts the
-   row box at the collapsed button's exact x, which is what lets the
-   pinned icon and the pill line up. */
-.folder-rail.expanded .folder-rail-button {
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  /* 40px: the collapsed square's height, so each icon stays vertically
-     centered exactly where it sat before the drawer opened. */
-  height: 40px;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 4px;
-}
-
-/* The collapse control stays the icon-only pill it renders collapsed:
-   a full-width pill behind one icon would be a third highlight shape.
-   It keeps the rule's 6px inset so its box starts where the collapsed
-   toggle sits (x=32), and centers the glyph exactly as the square did. */
-.folder-rail.expanded .rail-toggle {
-  width: 40px;
-  justify-content: center;
-  padding: 0;
-}
-
-/* Each icon keeps its exact collapsed centered slot while the drawer is
-   open: the insets above restart the row at the collapsed button's x, so
-   the row's 1px border, 4px padding and this margin put a 22px glyph
-   back at its collapsed spot (measured against live rects). Text
-   reveals to its right instead of re-anchoring anything. The Plus icon
-   is 18px wide and centered in a 32px collapsed control, so the New
-   label row carries its own offset. */
-.folder-rail.expanded .folder-rail-button > svg {
-  margin-left: 4px;
-}
-
-/* The toggle is centered again (it kept the square's geometry), so this
-   offset is folder-row-only: leaving it on the toggle would add the 4px
-   to an already centered glyph. */
-.folder-rail.expanded .rail-toggle > svg {
-  margin-left: 0;
-}
-
-.folder-rail.expanded .user-label-create > svg {
-  margin-left: 7px;
-}
-
-.folder-rail-button-text {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-rail-heading {
-  margin: 8px 10px 0;
-  color: var(--sidebar-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.folder-rail.expanded .user-label-chips {
-  width: 100%;
-  align-items: stretch;
-}
-
-.folder-rail.expanded .user-label-chip {
-  /* Same 6px inset as the folder rows: the chip row and the folder
-     highlight pill draw from one shared shape, so the labels surface
-     reads as the same object the collapsed rail shows. */
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  height: 40px;
-}
-
-/* Expanded rows go Gmail-style: no color plate. A small tab in the
-   label's color sits in the icon column, the name reads in the text
-   column, and the thread count sits at the row's right edge. The 1px
-   border and the plate background just fall away (the collapsed chip
-   keeps its full-color square). */
-.folder-rail.expanded .user-label-chip-open {
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--sidebar-ink-soft);
-}
-
-/* The count pins to the row's right edge; the name always sits right
-   after the tab, with or without a count (space-between would fling a
-   name to the edge on countless labels). */
-.folder-rail.expanded .user-label-chip-count {
-  margin-left: auto;
-}
-
-/* The tab: 12x14 with a notch at the bottom, like a folded label end.
-   Centered in the 22px icon column (its box starts 13px into the row),
-   so the tab's middle sits on the same vertical as the folder icons. */
-.user-label-chip-dot {
-  flex: none;
-  width: 12px;
-  height: 14px;
-  margin-left: 13px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
-}
-
-.user-label-chip-name {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The active label reads bold, not painted: rows have no plate here,
-   and the collapsed square's outline has no open-drawer counterpart. */
-.folder-rail.expanded .user-label-chip.active .user-label-chip-name {
-  color: var(--sidebar-ink);
-  font-weight: 700;
-}
-
-.user-label-chip-count {
-  color: var(--sidebar-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.folder-rail.expanded .user-label-create {
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  height: 40px;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 4px;
-}
-
-.user-label-create-text {
-  font-size: 13px;
-}
-
-/* Rail tooltips, native titles replaced: Electron's title tooltips lag a
-   second and vary with the OS, while these match the app's type. The tip
-   lives on data-tip (the same text the element's aria-label announces),
-   so hover and focus-visible alike reveal it: keyboard users get the
-   hint too, at identical strength.
-   Timing is the native-tooltip standard, carried partly by CSS and
-   partly by FolderRail's hover handling: show waits for the pointer to
-   dwell TOOLTIP_DWELL_MS on an affordance, then the .tips-active class
-   ends the wait for the whole rail — moving down the rail shows each
-   neighbor's tip instantly, one tooltip gliding instead of a fresh 0.5s
-   stall per icon. Leaving the rail revokes the class, so a fresh visit
-   pays the wait again. Hide is always instant, so a skim never leaves a
-   parade of labels mid-fade. */
-.folder-rail [data-tip] {
-  position: relative;
-}
-
-.folder-rail [data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  translate: 0 -50%;
-  z-index: 10;
-  padding: 5px 9px;
-  border-radius: 6px;
-  background: var(--sidebar-ink);
-  color: var(--sidebar-bg);
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s ease,
-    visibility 0.12s ease;
-}
-
-.folder-rail [data-tip]:hover::after,
-.folder-rail [data-tip]:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0.5s;
-}
-
-.folder-rail.tips-active [data-tip]:hover::after,
-.folder-rail.tips-active [data-tip]:focus-visible::after {
-  transition-delay: 0s;
-}
-
-@media (max-width: 700px) {
-  /* The rail is a horizontal row here, so a tip to the right would sit
-     over the neighbor icon; below the row is where the eye already is. */
-  .folder-rail [data-tip]::after {
-    left: 50%;
-    top: calc(100% + 8px);
-    translate: -50% 0;
-  }
 }
 
 @media (max-width: 700px) {
   .mail-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(120px, 35%) minmax(0, 1fr);
+    grid-template-rows: minmax(148px, 42%) minmax(0, 1fr);
   }
 
-  .email-content {
-    margin-left: 0;
-  }
-
-  /* Three grid children now: the rail becomes a compact horizontal row
-     instead of a 35%-height column block. */
-  .folder-rail {
-    /* The 56px collapsed width is the vertical column's; the row sizes
-       itself like it always did. */
-    width: auto;
-    flex-direction: row;
-    justify-content: center;
-    padding: 6px 0;
-  }
-
-  /* Expanded mode reverts to this row's icon spacing: rail width, row
-     stretching and the text spans are all collapsed-rail-only concepts
-     (the toggle stays 40px, the label section falls back from its named
-     rows to the icon-sized chips the regular layout shows — the thread
-     count span stays visible so an expanded narrow-window chip still
-     means something). contain: size is a vertical-layout rule: the
-     horizontal row must size itself by its content again. Every folder
-     row plus the labels surface is wider than a narrow window, so the
-     row starts flex-start at the left edge and scrolls horizontally —
-     centered content would clip off-screen at both ends alike. */
-  .folder-rail.expanded {
-    width: auto;
-    align-items: center;
-    justify-content: flex-start;
-    contain: none;
-    overflow-y: visible;
-    overflow-x: auto;
-  }
-
-  .folder-rail.expanded .rail-toggle {
-    /* Kept visible, not display-none: the state must stay round-trippable
-       if the user expands on desktop and narrows the window. In the row
-       layout it renders as the plain 40px icon button, and clicking it
-       flips back to the collapsed icon set. The one expanded rule that
-       must go is the vertical column's margin below the toggle. */
-    margin-bottom: 0;
-  }
-
-  .folder-rail.expanded .folder-rail-button {
-    width: 40px;
-    height: 40px;
-    justify-content: center;
-    padding: 0;
-    margin: 0;
-  }
-
-  /* The drawer's icon margins exist to pin icons in the vertical
-     column's collapsed slots; this row centers icons again, so the
-     margins go back to nothing or every glyph would sit off-center. */
-  .folder-rail.expanded .folder-rail-button > svg,
-  .folder-rail.expanded .user-label-create > svg {
-    margin-left: 0;
-  }
-
-  .folder-rail.expanded .user-label-chip-name,
-  .folder-rail.expanded .user-label-chip-dot {
-    display: none;
-  }
-
-  .folder-rail.expanded .user-label-chips {
-    width: auto;
-    align-items: center;
-  }
-
-  .folder-rail.expanded .user-label-chip {
-    width: 32px;
-    height: 32px;
-    margin: 0;
-  }
-
-  /* Back to the collapsed plate in the row: the dot-less square carries
-     the label's own color again (the desktop drawer's transparent row
-     background is a vertical-column rule). */
-  .folder-rail.expanded .user-label-chip-open {
-    justify-content: center;
-    padding: 0;
-    border-color: var(--sidebar-line-strong);
-    background: var(--chip-bg);
-    color: var(--chip-text);
-  }
-
-  /* The drawer's hover-revealed row control goes back to the pinned
-     corner badge here: touch has no hover to reveal it with, and the
-     32px chips are the collapsed surface's look again. */
-  .folder-rail.expanded .user-label-chip-remove {
-    top: -4px;
-    right: -4px;
-    translate: none;
-    width: 14px;
-    height: 14px;
-    opacity: 1;
-  }
-
-  .folder-rail.expanded .user-label-create {
-    width: 32px;
-    height: 32px;
-    justify-content: center;
-    padding: 0;
-    margin: 0;
+  .email-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--sidebar-line);
   }
 }
 
@@ -1074,171 +718,6 @@ button {
   overflow-y: auto;
 }
 
-/* User-label rail section: one chip per label in the Gmail label color,
-   the body carrying the count that opens the view. */
-.user-label-chips {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.user-label-chip {
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-
-.user-label-chip.active {
-  outline: 2px solid var(--sidebar-ink);
-  outline-offset: 1px;
-  border-radius: 8px;
-}
-
-.user-label-chip-open {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 1px solid var(--sidebar-line-strong);
-  border-radius: 8px;
-  background: var(--chip-bg);
-  color: var(--chip-text);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The tooltip anchor rule above (`[data-tip]` → position: relative) is an
-   equal-strength override for this button: restating absolute keeps its
-   corner badge a badge instead of an in-flow button poking out past the
-   chip's 32px box. */
-.user-label-chip-remove,
-.user-label-chip-remove[data-tip] {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 1px solid var(--sidebar-line-strong);
-  border-radius: 50%;
-  background: var(--sidebar-bg);
-  color: var(--sidebar-muted);
-}
-
-/* In the expanded rail the badge would sit on the boundary the 40px rows
-   share, half over the neighbor chip, so it moves into the row: right
-   edge, hover-revealed like Gmail's label rows, focus-visible for the
-   keyboard at the same visibility. */
-.folder-rail.expanded .user-label-chip-remove {
-  top: 50%;
-  right: 8px;
-  translate: 0 -50%;
-  width: 20px;
-  height: 20px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.folder-rail.expanded .user-label-chip:hover .user-label-chip-remove,
-.folder-rail.expanded .user-label-chip-remove:focus-visible {
-  opacity: 1;
-}
-
-.user-label-chip-remove:hover {
-  color: var(--sidebar-ink);
-  border-color: var(--sidebar-ink);
-}
-
-/* The collapsed rail's answer to a selected label: a 32px white tile
-   where the Tag toggle sits when no label is active, the label's tab
-   glyph rising out of it with the label's short name knocked into the
-   tab's body — an app icon for the label, neutral plate so the label's
-   own color stays on the icon. */
-.active-label-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 8px;
-  background: #fff;
-}
-
-/* The glyph is the folded-label tab the drawer rows draw, at tile
-   scale: the tile stays neutral (a white plate like the app's inputs —
-   the label's color belongs to the tab, not the tile), the tab rises in
-   the label's color pair, and the short name is knocked into the tab's
-   body, like an app icon. */
-.active-label-tile-glyph {
-  flex: none;
-  width: 20px;
-  height: 26px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
-}
-
-.active-label-tile-text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 10px;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
-  line-height: 1;
-  text-align: center;
-}
-
-.user-label-create {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-}
-
-.user-label-create:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
-/* The inline name entry for New label: Electron has no window.prompt,
-   so create takes its name from this one-line rail form instead. */
-.user-label-create-form {
-  margin: 2px 0;
-}
-
-.user-label-create-input {
-  width: 100%;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid var(--sidebar-line-strong);
-  border-radius: 6px;
-  background: var(--sidebar-surface);
-  color: var(--sidebar-ink);
-  font-size: 11px;
-}
-
-.user-label-create-input:focus {
-  outline: none;
-  border-color: var(--sidebar-ink-soft);
-}
-
 /* The open thread's Labels menu: the apply/remove affordance. */
 .labels-menu {
   margin: 12px 0;
@@ -1313,16 +792,6 @@ button {
   font-size: 12px;
 }
 
-/* ------------------------------------------------------------------
-   Dark mail sidebar
-
-   The list column borrows the triage prototype's near-black surface and
-   monochrome type scale: a quiet search row, sparse two-line rows with a
-   small leading mark and right-aligned metadata, a folder summary, and a
-   slim icon toolbar. Only the sidebar surface changes; the mail pane
-   keeps the app's existing light treatment.
-   ------------------------------------------------------------------ */
-
 .sidebar-header {
   display: flex;
   flex: none;
@@ -1361,7 +830,8 @@ button {
 }
 
 .sidebar-icon-button:focus-visible,
-.sidebar-summary:focus-visible,
+.sidebar-footer-button:focus-visible,
+.folder-menu-item:focus-visible,
 .mail-row-action:focus-visible,
 .search-clear:focus-visible {
   outline: 2px solid var(--sidebar-ink-soft);
@@ -1437,9 +907,6 @@ button {
   color: var(--sidebar-ink);
 }
 
-/* Rows are two lines of text between a monochrome leading mark and the
-   right-aligned date. The actions sit in their own column and stay faint
-   until the row is hovered or focused, so the list reads as mail first. */
 .mail-row {
   position: relative;
   display: flex;
@@ -1468,7 +935,7 @@ button {
 .mail-row-main {
   display: grid;
   flex: 1;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 10px;
   min-width: 0;
@@ -1483,38 +950,6 @@ button {
 .mail-row-main:focus-visible {
   outline: 2px solid var(--sidebar-ink-soft);
   outline-offset: -2px;
-}
-
-.mail-row-mark {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--sidebar-line);
-  border-radius: 7px;
-  background: var(--sidebar-hover);
-  color: var(--sidebar-muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.mail-row.unread .mail-row-mark {
-  position: relative;
-  border-color: var(--sidebar-line-strong);
-  color: var(--sidebar-ink);
-}
-
-.mail-row.unread .mail-row-mark::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--sidebar-ink);
-  box-shadow: 0 0 0 2px var(--sidebar-bg);
 }
 
 .mail-row-body {
@@ -1632,22 +1067,24 @@ button {
   color: var(--sidebar-ink);
 }
 
-/* Footer: the current group and its count open the folder drawer; the
-   slim toolbar below keeps the two app-level actions out of the list. */
 .sidebar-footer {
+  display: flex;
   flex: none;
-  border-top: 1px solid var(--sidebar-line-soft);
-  padding: 6px 10px 8px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  border-top: 1px solid var(--sidebar-line);
 }
 
-.sidebar-summary {
+.sidebar-footer-button,
+.folder-menu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 6px;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 7px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--sidebar-muted);
   font: inherit;
@@ -1655,41 +1092,122 @@ button {
   text-align: left;
 }
 
-.sidebar-summary:hover {
+.sidebar-footer-button:hover,
+.folder-menu-toggle[aria-expanded='true'],
+.folder-menu-item:hover {
   background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
 }
 
-.sidebar-summary-name {
+.folder-menu {
+  position: relative;
+}
+
+.folder-menu-toggle[aria-expanded='true'] svg:last-child {
+  rotate: 180deg;
+}
+
+.folder-menu-panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: min(230px, calc(100vw - 24px));
+  max-height: min(420px, calc(100dvh - 80px));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 9px;
+  background: var(--sidebar-surface);
+  box-shadow: 0 8px 30px #1a211721;
+}
+
+@media (max-width: 700px) {
+  .folder-menu-panel {
+    bottom: auto;
+    top: calc(100% + 10px);
+    max-height: min(370px, calc(55dvh - 14px));
+  }
+}
+
+.folder-menu-item {
+  width: 100%;
   color: var(--sidebar-ink-soft);
-  font-weight: 500;
 }
 
-.sidebar-summary-count {
-  font-variant-numeric: tabular-nums;
+.folder-menu-item[aria-current='page'] {
+  background: var(--sidebar-active);
+  color: var(--sidebar-ink);
 }
 
-.sidebar-summary svg {
+.folder-menu-item > svg,
+.folder-menu-label-dot {
   flex: none;
-  margin-left: auto;
   color: var(--sidebar-muted);
 }
 
-.sidebar-toolbar {
+.folder-menu-labels {
+  margin-top: 5px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.folder-menu-labels p {
+  margin: 7px 7px 3px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.folder-menu-label {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 2px 0;
+}
+
+.folder-menu-label .folder-menu-item {
+  min-width: 0;
+}
+
+.folder-menu-label .folder-menu-item span:not(.folder-menu-label-dot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-menu-label small {
+  margin-left: auto;
+}
+
+.folder-menu-label-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--sidebar-line-strong);
+}
+
+.folder-menu-labels input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--sidebar-line-strong);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
 }
 
 .triage-sections {
   display: grid;
-  gap: 12px;
-  padding: 0 8px;
+  gap: 8px;
+  padding: 0 12px;
 }
 
 .triage-section h2 {
-  margin: 0 0 3px;
-  font-size: 13px;
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0;
+  background: var(--sidebar-bg);
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1760,7 +1278,7 @@ button {
 .triage-section .mail-row {
   isolation: isolate;
   overflow: hidden;
-  margin: 1px 0 1px 16px;
+  margin: 1px 0 1px 12px;
   border-radius: 6px;
 }
 
@@ -1775,11 +1293,11 @@ button {
 
 .triage-section .mail-row:hover .mail-row-surface,
 .triage-section .mail-row:focus-within .mail-row-surface {
-  background: #171717;
+  background: var(--sidebar-hover);
 }
 
 .triage-section .selected .mail-row-surface {
-  background: #222;
+  background: var(--sidebar-active);
 }
 
 .triage-section .mail-row-surface.following {
@@ -1787,11 +1305,10 @@ button {
 }
 
 .triage-section .mail-row-main {
-  grid-template-columns: 15px minmax(0, 1fr) auto;
   align-items: center;
   gap: 7px;
-  min-height: 42px;
-  padding: 5px 8px;
+  min-height: 38px;
+  padding: 4px 9px 4px 13px;
 }
 
 .swipeable .mail-row-main {
@@ -1799,19 +1316,15 @@ button {
   user-select: none;
 }
 
-.triage-section .mail-row-mark {
-  width: 15px;
-  height: 17px;
-  border: 0;
-  background: transparent;
-  font-size: 11px;
-}
-
-.triage-section .mail-row-mark::after {
-  top: -1px;
-  right: -2px;
+.triage-section .mail-row.unread .mail-row-main::before {
+  position: absolute;
+  top: 11px;
+  left: 5px;
   width: 4px;
   height: 4px;
+  border-radius: 50%;
+  background: var(--sidebar-ink-soft);
+  content: '';
 }
 
 .triage-section .mail-row-body {
@@ -1824,17 +1337,21 @@ button {
 
 .triage-section .mail-row-actions {
   position: absolute;
-  right: 3px;
+  right: 5px;
   gap: 0;
   padding: 0 1px;
   border-radius: 5px;
-  background: #171717;
+  background: var(--sidebar-hover);
   opacity: 0;
 }
 
 .triage-section .mail-row:hover .mail-row-actions,
 .triage-section .mail-row:focus-within .mail-row-actions {
   opacity: 1;
+}
+
+.triage-section .mail-row-surface.following .mail-row-actions {
+  opacity: 0;
 }
 
 .triage-section .mail-row-action {
@@ -1847,12 +1364,24 @@ button {
   inset: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 8px;
+  gap: 7px;
+  padding: 0 10px;
   overflow: hidden;
   color: white;
   font-size: 11px;
   font-weight: 650;
+}
+
+.swipe-reveal svg {
+  flex: none;
+  scale: 0.78;
+  opacity: 0.8;
+  transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms linear;
+}
+
+.swipe-reveal.armed svg {
+  scale: 1.15;
+  opacity: 1;
 }
 
 .swipe-reveal.settle {
@@ -1865,34 +1394,26 @@ button {
 
 .swipe-reveal.snooze {
   justify-content: flex-end;
-  background: #4b427e;
+  background: #8d591c;
 }
 
 .swipe-reveal.snooze.armed {
-  background: #6551a2;
-}
-
-.triage-swipe-hint {
-  display: flex;
-  justify-content: space-between;
-  padding: 5px 6px 7px;
-  color: var(--sidebar-muted);
-  font-size: 11px;
+  background: #996019;
 }
 
 .triage-picker {
   box-sizing: border-box;
   width: min(320px, calc(100vw - 32px));
   padding: 16px;
-  border: 1px solid #333;
+  border: 1px solid #e4e6e0;
   border-radius: 12px;
-  background: #171717;
-  color: #ededed;
+  background: #fff;
+  color: #242722;
   box-shadow: 0 16px 56px #0005;
 }
 
 .triage-picker::backdrop {
-  background: #0d0d0d66;
+  background: #20251f40;
 }
 
 .triage-picker header {
@@ -1910,7 +1431,7 @@ button {
 .triage-picker p {
   margin: 5px 0 13px;
   overflow: hidden;
-  color: #a9a9a9;
+  color: #666b63;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1938,11 +1459,12 @@ button {
 }
 
 .triage-picker button:hover {
-  background: #282828;
+  background: #eeefeb;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .triage-chevron,
+  .swipe-reveal svg,
   .triage-section .mail-row-surface {
     transition: none;
   }
