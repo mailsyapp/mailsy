@@ -4391,32 +4391,79 @@ try {
       const modsBeforeCancel = await page.evaluate(() => window.__mods.length)
       const scheduleBeforeCancel = await page.evaluate(() => window.__snoozeSchedule.size)
 
-      const immediateStart = await dragReader(-32)
+      const noDragHeader = await header.boundingBox()
+      await page.mouse.move(noDragHeader.x + 350, noDragHeader.y + noDragHeader.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(250)
+      assert(await page.locator('.reader-snooze-menu').count() === 0,
+        'the snooze menu stays hidden on a press without a drag',
+        'the menu appeared without any pointer movement')
+      await page.mouse.up()
+      await page.waitForTimeout(100)
+      assert(await page.locator('.reader-snooze-menu').count() === 0,
+        'the snooze menu stays hidden after releasing without a drag',
+        'the menu appeared after a press without movement')
+
+      const menuWeakHeader = await header.boundingBox()
+      const menuWeakStartX = menuWeakHeader.x + 350
+      const menuWeakStartY = menuWeakHeader.y + menuWeakHeader.height / 2
+      await page.mouse.move(menuWeakStartX, menuWeakStartY)
+      await page.mouse.down()
+      await page.mouse.move(menuWeakStartX - 4, menuWeakStartY + 1, { steps: 1 })
       await inlineMenu.waitFor()
-      await reader.locator('.reader-next-card.snooze').waitFor()
-      const immediateCard = await cardOffset()
-      const immediateMenu = await menuBox.boundingBox()
-      assert(immediateCard.fullHeight && immediateCard.x <= -30 && immediateCard.x >= -34 &&
-        immediateCard.y >= 8 && immediateCard.rotation <= -4,
-        'the snooze card follows immediately past the force gate',
-        `the card did not follow the early drag: ${JSON.stringify(immediateCard)}`)
-      assert(immediateMenu && Math.abs(immediateMenu.x - (immediateStart.x - 32)) <= 2 &&
-        Math.abs(immediateMenu.y - (immediateStart.y + 9.6 + 10)) <= 2,
-        'the snooze menu is present immediately under the pointer',
-        `the early menu did not anchor: ${JSON.stringify({ immediateMenu, immediateStart })}`)
-      await snapshot(page, 'v7-snooze-menu-immediate')
+      const weakEarlyMenu = await menuBox.boundingBox()
+      const weakEarlyCard = await cardOffset()
+      assert(weakEarlyMenu && Math.abs(weakEarlyMenu.x - (menuWeakStartX - 4)) <= 2 &&
+        Math.abs(weakEarlyMenu.y - (menuWeakStartY + 1 + 10)) <= 2,
+        'the snooze menu appears within the first few pixels of a slow drag',
+        `the early weak menu did not anchor: ${JSON.stringify({ weakEarlyMenu, menuWeakStartX, menuWeakStartY })}`)
+      assert(weakEarlyCard.fullHeight && weakEarlyCard.x === 0 && weakEarlyCard.y === 0 &&
+        weakEarlyCard.rotation === 0,
+        'the card stays at rest during a non-qualifying drag',
+        `the card moved before qualifying: ${JSON.stringify(weakEarlyCard)}`)
+      await snapshot(page, 'v8-snooze-menu-weak-early')
+      await page.waitForTimeout(320)
+      await page.mouse.move(menuWeakStartX - 80, menuWeakStartY + 24, { steps: 2 })
+      await page.waitForFunction(
+        (left) => {
+          const menu = document.querySelector('.reader-snooze-menu')
+          return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
+        },
+        menuWeakStartX - 80
+      )
+      const weakLaterMenu = await menuBox.boundingBox()
+      const weakLaterCard = await cardOffset()
+      assert(weakLaterMenu && Math.abs(weakLaterMenu.x - (menuWeakStartX - 80)) <= 2 &&
+        Math.abs(weakLaterMenu.y - (menuWeakStartY + 24 + 10)) <= 2,
+        'the snooze menu keeps following during the slow weak drag',
+        `the weak menu did not track: ${JSON.stringify({ weakEarlyMenu, weakLaterMenu })}`)
+      assert(weakLaterCard.x === 0 && weakLaterCard.y === 0 && weakLaterCard.rotation === 0,
+        'the card stays at rest for the whole weak drag',
+        `the card moved during the weak drag: ${JSON.stringify(weakLaterCard)}`)
+      await snapshot(page, 'v8-snooze-menu-weak-later')
+      const weakOption = inlineMenu.getByRole('option').nth(1)
+      const weakOptionBox = await weakOption.boundingBox()
+      await page.mouse.move(
+        weakOptionBox.x + weakOptionBox.width / 2,
+        weakOptionBox.y + weakOptionBox.height / 2
+      )
+      await page.waitForFunction(
+        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
+      )
+      await snapshot(page, 'v8-snooze-menu-weak-blocked')
       await page.mouse.up()
       await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
       await page.waitForTimeout(250)
-      const immediateCancelledCard = await cardOffset()
-      assert(immediateCancelledCard.x === 0 && immediateCancelledCard.y === 0 &&
-        immediateCancelledCard.rotation === 0,
-        'the immediate menu cancels when released over the card',
-        `the card stayed displaced: ${JSON.stringify(immediateCancelledCard)}`)
+      const weakCancelledCard = await cardOffset()
+      assert(weakCancelledCard.x === 0 && weakCancelledCard.y === 0 &&
+        weakCancelledCard.rotation === 0,
+        'the card stays at rest after the weak drag',
+        `the weak drag displaced the card: ${JSON.stringify(weakCancelledCard)}`)
       assert(await page.evaluate(([mods, schedule]) =>
         window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
         [modsBeforeCancel, scheduleBeforeCancel]),
-        'the immediate menu cancels without a write', 'the immediate menu wrote to Gmail')
+        'a weak drag cannot commit an option', 'the weak drag wrote to Gmail')
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
       const trackStart = await dragReader(-48)
       await inlineMenu.waitFor()
