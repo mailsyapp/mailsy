@@ -27,7 +27,7 @@ interface ThreadSwipe {
   canOpen: (mouseClick: boolean) => boolean
 }
 
-function canScrollHorizontally(event: WheelEvent, boundary?: HTMLElement): boolean {
+function isHorizontalScrollTarget(event: WheelEvent, boundary?: HTMLElement): boolean {
   for (const target of event.composedPath()) {
     if (target === boundary) break
     if (!('nodeType' in target) || target.nodeType !== 1) continue
@@ -35,19 +35,7 @@ function canScrollHorizontally(event: WheelEvent, boundary?: HTMLElement): boole
     if (el.closest('input, textarea, select, [contenteditable]')) return true
     const style = el.ownerDocument.defaultView?.getComputedStyle(el)
     if (!style || !/^(auto|scroll)$/.test(style.overflowX)) continue
-    const width = el.scrollWidth - el.clientWidth
-    const left = el.scrollLeft
-    if (
-      width > 1 &&
-      (style.direction === 'rtl'
-        ? event.deltaX < 0
-          ? left > -width + 1
-          : left < 0
-        : event.deltaX < 0
-          ? left > 0
-          : left < width - 1)
-    )
-      return true
+    if (el.scrollWidth - el.clientWidth > 1) return true
   }
   return false
 }
@@ -61,7 +49,7 @@ export function useThreadSwipe(
 ): ThreadSwipe {
   const latest = useLatest({ onAction, canSettle, canSnooze })
   const timers = useTimers()
-  const gesture = useRef({ wheel: 0, busy: false, suppressClick: false })
+  const gesture = useRef({ wheel: 0, scrolling: false, busy: false, suppressClick: false })
   const drag = useRef<{ id: number; x: number; y: number; swiping: boolean } | null>(null)
   const [view, setView] = useState<SwipeView>({
     offset: 0,
@@ -127,11 +115,16 @@ export function useThreadSwipe(
       if (event.ctrlKey || event.shiftKey || drag.current) return
       const state = gesture.current
       if (
-        state.wheel === 0 &&
-        (Math.abs(event.deltaX) <= Math.abs(event.deltaY) ||
-          (reader && canScrollHorizontally(event, node ?? undefined)))
-      )
+        state.scrolling ||
+        (reader && !timers.isPending('wheel') && isHorizontalScrollTarget(event, node ?? undefined))
+      ) {
+        state.scrolling = true
+        timers.start('wheel', WHEEL_IDLE_MS, () => {
+          state.scrolling = false
+        })
         return
+      }
+      if (state.wheel === 0 && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
       if (!event.deltaX || !event.cancelable) return
       event.preventDefault()
       if (state.busy) return
@@ -167,6 +160,7 @@ export function useThreadSwipe(
       for (const doc of frameDocuments.values()) doc.removeEventListener('wheel', onWheel)
       timers.cancel('wheel')
       gesture.current.wheel = 0
+      gesture.current.scrolling = false
     }
   })
 

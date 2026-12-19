@@ -61,6 +61,7 @@ function App(): React.JSX.Element {
     move?: ReaderMove
   } | null>(null)
   const firstReaderSelection = useRef(false)
+  const firstReaderPage = useRef<string | null>(null)
   const [readerQueue, setReaderQueue] = useState<(ReaderMove & { group: ReaderGroup }) | null>(null)
   const queuedPage = useRef<string | null>(null)
   const [nextPageToken, setNextPageToken] = useState<string | null | undefined>(undefined)
@@ -304,6 +305,7 @@ function App(): React.JSX.Element {
     setSyncing(false)
     setSignedIn(false)
     firstReaderSelection.current = false
+    firstReaderPage.current = null
     setCommittedQuery('')
     setSearchInput('')
     closeEmail()
@@ -399,12 +401,6 @@ function App(): React.JSX.Element {
         )
       : undefined
   const firstOpen = open[0]
-  useReaction([showTriage, searching, nextPageToken, firstOpen?.id, composing, selectedKey], () => {
-    if (firstReaderSelection.current || !showTriage || searching || nextPageToken === undefined)
-      return
-    firstReaderSelection.current = true
-    if (!composing && !selectionRef.current && firstOpen) handleSelect(firstOpen, true)
-  })
   const queuedGroup = readerQueue?.group
   const queuedNext = queuedGroup ? readerGroups[queuedGroup][0] : undefined
   const queuedToken =
@@ -768,6 +764,24 @@ function App(): React.JSX.Element {
         flushPendingSync()
       })
   }
+  useReaction(
+    [showTriage, searching, loadingMore, nextPageToken, firstOpen?.id, composing, selectedKey],
+    () => {
+      if (firstReaderSelection.current || !showTriage || searching || nextPageToken === undefined)
+        return
+      if (composing || selectionRef.current || firstOpen || nextPageToken === null) {
+        firstReaderSelection.current = true
+        if (!composing && !selectionRef.current && firstOpen) handleSelect(firstOpen, true)
+      } else if (
+        !loadingMore &&
+        pageRequestRef.current === null &&
+        firstReaderPage.current !== nextPageToken
+      ) {
+        firstReaderPage.current = nextPageToken
+        loadMore()
+      }
+    }
+  )
   useReaction([showTriage, readerQueue, queuedNext?.id, queuedToken, queuedLoading], () => {
     if (!showTriage || !readerQueue || !queuedGroup) return
     if (queuedNext) {
