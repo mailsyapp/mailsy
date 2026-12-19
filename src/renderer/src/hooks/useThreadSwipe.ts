@@ -14,8 +14,13 @@ export const SWIPE_EXIT_MS = 180
 const SLOP = 7
 const COMMIT = 84
 const WHEEL_IDLE_MS = 125
-const DIAGONAL_RATIO = 0.42
-const EXIT_LIFT = 320
+const SWIPE_CURVE = 0.45
+const CURVE_PARAM = 'swipeCurve'
+const ROTATION_FACTOR = 0.35
+const EXIT_SCALE = 1.15
+const EXIT_CURVE = 0.3
+const EXIT_CONTROL_CURVE = 0.45
+const EXIT_CONTROL_SHARE = 0.45
 const FORCE_WINDOW_MS = 220
 const FORCE_DISTANCE = 24
 const FORCE_SPEED = 0.4
@@ -25,13 +30,16 @@ const INTERACTIVE =
   'button, a, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="link"], [role="textbox"]'
 type SwipePointerEvent = ReactPointerEvent<HTMLElement>
 export const SWIPE_SHORTCUTS = { settle: 'Shift+ArrowRight', snooze: 'Shift+ArrowLeft' }
+type ExitPoint = { x: number; y: number; rotate: number }
 type SwipeView = {
   offset: number
   offsetY: number
+  rotate: number
   following: boolean
   exiting: boolean
   armed: boolean
   direction: SwipeAction | null
+  exit?: { mid1: ExitPoint; mid2: ExitPoint; end: ExitPoint }
 }
 interface ThreadSwipe {
   enabled: boolean
@@ -95,6 +103,23 @@ function selectionAt(doc: Document, x: number, y: number): boolean {
   return false
 }
 
+function curveIntensity(): number {
+  const raw = new URLSearchParams(window.location.search).get(CURVE_PARAM)
+  const value = raw === null ? NaN : Number(raw)
+  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1.5) : SWIPE_CURVE
+}
+
+function pathOf(offset: number): { lift: number; rotate: number } {
+  const magnitude = Math.abs(offset)
+  if (magnitude === 0) return { lift: 0, rotate: 0 }
+  const curve = curveIntensity()
+  const t = magnitude / COMMIT
+  const lift = t <= 1 ? -curve * COMMIT * t * (2 - t) : -curve * COMMIT * (1 + 0.12 * (t - 1))
+  const slope = t <= 1 ? -2 * curve * (1 - t) : -0.12 * curve
+  const rotate = (-Math.sign(offset) * Math.atan(Math.abs(slope)) * ROTATION_FACTOR * 180) / Math.PI
+  return { lift, rotate }
+}
+
 export function useThreadSwipe(
   surface: RefObject<HTMLElement | null>,
   onAction: ((action: SwipeAction, afterMs?: number) => Promise<void>) | undefined,
@@ -110,6 +135,7 @@ export function useThreadSwipe(
   const [view, setView] = useState<SwipeView>({
     offset: 0,
     offsetY: 0,
+    rotate: 0,
     following: false,
     exiting: false,
     armed: false,
@@ -129,13 +155,16 @@ export function useThreadSwipe(
         ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
         : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
       : Math.min(magnitude ** 0.65, 24)
+    const path = reader ? pathOf(offset) : { lift: 0, rotate: 0 }
     setView({
       offset: Math.sign(distance) * offset,
-      offsetY: reader ? Math.abs(offset) * DIAGONAL_RATIO : 0,
+      offsetY: path.lift,
+      rotate: path.rotate,
       following: true,
       exiting: false,
       armed: allowed && magnitude >= COMMIT,
-      direction: allowed && distance !== 0 ? (distance > 0 ? 'settle' : 'snooze') : null
+      direction: allowed && distance !== 0 ? (distance > 0 ? 'settle' : 'snooze') : null,
+      exit: undefined
     })
   }
 
@@ -144,9 +173,11 @@ export function useThreadSwipe(
       ...previous,
       offset: 0,
       offsetY: 0,
+      rotate: 0,
       following: false,
       exiting: false,
-      armed: false
+      armed: false,
+      exit: undefined
     }))
   }
 
@@ -159,13 +190,41 @@ export function useThreadSwipe(
     gesture.current.busy = true
     const direction = distance > 0 ? 'settle' : 'snooze'
     const width = (reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320
+    const magnitude = Math.abs(distance)
+    const startOffset = reader
+      ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
+      : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
+    const startX = Math.sign(distance) * startOffset
+    const startPath = reader ? pathOf(startX) : { lift: 0, rotate: 0 }
+    let exit: SwipeView['exit']
+    if (reader) {
+      const curve = curveIntensity()
+      const endX = Math.sign(distance) * width * EXIT_SCALE
+      const endY = startPath.lift - curve * width * EXIT_CURVE
+      const controlX = startX + (endX - startX) * EXIT_CONTROL_SHARE
+      const controlY = startPath.lift - curve * width * EXIT_CONTROL_CURVE
+      const point = (t: number): ExitPoint => {
+        const mt = 1 - t
+        const x = mt * mt * startX + 2 * mt * t * controlX + t * t * endX
+        const y = mt * mt * startPath.lift + 2 * mt * t * controlY + t * t * endY
+        const dx = 2 * mt * (controlX - startX) + 2 * t * (endX - controlX)
+        const dy = 2 * mt * (controlY - startPath.lift) + 2 * t * (endY - controlY)
+        const rotate =
+          (-Math.sign(distance) * Math.atan(Math.abs(dy / (dx || 1))) * ROTATION_FACTOR * 180) /
+          Math.PI
+        return { x, y, rotate }
+      }
+      exit = { mid1: point(0.4), mid2: point(0.75), end: point(1) }
+    }
     setView({
-      offset: Math.sign(distance) * width,
-      offsetY: reader ? Math.min(EXIT_LIFT, Math.round(width * DIAGONAL_RATIO)) : 0,
+      offset: reader ? startX : Math.sign(distance) * width,
+      offsetY: startPath.lift,
+      rotate: startPath.rotate,
       following: false,
       exiting: reader,
       armed: true,
-      direction
+      direction,
+      exit
     })
     const afterMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 0

@@ -86,7 +86,7 @@ function fitFrame(frame: HTMLIFrameElement): void {
 function ReaderSwipeFrame({
   surface,
   enabled,
-  view: { offset, offsetY, following, exiting, armed, direction },
+  view: { offset, offsetY, rotate, following, exiting, armed, direction, exit },
   enterFrom,
   children
 }: {
@@ -96,19 +96,33 @@ function ReaderSwipeFrame({
   enterFrom?: SwipeAction
   children: ReactNode
 }): React.JSX.Element {
+  const style =
+    offset || offsetY || rotate || exit
+      ? ({
+          '--swipe-offset': `${offset}px`,
+          '--swipe-offset-y': `${offsetY}px`,
+          '--swipe-rotate': `${rotate}deg`,
+          ...(exit
+            ? {
+                '--exit-x1': `${exit.mid1.x}px`,
+                '--exit-y1': `${exit.mid1.y}px`,
+                '--exit-r1': `${exit.mid1.rotate}deg`,
+                '--exit-x2': `${exit.mid2.x}px`,
+                '--exit-y2': `${exit.mid2.y}px`,
+                '--exit-r2': `${exit.mid2.rotate}deg`,
+                '--exit-x3': `${exit.end.x}px`,
+                '--exit-y3': `${exit.end.y}px`,
+                '--exit-r3': `${exit.end.rotate}deg`
+              }
+            : {})
+        } as CSSProperties)
+      : undefined
   return (
     <div ref={surface} className="reader-stage">
       {enabled && direction && offset !== 0 && <SwipeReveal direction={direction} armed={armed} />}
       <div
         className={`reader-swipe-surface${following ? ' following' : ''}${exiting ? ' exiting' : ''}`}
-        style={
-          offset || offsetY
-            ? ({
-                '--swipe-offset': `${offset}px`,
-                '--swipe-offset-y': `${offsetY}px`
-              } as CSSProperties)
-            : undefined
-        }
+        style={style}
       >
         <div className={`reader-card${enterFrom ? ` reader-enter ${enterFrom}` : ''}`}>
           {children}
