@@ -5118,7 +5118,7 @@ try {
     await snapshot(page, 'pagination-overlap')
 
     const content = page.getByRole('region', { name: 'Email content' })
-    for (const [number, action] of [[31, 'archive'], [32, 'delete']]) {
+    for (const [number, action] of [[31, 'settle'], [32, 'delete']]) {
       const subject = `Paging thread ${number}`
       const row = open.getByRole('button').filter({
         has: page.getByText(subject, { exact: true })
@@ -5127,6 +5127,9 @@ try {
       await row.evaluate((button) => button.focus({ preventScroll: true }))
       await page.keyboard.press('Enter')
       await content.getByRole('heading', { name: subject, exact: true }).waitFor({ timeout: 5000 })
+      if (action === 'delete') {
+        await content.getByRole('button', { name: 'More actions', exact: true }).click()
+      }
       await content.getByRole('button', { name: action, exact: true }).click()
       await row.waitFor({ state: 'detached', timeout: 5000 })
     }
