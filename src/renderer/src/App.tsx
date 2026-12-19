@@ -968,16 +968,13 @@ function App(): React.JSX.Element {
   })
   function handleSyncResult(result: SyncResult): void {
     if (signedInRef.current !== true) return
-    if (
-      result.kind === 'reset' ||
-      result.threads.length > 0 ||
-      result.deletedThreadIds.length > 0
-    ) {
-      triage.refresh()
-    }
     if (result.kind === 'reset') {
+      triage.refresh()
       loadFirstPage('reset')
       return
+    }
+    if (result.threads.length > 0 || result.deletedThreadIds.length > 0) {
+      triage.apply(result)
     }
     const viewLabel = viewLabelOf(activeFolder, activeLabel?.id ?? null)
     if (committedQuery) {
@@ -1010,21 +1007,27 @@ function App(): React.JSX.Element {
         ? {
             ...result,
             threads: result.threads.map((row) =>
-              row.triageGroup !== undefined && row.triageGroup !== 'Open'
-                ? { ...row, labelIds: row.labelIds.filter((label) => label !== 'INBOX') }
-                : row
+              row.triageGroup === 'Open'
+                ? { ...row, labelIds: [...new Set([...row.labelIds, 'INBOX'])] }
+                : { ...row, labelIds: row.labelIds.filter((label) => label !== 'INBOX') }
             )
           }
         : result
-    const departingIds = new Set([
+    const leavingIds = new Set([
       ...result.deletedThreadIds,
       ...delta.threads.filter((row) => !row.labelIds.includes(viewLabel)).map((row) => row.id)
     ])
+    const entering =
+      activeFolder === 'inbox' &&
+      result.threads.some(
+        (row) => row.triageGroup === 'Open' && !threads.some((listed) => listed.id === row.id)
+      )
     if (
-      departingIds.size > 0 &&
-      (pageRequestRef.current !== null ||
-        searchingRef.current ||
-        threads.some((row) => departingIds.has(row.id)))
+      (leavingIds.size > 0 &&
+        (pageRequestRef.current !== null ||
+          searchingRef.current ||
+          threads.some((row) => leavingIds.has(row.id)))) ||
+      entering
     ) {
       invalidatePageCursor()
     }
@@ -1032,7 +1035,8 @@ function App(): React.JSX.Element {
       (prev) =>
         applyMailDelta(prev, delta, {
           labelId: viewLabel,
-          isSearchActive: false
+          isSearchActive: false,
+          sortByDate: activeFolder === 'inbox'
         }) ?? prev
     )
   }
@@ -1307,14 +1311,20 @@ function App(): React.JSX.Element {
                 </TriageSection>
                 <div ref={sentinelRef} aria-hidden="true" />
                 {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
-                  const { loading, nextPageToken } = triage.groups[name]
+                  const { loading, nextPageToken, total } = triage.groups[name]
                   const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
+                  const counted =
+                    name === 'Settled' && total !== undefined
+                      ? Math.max(total, rows.length)
+                      : rows.length
                   return (
                     <TriageSection
                       key={name}
                       name={name}
-                      count={rows.length}
-                      partial={nextPageToken !== null}
+                      count={counted}
+                      partial={
+                        name === 'Settled' && total !== undefined ? false : nextPageToken !== null
+                      }
                       loading={loading}
                       more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
                     >

@@ -4425,6 +4425,28 @@ try {
         'first sync classifies history without altering Gmail labels', 'first sync wrote to Gmail')
       await snapshot(page, 'first-sync-sidebar')
       await page.evaluate(() => {
+        const api = window.__packagedFixtureApi ?? window.api
+        window.__listCalls = 0
+        if (!window.__listWrapped) {
+          const list = api.listFolder
+          api.listFolder = (...args) => {
+            window.__listCalls++
+            return list(...args)
+          }
+          window.__listWrapped = true
+        }
+        const { delta } = window.__deliverMail({
+          threadId: 'history-read',
+          subject: 'Re: Historical read inbox',
+          labelIds: []
+        })
+        window.__pushSync(delta)
+      })
+      await page.waitForTimeout(500)
+      assert(await page.evaluate(() => window.__listCalls === 0),
+        'a sync delta updates triage rows without refetching the groups',
+        'a sync delta refetched triage lists')
+      await page.evaluate(() => {
         window.__pushSync(window.__deliverMail({
           subject: 'Re: Historical read inbox', threadId: 'history-read'
         }).delta)
@@ -4699,8 +4721,8 @@ try {
         return result
       }
       window.__deliverMail({ subject: 'A newly archived thread', labelIds: [] })
-      const { delta } = window.__deliverMail({ subject: 'A newly arrived thread' })
-      window.__pushSync(delta)
+      window.__deliverMail({ subject: 'A newly arrived thread' })
+      window.__pushSync({ kind: 'reset' })
     })
     await page.waitForFunction(() => typeof window.__releaseTriageRead === 'function')
     const remaining = thread('Waiting', 'Review request sent')
@@ -4761,7 +4783,8 @@ try {
       for (let i = 1; i <= 35; i++) {
         window.__deliverMail({ subject: `Paged parked ${i}`, labelIds: ['Snoozed by Mailsy'] })
       }
-      window.__pushSync(window.__deliverMail({ subject: 'Start triage paging' }).delta)
+      window.__deliverMail({ subject: 'Start triage paging' })
+      window.__pushSync({ kind: 'reset' })
     })
     for (const [name, subject] of [['Snoozed', 'Paged parked 35'], ['Settled', 'Paged archived 35']]) {
       const older = thread(name, subject)
@@ -4775,13 +4798,24 @@ try {
       await page.evaluate((name) => {
         const labelIds = name === 'Snoozed' ? ['Snoozed by Mailsy'] : []
         window.__deliverMail({ subject: `New first page: ${name}`, labelIds, prepend: true })
-        window.__pushSync(window.__deliverMail({ subject: `Refresh while reading ${name}` }).delta)
+        window.__deliverMail({ subject: `Refresh while reading ${name}` })
+        window.__pushSync({ kind: 'reset' })
       }, name)
       await thread(name, `New first page: ${name}`).waitFor()
       assert(await older.isVisible() && await heading.isVisible(),
         `sync refreshes ${name} through page two without closing the reader`,
         `sync dropped the selected ${name} conversation`)
     }
+    const settledLabel = await inbox
+      .getByRole('button', { name: 'Toggle Settled', exact: true })
+      .textContent()
+    const settledCount = Number((settledLabel ?? '').replace(/\D/g, ''))
+    assert(
+      !(settledLabel ?? '').includes('+') && settledCount > 30,
+      `Settled reports its full ${settledCount}-thread count without a truncation marker`,
+      `Settled still reports a truncated count: ${settledLabel}`
+    )
+    await snapshot(page, 'v2-settled-full-count')
     return 'triage-sidebar'
   })
   journeys.set('sidebar', async () => {

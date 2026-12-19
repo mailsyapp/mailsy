@@ -116,7 +116,7 @@ async function readChangedThreads(
         now
       )
       if (triage?.reopened) reopened.add(id)
-      return toSyncedRow(thread.data, triage?.group ?? null)
+      return toSyncedRow(thread.data, triage?.group ?? null, triage?.waitingUntil, snoozeLabel)
     } catch (e) {
       if (!isNotFoundError(e)) throw e
       deletedThreadIds.push(id)
@@ -131,13 +131,20 @@ async function readChangedThreads(
 }
 function toSyncedRow(
   thread: gmail_v1.Schema$Thread,
-  triageGroup: ThreadSynced['triageGroup']
+  triageGroup: ThreadSynced['triageGroup'],
+  waitingUntil?: number,
+  snoozeLabelId?: string | null
 ): ThreadSynced {
   const labelIds = new Set<string>()
   for (const message of thread.messages ?? []) {
     for (const id of message.labelIds ?? []) labelIds.add(id)
   }
-  return { ...threadToSummary(thread), labelIds: [...labelIds], triageGroup }
+  return {
+    ...threadToSummary(thread, snoozeLabelId ?? undefined),
+    labelIds: [...labelIds],
+    triageGroup,
+    ...(waitingUntil !== undefined ? { waitingUntil } : {})
+  }
 }
 async function runSync(session: symbol): Promise<SyncResult> {
   const gmail = getGmailClient()

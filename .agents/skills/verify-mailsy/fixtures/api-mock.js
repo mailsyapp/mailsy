@@ -646,7 +646,8 @@
       .filter((row) => !skip.has(options.folder === 'drafts' ? row.draftId : row.id))
     return {
       threads: slice,
-      nextPageToken: start + size < rows.length ? String(start + size) : null
+      nextPageToken: start + size < rows.length ? String(start + size) : null,
+      total: rows.length
     }
   }
 
@@ -1357,7 +1358,7 @@
     return {
       kind: 'delta',
       historyId: `mock-cursor-${deliveredCount}`,
-      threads: [{ ...threadRowOf(thread), snoozedByMailsy: undefined, triageGroup: triageRows(null, id)[0]?.triageGroup ?? null, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
+      threads: [{ ...threadRowOf(thread), triageGroup: triageRows(null, id)[0]?.triageGroup ?? null, labelIds: [...new Set(thread.flatMap((entry) => entry.labelIds || []))] }],
       deletedThreadIds: []
     }
   }

@@ -81,6 +81,7 @@ export interface ListFolderOptions {
 export interface ThreadPage {
   threads: ThreadSummary[]
   nextPageToken: string | null
+  total?: number
 }
 export interface MailLabel {
   id: string
