@@ -520,11 +520,12 @@ function App(): React.JSX.Element {
     action: ThreadAction,
     afterMs?: number,
     advanceReader = false,
-    motion?: SwipeMotion
+    motion?: SwipeMotion,
+    restoreAt?: number
   ): Promise<void> {
     const session = sessionAbort.signal
     try {
-      await runThreadAction(row, action, undefined, afterMs, advanceReader, motion)
+      await runThreadAction(row, action, restoreAt, afterMs, advanceReader, motion)
     } catch (error) {
       if (!session.aborted) recordError(error)
     }
@@ -1422,8 +1423,8 @@ function App(): React.JSX.Element {
                 waiting={showTriage && waiting.some((row) => row.id === selectedThread.id)}
                 readerSwipe={
                   readerGroup
-                    ? (action, afterMs, motion) =>
-                        handleSwipe(selectedThread, action, afterMs, true, motion)
+                    ? (action, afterMs, motion, restoreAt) =>
+                        handleSwipe(selectedThread, action, afterMs, true, motion, restoreAt)
                     : undefined
                 }
                 enterFrom={opened?.move?.direction}
