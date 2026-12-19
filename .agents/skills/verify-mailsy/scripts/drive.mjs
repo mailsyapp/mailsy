@@ -4268,8 +4268,10 @@ try {
       await page.setViewportSize({ width: 1440, height: 760 })
       await reader.evaluate((el) => el.scrollTo(0, 0))
 
-      await page.evaluate((subject) => {
-        window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
+      const nextId = await page.evaluate((subject) => {
+        const { delta } = window.__deliverMail({ subject, labelIds: ['INBOX'] })
+        window.__pushSync(delta)
+        return delta.threads[0].id
       }, next)
       await thread('Open', next).waitFor()
       const card = reader.locator('.reader-card')
@@ -4281,6 +4283,7 @@ try {
         await page.mouse.move(startX, startY)
         await page.mouse.down()
         await page.mouse.move(startX + distance, startY + Math.abs(distance) * 0.3, { steps: 3 })
+        return { x: startX, y: startY }
       }
       const slowReaderDrag = async (dx, dy) => {
         const { x, y, height } = await header.boundingBox()
@@ -4414,24 +4417,58 @@ try {
       await snapshot(page, 'v4-next-card-sliding')
       await slide.evaluate((el) =>
         Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
-      await dragReader(-155)
-      await reader.locator('.swipe-reveal.snooze.armed').waitFor()
-      assert(await reader.getByRole('heading', { name: next, exact: true }).evaluate((heading) => {
-        const range = document.createRange()
-        range.selectNodeContents(heading)
-        return range.getBoundingClientRect().left >= heading.closest('.email-content').getBoundingClientRect().left
-      }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
-      const snoozeCard = await cardOffset()
-      assert(snoozeCard.fullHeight && snoozeCard.x <= -130 && snoozeCard.y >= 30 &&
-        snoozeCard.rotation <= -3 && Math.abs(snoozeCard.y / Math.abs(snoozeCard.x) - 0.3) < 0.08,
-        'snooze keeps the whole card on the drag trajectory with a counterclockwise rotation',
-        `the card did not follow the drag: ${JSON.stringify(snoozeCard)}`)
-      await snapshot(page, 'v4-mid-snooze')
+      const inlineMenu = page.getByRole('listbox', { name: 'Snooze until' })
+      const menuBox = page.locator('.reader-snooze-menu')
+      const modsBeforeCancel = await page.evaluate(() => window.__mods.length)
+      const scheduleBeforeCancel = await page.evaluate(() => window.__snoozeSchedule.size)
+      const snoozeStart = await dragReader(-60)
+      await inlineMenu.waitFor()
+      const halfwayCard = await cardOffset()
+      const halfwayMenu = await menuBox.boundingBox()
+      assert(halfwayCard.fullHeight && halfwayCard.x <= -50 && halfwayCard.x >= -70 &&
+        halfwayCard.y >= 12 && halfwayCard.rotation <= -2,
+        'the snooze card holds at the halfway point when the menu opens',
+        `the card did not hold: ${JSON.stringify(halfwayCard)}`)
+      assert(halfwayMenu && Math.abs(halfwayMenu.x - (snoozeStart.x - 60)) <= 2 &&
+        halfwayMenu.y >= snoozeStart.y + 18,
+        'the snooze menu opens under the pointer at the halfway point',
+        `the menu did not anchor to the pointer: ${JSON.stringify({ halfwayMenu, snoozeStart })}`)
+      await snapshot(page, 'v5-snooze-menu-halfway')
+      const fixedOption = inlineMenu.getByRole('option').nth(1)
+      const fixedOptionBox = await fixedOption.boundingBox()
+      await page.mouse.move(
+        fixedOptionBox.x + fixedOptionBox.width / 2,
+        fixedOptionBox.y + fixedOptionBox.height / 2
+      )
+      await page.waitForFunction(
+        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
+      )
+      const fixedCard = await cardOffset()
+      const fixedMenu = await menuBox.boundingBox()
+      assert(JSON.stringify(fixedMenu) === JSON.stringify(halfwayMenu) &&
+        fixedCard.x === halfwayCard.x && fixedCard.y === halfwayCard.y &&
+        fixedCard.rotation === halfwayCard.rotation,
+        'the menu and the displaced card stay fixed while the pointer moves',
+        `the menu or card moved: ${JSON.stringify({ halfwayMenu, fixedMenu, halfwayCard, fixedCard })}`)
+      await snapshot(page, 'v5-snooze-menu-fixed')
+      await page.mouse.move(snoozeStart.x + 300, snoozeStart.y + 120)
+      await page.waitForFunction(
+        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') !== 'true'
+      )
+      assert(JSON.stringify(await menuBox.boundingBox()) === JSON.stringify(halfwayMenu),
+        'the menu stays fixed when the pointer leaves the options', 'the menu moved with the pointer')
       await page.mouse.up()
+      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
+      await page.waitForTimeout(250)
+      const cancelledCard = await cardOffset()
+      assert(await page.evaluate(([mods, schedule]) =>
+        window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
+        [modsBeforeCancel, scheduleBeforeCancel]),
+        'release over the card cancels the halfway menu without a write',
+        'the cancelled menu wrote to Gmail')
+      assert(cancelledCard.x === 0 && cancelledCard.y === 0 && cancelledCard.rotation === 0,
+        'the card returns after the cancelled menu', `the card stayed displaced: ${JSON.stringify(cancelledCard)}`)
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
-      await picker.waitFor()
-      await page.keyboard.press('Escape')
-      await picker.waitFor({ state: 'hidden' })
       const mailBody = reader.frameLocator('iframe').first().locator('body')
       await mailBody.hover()
       await page.mouse.wheel(155, 0)
@@ -4440,12 +4477,29 @@ try {
       await picker.waitFor({ state: 'hidden' })
       await header.press('Shift+ArrowLeft')
       await picker.waitFor()
-      await page.keyboard.press('1')
+      await page.keyboard.press('Escape')
+      await picker.waitFor({ state: 'hidden' })
+      await dragReader(-60)
+      await inlineMenu.waitFor()
+      const pickOption = inlineMenu.getByRole('option').nth(1)
+      const pickOptionBox = await pickOption.boundingBox()
+      await page.mouse.move(
+        pickOptionBox.x + pickOptionBox.width / 2,
+        pickOptionBox.y + pickOptionBox.height / 2
+      )
+      await page.waitForFunction(
+        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
+      )
+      const pickedAt = await pickOption.locator('time').getAttribute('datetime')
+      await page.mouse.up()
       await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
       await thread('Snoozed', next).waitFor()
-      await page.keyboard.press('Escape')
+      assert(await page.evaluate(([id, at]) => window.__snoozeSchedule.get(id) === at,
+        [nextId, Date.parse(pickedAt)]),
+        'releasing over a fixed-menu option snoozes at its displayed time',
+        'the fixed-menu selection did not schedule the displayed time')
       await snapshot(page, 'v4-caught-up')
-      assert(true, 'the reader supports pointer, body wheel and keyboard snooze, cancel, and a caught-up state', '')
+      assert(true, 'the reader supports the fixed halfway menu, body wheel and keyboard snooze, cancel, and a caught-up state', '')
       await settledToggle.click()
       await page.reload({ waitUntil: 'domcontentloaded' })
       await page.setViewportSize({ width: 1440, height: 1240 })

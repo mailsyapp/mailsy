@@ -1653,6 +1653,59 @@ button {
   background: var(--sidebar-hover);
 }
 
+.reader-snooze-menu {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 20px));
+  padding: 6px;
+  border: 1px solid #e4e6e0;
+  border-radius: 12px;
+  background: #fff;
+  color: #242722;
+  box-shadow: 0 16px 56px #0005;
+  font-size: 13px;
+}
+
+.reader-snooze-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+  color: #666b63;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.reader-snooze-menu [role='option'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reader-snooze-menu [role='option'][aria-selected='true'] {
+  background: #eeefeb;
+}
+
+.reader-snooze-menu time {
+  color: #666b63;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .reader-status,
 .reader-thread-count {
   margin: 16px 0 4px;

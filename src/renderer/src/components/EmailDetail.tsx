@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
 import { useSubscription } from '../hooks/useSubscription'
+import { ReaderSnoozeMenu } from './ReaderSnoozeMenu'
 import {
   SWIPE_SHORTCUTS,
   useThreadSwipe,
@@ -70,7 +71,12 @@ type EmailDetailProps = {
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
-  readerSwipe?: (action: SwipeAction, afterMs?: number, motion?: SwipeMotion) => Promise<void>
+  readerSwipe?: (
+    action: SwipeAction,
+    afterMs?: number,
+    motion?: SwipeMotion,
+    restoreAt?: number
+  ) => Promise<void>
   enterFrom?: SwipeAction
   enterMotion?: SwipeMotion
   focusReader?: boolean
@@ -92,7 +98,18 @@ function fitFrame(frame: HTMLIFrameElement): void {
 function ReaderSwipeFrame({
   surface,
   enabled,
-  view: { offset, offsetY, rotate, following, exiting, armed, direction, exit },
+  view: {
+    offset,
+    offsetY,
+    rotate,
+    following,
+    exiting,
+    armed,
+    direction,
+    exit,
+    snoozeMenu,
+    snoozeOptions
+  },
   enterFrom,
   enterMotion,
   children
@@ -142,6 +159,9 @@ function ReaderSwipeFrame({
           {children}
         </div>
       </div>
+      {snoozeMenu && snoozeOptions?.length ? (
+        <ReaderSnoozeMenu menu={snoozeMenu} presets={snoozeOptions} />
+      ) : null}
     </div>
   )
 }
@@ -344,7 +364,14 @@ export function EmailDetail({
   const surface = useRef<HTMLDivElement>(null)
   const swipeHeader = useRef<HTMLElement>(null)
   const canSettle = folder === 'inbox' || Boolean(waiting)
-  const swipe = useThreadSwipe(surface, readerSwipe, canSettle, folder !== 'snoozed', true)
+  const swipe = useThreadSwipe(
+    surface,
+    readerSwipe,
+    canSettle,
+    folder !== 'snoozed',
+    true,
+    resolveSnoozePresets
+  )
   useSubscription(menu !== null, () => {
     function closeOutside(event: PointerEvent): void {
       if (event.target instanceof Node && !toolbar.current?.contains(event.target)) setMenu(null)
