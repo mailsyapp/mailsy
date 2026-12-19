@@ -1437,7 +1437,8 @@ button {
 
 .reader-swipe-surface {
   position: relative;
-  transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0);
+  transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0)
+    rotate(var(--swipe-rotate, 0deg));
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -1447,10 +1448,28 @@ button {
 }
 
 .reader-swipe-surface.exiting {
+  animation: reader-swipe-exit 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  transition: none;
   pointer-events: none;
 }
 
-/* A diagonal exit would otherwise grow the reader's scroll area and flash
+@keyframes reader-swipe-exit {
+  0% {
+    transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0)
+      rotate(var(--swipe-rotate, 0deg));
+  }
+  40% {
+    transform: translate3d(var(--exit-x1, 0px), var(--exit-y1, 0px), 0) rotate(var(--exit-r1, 0deg));
+  }
+  75% {
+    transform: translate3d(var(--exit-x2, 0px), var(--exit-y2, 0px), 0) rotate(var(--exit-r2, 0deg));
+  }
+  100% {
+    transform: translate3d(var(--exit-x3, 0px), var(--exit-y3, 0px), 0) rotate(var(--exit-r3, 0deg));
+  }
+}
+
+/* A curved exit would otherwise grow the reader's scroll area and flash
    a scrollbar; while the card is moving, the pane clips it instead. */
 .email-content:has(.reader-swipe-surface.following),
 .email-content:has(.reader-swipe-surface.exiting) {
@@ -1779,21 +1798,32 @@ button {
 
 .reader-enter {
   animation: reader-enter 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
-  --reader-enter-x: clamp(-300px, -26vw, -100px);
-  --reader-enter-y: -72px;
+  --enter-x0: clamp(-320px, -26vw, -120px);
+  --enter-y0: -110px;
+  --enter-r0: -9deg;
+  --enter-x1: -70px;
+  --enter-y1: -34px;
+  --enter-r1: -3deg;
 }
 
 .reader-enter.snooze {
-  --reader-enter-x: clamp(100px, 26vw, 300px);
+  --enter-x0: clamp(120px, 26vw, 320px);
+  --enter-r0: 9deg;
+  --enter-x1: 70px;
+  --enter-r1: 3deg;
 }
 
 @keyframes reader-enter {
-  from {
-    transform: translate3d(var(--reader-enter-x), var(--reader-enter-y), 0);
+  0% {
+    transform: translate3d(var(--enter-x0), var(--enter-y0), 0) rotate(var(--enter-r0));
     opacity: 0;
   }
-  to {
-    transform: translate3d(0, 0, 0);
+  55% {
+    transform: translate3d(var(--enter-x1), var(--enter-y1), 0) rotate(var(--enter-r1));
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
     opacity: 1;
   }
 }
@@ -1829,6 +1859,10 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .reader-swipe-surface {
     transition: none;
+  }
+  .reader-swipe-surface.exiting {
+    animation: none;
+    transform: translate3d(var(--exit-x3, 0px), var(--exit-y3, 0px), 0) rotate(var(--exit-r3, 0deg));
   }
   .reader-enter,
   .app-tooltip {

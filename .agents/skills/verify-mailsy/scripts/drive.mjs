@@ -4294,10 +4294,13 @@ try {
       const cardOffset = () => card.evaluate((el) => {
         const card = el.getBoundingClientRect()
         const stage = el.closest('.reader-stage').getBoundingClientRect()
+        const surface = el.closest('.reader-swipe-surface')
+        const matrix = new DOMMatrix(getComputedStyle(surface).transform)
         return {
-          offset: card.left - stage.left,
-          lift: card.top - stage.top,
-          fullHeight: card.height === stage.height
+          x: matrix.m41,
+          y: matrix.m42,
+          rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI,
+          fullHeight: card.offsetHeight === stage.offsetHeight
         }
       })
       await slowReaderDrag(120, 0)
@@ -4340,18 +4343,35 @@ try {
       await page.mouse.up()
       await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
+      await dragReader(60)
+      const earlyCurve = await cardOffset()
+      await snapshot(page, 'v4-curve-early')
+      await page.mouse.up()
+      await page.waitForTimeout(300)
+      assert(earlyCurve.fullHeight && earlyCurve.x >= 50 && earlyCurve.y <= -20,
+        'the card lifts along the curve before the commit point',
+        `the card did not lift early: ${JSON.stringify(earlyCurve)}`)
+
       await dragReader(-30)
       await page.mouse.up()
       await firstHeading.waitFor()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      await page.waitForTimeout(250)
       assert(await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
         'a short reader swipe returns without moving the conversation', 'short reader swipe wrote to Gmail')
 
       await dragReader(155)
       await reader.locator('.swipe-reveal.settle.armed').waitFor()
       const settleCard = await cardOffset()
-      assert(settleCard.fullHeight && settleCard.offset >= 130 && settleCard.lift >= 20,
-        'settle moves the whole card diagonally across a full-height reveal',
-        'the card did not follow the pointer diagonally')
+      assert(settleCard.fullHeight && settleCard.x >= 130 && settleCard.y <= -20 &&
+        Math.abs(settleCard.rotation) >= 1,
+        'settle moves the whole card along the curved arc with a slight rotation',
+        `the card did not follow the curved path: ${JSON.stringify(settleCard)}`)
+      assert(
+        Math.abs(settleCard.y / settleCard.x) < Math.abs(earlyCurve.y / earlyCurve.x) - 0.1,
+        'the card path bends: its lift-to-travel ratio changes through the gesture',
+        `the card path stayed linear: early ${JSON.stringify(earlyCurve)} late ${JSON.stringify(settleCard)}`
+      )
       await snapshot(page, 'v4-mid-settle')
       await page.mouse.up()
       await reader.getByRole('heading', { name: next, exact: true }).waitFor()
@@ -4377,9 +4397,10 @@ try {
         return range.getBoundingClientRect().left >= heading.closest('.email-content').getBoundingClientRect().left
       }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
       const snoozeCard = await cardOffset()
-      assert(snoozeCard.fullHeight && snoozeCard.offset <= -130 && snoozeCard.lift >= 20,
-        'snooze moves the whole card diagonally across a full-height reveal',
-        'the card did not follow the pointer diagonally')
+      assert(snoozeCard.fullHeight && snoozeCard.x <= -130 && snoozeCard.y <= -20 &&
+        Math.abs(snoozeCard.rotation) >= 1,
+        'snooze moves the whole card along the curved arc with a slight rotation',
+        `the card did not follow the curved path: ${JSON.stringify(snoozeCard)}`)
       await snapshot(page, 'v4-mid-snooze')
       await page.mouse.up()
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
