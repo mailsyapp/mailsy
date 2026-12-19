@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlarmClock } from 'lucide-react'
 import type { SnoozeMenu } from '../hooks/useThreadSwipe'
 import type { SnoozePreset } from '../lib/snooze'
-import { useOnMount } from '../hooks/useOnMount'
+import { useReaction } from '../hooks/useReaction'
 
 const MARGIN = 10
 const GAP = 10
@@ -19,7 +19,7 @@ export function ReaderSnoozeMenu({
 }): React.JSX.Element {
   const node = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
-  useOnMount(() => {
+  useReaction([menu.x, menu.y, presets], () => {
     const element = node.current
     if (!element) return
     const rect = element.getBoundingClientRect()

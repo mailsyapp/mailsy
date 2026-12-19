@@ -19,7 +19,6 @@ const COMMIT = 84
 const READER_COMMIT = 380
 const READER_MENU_ROTATION = 32.5
 const READER_MAX_ROTATION = 45
-const SNOOZE_MENU_AT = READER_COMMIT / 2
 const WHEEL_IDLE_MS = 125
 const ROTATION_PER_PX = 0.05
 const MAX_ROTATION = 14
@@ -65,9 +64,10 @@ type ReaderDrag = {
   engaged: boolean
   doc: Document
   frame: HTMLIFrameElement | null
+  direction: SwipeAction | null
   menuOpen: boolean
-  heldDx: number
-  heldDy: number
+  menuPoint: { x: number; y: number }
+  menuDetached: boolean
   menuOptions: SnoozePreset[]
   menuActive: number | null
 }
@@ -118,6 +118,11 @@ function optionAt(x: number, y: number): number | null {
   if (!target) return null
   const index = Number(target.dataset.snoozeIndex)
   return Number.isInteger(index) ? index : null
+}
+
+function menuAt(x: number, y: number): boolean {
+  const target = document.elementFromPoint(x, y)
+  return isElement(target) && target.closest('.reader-snooze-menu') !== null
 }
 
 function readerRotation(offset: number): number {
@@ -193,7 +198,12 @@ export function useThreadSwipe(
     return { allowed, offset, offsetY: dy * scale, rotate }
   }
 
-  function follow(dx: number, dy: number, pointer = false): void {
+  function follow(
+    dx: number,
+    dy: number,
+    pointer = false,
+    menu?: { point: { x: number; y: number }; options: SnoozePreset[]; active: number | null }
+  ): void {
     const path = pathFor(dx, dy, pointer)
     setView({
       offset: path.offset,
@@ -202,10 +212,10 @@ export function useThreadSwipe(
       following: true,
       exiting: false,
       armed: path.allowed && Math.abs(dx) >= COMMIT,
-      direction: path.allowed && dx !== 0 ? (dx > 0 ? 'settle' : 'snooze') : null,
+      direction: menu ? 'snooze' : path.allowed && dx !== 0 ? (dx > 0 ? 'settle' : 'snooze') : null,
       exit: undefined,
-      snoozeMenu: undefined,
-      snoozeOptions: undefined
+      snoozeMenu: menu ? { x: menu.point.x, y: menu.point.y, active: menu.active } : undefined,
+      snoozeOptions: menu ? menu.options : undefined
     })
   }
 
@@ -217,38 +227,44 @@ export function useThreadSwipe(
   ): void {
     const options = latest.current.snoozeOptions?.() ?? []
     if (options.length === 0) {
-      follow(dx, dy)
+      follow(dx, dy, true)
       return
     }
     active.menuOpen = true
-    active.heldDx = dx
-    active.heldDy = dy
+    active.menuPoint = point
+    active.menuDetached = false
     active.menuOptions = options
     active.menuActive = null
-    const path = pathFor(dx, dy, true)
-    setView({
-      offset: path.offset,
-      offsetY: path.offsetY,
-      rotate: path.rotate,
-      following: true,
-      exiting: false,
-      armed: true,
-      direction: 'snooze',
-      exit: undefined,
-      snoozeMenu: { x: point.x, y: point.y, active: null },
-      snoozeOptions: options
+    follow(dx, dy, true, { point, options, active: null })
+  }
+
+  function trackSnoozeMenu(
+    active: ReaderDrag,
+    point: { x: number; y: number },
+    dx: number,
+    dy: number
+  ): void {
+    active.menuPoint = point
+    active.menuActive = optionAt(point.x, point.y)
+    follow(dx, dy, true, {
+      point,
+      options: active.menuOptions,
+      active: active.menuActive
     })
   }
 
-  function updateSnoozeHover(active: ReaderDrag, point: { x: number; y: number }): void {
-    const index = optionAt(point.x, point.y)
-    if (index === active.menuActive) return
-    active.menuActive = index
-    setView((previous) =>
-      previous.snoozeMenu
-        ? { ...previous, snoozeMenu: { ...previous.snoozeMenu, active: index } }
-        : previous
-    )
+  function holdSnoozeMenu(
+    active: ReaderDrag,
+    point: { x: number; y: number },
+    dx: number,
+    dy: number
+  ): void {
+    active.menuActive = optionAt(point.x, point.y)
+    follow(dx, dy, true, {
+      point: active.menuPoint,
+      options: active.menuOptions,
+      active: active.menuActive
+    })
   }
 
   function reset(): void {
@@ -273,23 +289,31 @@ export function useThreadSwipe(
     shouldCommit: boolean,
     restoreAt?: number,
     force = false,
-    pointer = false
+    pointer = false,
+    actionDirection?: SwipeAction
   ): void {
     const action = latest.current.onAction
     const path = pathFor(dx, dy, pointer)
     const threshold = pointer ? READER_COMMIT : COMMIT
-    if (!action || !shouldCommit || (!force && Math.abs(dx) < threshold) || !path.allowed) {
+    if (
+      !action ||
+      !shouldCommit ||
+      (!force && Math.abs(dx) < threshold) ||
+      (!force && !path.allowed)
+    ) {
       reset()
       return
     }
     gesture.current.busy = true
-    const direction = dx > 0 ? 'settle' : 'snooze'
+    const direction = actionDirection ?? (dx > 0 ? 'settle' : 'snooze')
+    const sign = direction === 'snooze' ? -1 : 1
+    const motionDx = sign * Math.max(Math.abs(dx), 1)
     const width = (reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320
     if (reader) {
-      const endX = Math.sign(dx) * width * EXIT_SCALE
-      const slope = dy / dx
+      const endX = sign * width * EXIT_SCALE
+      const slope = dy / motionDx
       const endY = path.offsetY + slope * (endX - path.offset)
-      const endRotate = Math.sign(dx) * Math.min(EXIT_MAX_ROTATION, Math.abs(path.rotate) + 5)
+      const endRotate = sign * Math.min(EXIT_MAX_ROTATION, Math.abs(path.rotate) + 5)
       setView({
         offset: path.offset,
         offsetY: path.offsetY,
@@ -304,7 +328,7 @@ export function useThreadSwipe(
       })
     } else {
       setView({
-        offset: Math.sign(dx) * width,
+        offset: sign * width,
         offsetY: 0,
         rotate: 0,
         following: false,
@@ -318,10 +342,12 @@ export function useThreadSwipe(
     const afterMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 0
       : SWIPE_EXIT_MS
-    void action(direction, afterMs, { dx, dy, rotate: path.rotate }, restoreAt).finally(() => {
-      gesture.current.busy = false
-      reset()
-    })
+    void action(direction, afterMs, { dx: motionDx, dy, rotate: path.rotate }, restoreAt).finally(
+      () => {
+        gesture.current.busy = false
+        reset()
+      }
+    )
   }
 
   useSubscription(enabled, () => {
@@ -400,9 +426,10 @@ export function useThreadSwipe(
         engaged: false,
         doc: source,
         frame,
+        direction: null,
         menuOpen: false,
-        heldDx: 0,
-        heldDy: 0,
+        menuPoint: { x: 0, y: 0 },
+        menuDetached: false,
         menuOptions: [],
         menuActive: null
       }
@@ -435,9 +462,10 @@ export function useThreadSwipe(
           return
         }
         active.engaged = true
+        active.direction = dx < 0 ? 'snooze' : 'settle'
         gesture.current.suppressClick = true
         active.doc.getSelection()?.removeAllRanges()
-        if (reader && allows(dx) && dx < 0 && Math.abs(dx) >= SNOOZE_MENU_AT) {
+        if (reader && active.direction === 'snooze' && allows(dx)) {
           openSnoozeMenu(active, point, dx, dy)
           return
         }
@@ -445,11 +473,9 @@ export function useThreadSwipe(
         return
       }
       if (active.menuOpen) {
-        updateSnoozeHover(active, point)
-        return
-      }
-      if (reader && allows(dx) && dx < 0 && Math.abs(dx) >= SNOOZE_MENU_AT) {
-        openSnoozeMenu(active, point, dx, dy)
+        if (!active.menuDetached && menuAt(point.x, point.y)) active.menuDetached = true
+        if (active.menuDetached) holdSnoozeMenu(active, point, dx, dy)
+        else trackSnoozeMenu(active, point, dx, dy)
         return
       }
       follow(dx, dy, true)
@@ -461,15 +487,17 @@ export function useThreadSwipe(
       readerDrag.current = null
       if (!active.engaged) return
       const point = pagePoint(event, frame)
+      const dx = point.x - active.x
+      const dy = point.y - active.y
       if (active.menuOpen) {
         const index = commit ? optionAt(point.x, point.y) : null
         active.menuOpen = false
         const preset = index === null ? undefined : active.menuOptions[index]
-        if (preset) finish(active.heldDx, active.heldDy, true, preset.at, true, true)
+        if (preset) finish(dx, dy, true, preset.at, true, true, 'snooze')
         else reset()
         return
       }
-      finish(point.x - active.x, point.y - active.y, commit, undefined, false, true)
+      finish(dx, dy, commit, undefined, false, true)
     }
 
     function cancelAll(): void {
