@@ -13,7 +13,7 @@ Snooze state is Gmail's, but the SNOOZED pseudo-label itself is read-only from t
 ## How to get to it (user POV)
 
 - Choose the `Snoozed` button in the folder rail to open the Snoozed view; threads snoozed in Gmail's own apps appear there.
-- Open any mail you own (Inbox, a category tab, a label view) and choose `snooze` in the detail pane's action row, then a preset (Tomorrow / Later this week / Next week); parked mail appears in the Snoozed view.
+- Open any mail you own (Inbox, a category tab, a label view) and choose `snooze` in the detail pane's action row, then a preset. The middle choice is Later this week, This weekend, or In two days, depending on the day. Parked mail appears in the Snoozed view.
 - On a Snoozed row, choose `unsnooze`, or open the thread and choose `unsnooze` in the detail pane.
 
 ## Driving it with drive.mjs

@@ -14,6 +14,9 @@ export function rowsEqual(a: ThreadSummary, b: ThreadSummary): boolean {
     a.starred === b.starred &&
     (a.draftId ?? null) === (b.draftId ?? null) &&
     a.hasDraft === b.hasDraft &&
+    a.inInbox === b.inInbox &&
+    a.lastMessageSent === b.lastMessageSent &&
+    a.snoozedByMailsy === b.snoozedByMailsy &&
     a.participants.join('\n') === b.participants.join('\n') &&
     a.messageIds.join('\n') === b.messageIds.join('\n')
   )
@@ -39,6 +42,7 @@ export function viewLabelOf(folder: MailFolder, userLabelId: string | null): str
 export interface DeltaView {
   labelId: string
   isSearchActive: boolean
+  sortByDate?: boolean
 }
 export function applyMailDelta(
   rows: ThreadSummary[],
@@ -83,5 +87,9 @@ export function applyMailDelta(
       kept.unshift(...entering)
     }
   }
-  return mutated ? kept : null
+  if (!mutated) return null
+  if (view.sortByDate) {
+    kept.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
+  }
+  return kept
 }

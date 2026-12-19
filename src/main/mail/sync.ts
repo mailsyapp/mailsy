@@ -10,6 +10,9 @@ import {
   withQuotaRetry
 } from './resilience'
 import { threadToSummary } from './message'
+import { resolveSnoozeLabelId } from './snooze'
+import { classifyThread } from './triageState'
+import { getTriageState, reopenSettledThreads } from './triageStore'
 let cursor: string | null = null
 let pendingSeed: string | null = null
 function isLaterId(a: string, b: string): boolean {
@@ -85,6 +88,13 @@ async function readChangedThreads(
   deletedThreadIds: string[]
 }> {
   const deletedThreadIds: string[] = []
+  const [state, snoozeLabel] = await Promise.all([
+    getTriageState(gmail, session),
+    resolveSnoozeLabelId(gmail, false)
+  ])
+  const initialUnread = new Set(state.initialUnread)
+  const reopened = new Set<string>()
+  const now = Date.now()
   const rows = await mapWithConcurrency(threadIds, DETAIL_CONCURRENCY, async (id) => {
     try {
       const thread = await withQuotaRetry(
@@ -97,24 +107,44 @@ async function readChangedThreads(
           }),
         session
       )
-      return toSyncedRow(thread.data)
+      const triage = classifyThread(
+        thread.data.messages ?? [],
+        snoozeLabel,
+        state.startedAt,
+        initialUnread.has(id),
+        state.moves[id],
+        now
+      )
+      if (triage?.reopened) reopened.add(id)
+      return toSyncedRow(thread.data, triage?.group ?? null, triage?.waitingUntil, snoozeLabel)
     } catch (e) {
       if (!isNotFoundError(e)) throw e
       deletedThreadIds.push(id)
       return null
     }
   })
+  await reopenSettledThreads(reopened, state, session)
   return {
     threads: rows.filter((row): row is ThreadSynced => row !== null),
     deletedThreadIds
   }
 }
-function toSyncedRow(thread: gmail_v1.Schema$Thread): ThreadSynced {
+function toSyncedRow(
+  thread: gmail_v1.Schema$Thread,
+  triageGroup: ThreadSynced['triageGroup'],
+  waitingUntil?: number,
+  snoozeLabelId?: string | null
+): ThreadSynced {
   const labelIds = new Set<string>()
   for (const message of thread.messages ?? []) {
     for (const id of message.labelIds ?? []) labelIds.add(id)
   }
-  return { ...threadToSummary(thread), labelIds: [...labelIds] }
+  return {
+    ...threadToSummary(thread, snoozeLabelId ?? undefined),
+    labelIds: [...labelIds],
+    triageGroup,
+    ...(waitingUntil !== undefined ? { waitingUntil } : {})
+  }
 }
 async function runSync(session: symbol): Promise<SyncResult> {
   const gmail = getGmailClient()
