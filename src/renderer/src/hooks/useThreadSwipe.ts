@@ -10,17 +10,15 @@ import { useSubscription } from './useSubscription'
 import { useTimers } from './useTimers'
 
 export type SwipeAction = 'settle' | 'snooze'
+export type SwipeMotion = { dx: number; dy: number; rotate: number }
 export const SWIPE_EXIT_MS = 180
 const SLOP = 7
 const COMMIT = 84
 const WHEEL_IDLE_MS = 125
-const SWIPE_CURVE = 0.45
-const CURVE_PARAM = 'swipeCurve'
-const ROTATION_FACTOR = 0.35
+const ROTATION_PER_PX = 0.05
+const MAX_ROTATION = 14
+const EXIT_MAX_ROTATION = 18
 const EXIT_SCALE = 1.15
-const EXIT_CURVE = 0.3
-const EXIT_CONTROL_CURVE = 0.45
-const EXIT_CONTROL_SHARE = 0.45
 const FORCE_WINDOW_MS = 220
 const FORCE_DISTANCE = 24
 const FORCE_SPEED = 0.4
@@ -39,7 +37,7 @@ type SwipeView = {
   exiting: boolean
   armed: boolean
   direction: SwipeAction | null
-  exit?: { mid1: ExitPoint; mid2: ExitPoint; end: ExitPoint }
+  exit?: ExitPoint
 }
 interface ThreadSwipe {
   enabled: boolean
@@ -59,7 +57,6 @@ type ReaderDrag = {
   engaged: boolean
   doc: Document
   frame: HTMLIFrameElement | null
-  lastDx: number
 }
 
 function isHorizontalScrollTarget(event: WheelEvent, boundary?: HTMLElement): boolean {
@@ -103,26 +100,10 @@ function selectionAt(doc: Document, x: number, y: number): boolean {
   return false
 }
 
-function curveIntensity(): number {
-  const raw = new URLSearchParams(window.location.search).get(CURVE_PARAM)
-  const value = raw === null ? NaN : Number(raw)
-  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1.5) : SWIPE_CURVE
-}
-
-function pathOf(offset: number): { lift: number; rotate: number } {
-  const magnitude = Math.abs(offset)
-  if (magnitude === 0) return { lift: 0, rotate: 0 }
-  const curve = curveIntensity()
-  const t = magnitude / COMMIT
-  const lift = t <= 1 ? -curve * COMMIT * t * (2 - t) : -curve * COMMIT * (1 + 0.12 * (t - 1))
-  const slope = t <= 1 ? -2 * curve * (1 - t) : -0.12 * curve
-  const rotate = (-Math.sign(offset) * Math.atan(Math.abs(slope)) * ROTATION_FACTOR * 180) / Math.PI
-  return { lift, rotate }
-}
-
 export function useThreadSwipe(
   surface: RefObject<HTMLElement | null>,
-  onAction: ((action: SwipeAction, afterMs?: number) => Promise<void>) | undefined,
+  onAction:
+    ((action: SwipeAction, afterMs?: number, motion?: SwipeMotion) => Promise<void>) | undefined,
   canSettle: boolean,
   canSnooze: boolean,
   reader = false
@@ -147,23 +128,39 @@ export function useThreadSwipe(
     return distance > 0 ? latest.current.canSettle : latest.current.canSnooze
   }
 
-  function follow(distance: number): void {
-    const allowed = allows(distance)
-    const magnitude = Math.abs(distance)
-    const offset = allowed
+  function pathFor(
+    dx: number,
+    dy: number
+  ): {
+    allowed: boolean
+    offset: number
+    offsetY: number
+    rotate: number
+  } {
+    const allowed = allows(dx)
+    const magnitude = Math.abs(dx)
+    const distance = allowed
       ? reader
         ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
         : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
       : Math.min(magnitude ** 0.65, 24)
-    const path = reader ? pathOf(offset) : { lift: 0, rotate: 0 }
+    const offset = Math.sign(dx) * distance
+    if (!reader) return { allowed, offset, offsetY: 0, rotate: 0 }
+    const scale = magnitude === 0 ? 0 : distance / magnitude
+    const rotate = Math.max(-MAX_ROTATION, Math.min(MAX_ROTATION, offset * ROTATION_PER_PX))
+    return { allowed, offset, offsetY: dy * scale, rotate }
+  }
+
+  function follow(dx: number, dy: number): void {
+    const path = pathFor(dx, dy)
     setView({
-      offset: Math.sign(distance) * offset,
-      offsetY: path.lift,
+      offset: path.offset,
+      offsetY: path.offsetY,
       rotate: path.rotate,
       following: true,
       exiting: false,
-      armed: allowed && magnitude >= COMMIT,
-      direction: allowed && distance !== 0 ? (distance > 0 ? 'settle' : 'snooze') : null,
+      armed: path.allowed && Math.abs(dx) >= COMMIT,
+      direction: path.allowed && dx !== 0 ? (dx > 0 ? 'settle' : 'snooze') : null,
       exit: undefined
     })
   }
@@ -181,55 +178,46 @@ export function useThreadSwipe(
     }))
   }
 
-  function finish(distance: number, shouldCommit: boolean): void {
+  function finish(dx: number, dy: number, shouldCommit: boolean): void {
     const action = latest.current.onAction
-    if (!action || !shouldCommit || Math.abs(distance) < COMMIT || !allows(distance)) {
+    const path = pathFor(dx, dy)
+    if (!action || !shouldCommit || Math.abs(dx) < COMMIT || !path.allowed) {
       reset()
       return
     }
     gesture.current.busy = true
-    const direction = distance > 0 ? 'settle' : 'snooze'
+    const direction = dx > 0 ? 'settle' : 'snooze'
     const width = (reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320
-    const magnitude = Math.abs(distance)
-    const startOffset = reader
-      ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
-      : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
-    const startX = Math.sign(distance) * startOffset
-    const startPath = reader ? pathOf(startX) : { lift: 0, rotate: 0 }
-    let exit: SwipeView['exit']
     if (reader) {
-      const curve = curveIntensity()
-      const endX = Math.sign(distance) * width * EXIT_SCALE
-      const endY = startPath.lift - curve * width * EXIT_CURVE
-      const controlX = startX + (endX - startX) * EXIT_CONTROL_SHARE
-      const controlY = startPath.lift - curve * width * EXIT_CONTROL_CURVE
-      const point = (t: number): ExitPoint => {
-        const mt = 1 - t
-        const x = mt * mt * startX + 2 * mt * t * controlX + t * t * endX
-        const y = mt * mt * startPath.lift + 2 * mt * t * controlY + t * t * endY
-        const dx = 2 * mt * (controlX - startX) + 2 * t * (endX - controlX)
-        const dy = 2 * mt * (controlY - startPath.lift) + 2 * t * (endY - controlY)
-        const rotate =
-          (-Math.sign(distance) * Math.atan(Math.abs(dy / (dx || 1))) * ROTATION_FACTOR * 180) /
-          Math.PI
-        return { x, y, rotate }
-      }
-      exit = { mid1: point(0.4), mid2: point(0.75), end: point(1) }
+      const endX = Math.sign(dx) * width * EXIT_SCALE
+      const slope = dy / dx
+      const endY = path.offsetY + slope * (endX - path.offset)
+      const endRotate = Math.sign(dx) * Math.min(EXIT_MAX_ROTATION, Math.abs(path.rotate) + 5)
+      setView({
+        offset: path.offset,
+        offsetY: path.offsetY,
+        rotate: path.rotate,
+        following: false,
+        exiting: true,
+        armed: true,
+        direction,
+        exit: { x: endX, y: endY, rotate: endRotate }
+      })
+    } else {
+      setView({
+        offset: Math.sign(dx) * width,
+        offsetY: 0,
+        rotate: 0,
+        following: false,
+        exiting: false,
+        armed: true,
+        direction
+      })
     }
-    setView({
-      offset: reader ? startX : Math.sign(distance) * width,
-      offsetY: startPath.lift,
-      rotate: startPath.rotate,
-      following: false,
-      exiting: reader,
-      armed: true,
-      direction,
-      exit
-    })
     const afterMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 0
       : SWIPE_EXIT_MS
-    void action(direction, afterMs).finally(() => {
+    void action(direction, afterMs, { dx, dy, rotate: path.rotate }).finally(() => {
       gesture.current.busy = false
       reset()
     })
@@ -258,11 +246,11 @@ export function useThreadSwipe(
       const scale =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (node?.clientWidth ?? 1) : 1
       state.wheel -= event.deltaX * scale
-      follow(state.wheel)
+      follow(state.wheel, 0)
       timers.start('wheel', WHEEL_IDLE_MS, () => {
         const distance = state.wheel
         state.wheel = 0
-        finish(distance, true)
+        finish(distance, 0, true)
       })
     }
     function watchFrame(frame: HTMLIFrameElement): void {
@@ -310,8 +298,7 @@ export function useThreadSwipe(
         startedAt: performance.now(),
         engaged: false,
         doc: source,
-        frame,
-        lastDx: 0
+        frame
       }
     }
 
@@ -342,14 +329,12 @@ export function useThreadSwipe(
           return
         }
         active.engaged = true
-        active.lastDx = dx
         gesture.current.suppressClick = true
         active.doc.getSelection()?.removeAllRanges()
-        follow(dx)
+        follow(dx, dy)
         return
       }
-      active.lastDx = dx
-      follow(dx)
+      follow(dx, dy)
     }
 
     function end(event: PointerEvent, frame: HTMLIFrameElement | null, commit: boolean): void {
@@ -358,7 +343,7 @@ export function useThreadSwipe(
       readerDrag.current = null
       if (!active.engaged) return
       const point = pagePoint(event, frame)
-      finish(point.x - active.x, commit)
+      finish(point.x - active.x, point.y - active.y, commit)
     }
 
     function cancelAll(): void {
@@ -453,14 +438,14 @@ export function useThreadSwipe(
       active.swiping = true
       gesture.current.suppressClick = true
     }
-    follow(x)
+    follow(x, 0)
   }
 
   function endPointer(event: SwipePointerEvent, commit: boolean): void {
     const active = drag.current
     if (!active || active.id !== event.pointerId) return
     drag.current = null
-    if (active.swiping) finish(event.clientX - active.x, commit)
+    if (active.swiping) finish(event.clientX - active.x, 0, commit)
   }
 
   return {
@@ -485,7 +470,7 @@ export function useThreadSwipe(
       if (!distance || !allows(distance)) return
       event.preventDefault()
       if (!event.repeat && !gesture.current.busy && !gesture.current.wheel && !drag.current)
-        finish(distance, true)
+        finish(distance, 0, true)
     },
     canOpen: (mouseClick: boolean) => !mouseClick || !gesture.current.suppressClick
   }
