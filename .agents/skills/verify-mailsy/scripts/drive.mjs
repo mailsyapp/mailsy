@@ -4329,6 +4329,27 @@ try {
         'a vertical drag never starts a reader swipe', 'a vertical drag grabbed the card')
       await page.mouse.up()
       await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      await slowReaderDrag(120, 36)
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a slow diagonal drag never starts a reader swipe', 'a slow diagonal grabbed the card')
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      const weakHeader = await header.boundingBox()
+      await page.mouse.move(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(weakHeader.x + 370, weakHeader.y + weakHeader.height / 2 + 6, { steps: 3 })
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a short diagonal drag is too weak to start a swipe', 'a short diagonal grabbed the card')
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      await page.mouse.move(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(150)
+      await page.mouse.move(weakHeader.x + 380, weakHeader.y + weakHeader.height / 2 + 9, { steps: 3 })
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a slow diagonal press is too weak to start a swipe', 'a weak diagonal press grabbed the card')
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
       await reader.getByRole('heading', { name: first, exact: true }).evaluate((el) => {
         const range = document.createRange()
         range.selectNodeContents(el)
@@ -4344,13 +4365,14 @@ try {
       await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
       await dragReader(60)
-      const earlyCurve = await cardOffset()
-      await snapshot(page, 'v4-curve-early')
+      const earlyDrag = await cardOffset()
+      await snapshot(page, 'v4-drag-early')
       await page.mouse.up()
       await page.waitForTimeout(300)
-      assert(earlyCurve.fullHeight && earlyCurve.x >= 50 && earlyCurve.y <= -20,
-        'the card lifts along the curve before the commit point',
-        `the card did not lift early: ${JSON.stringify(earlyCurve)}`)
+      assert(earlyDrag.fullHeight && earlyDrag.x >= 50 && earlyDrag.y >= 10 &&
+        earlyDrag.rotation >= 1 && Math.abs(earlyDrag.y / earlyDrag.x - 0.3) < 0.08,
+        'the card follows the diagonal drag before the commit point',
+        `the card did not track the drag: ${JSON.stringify(earlyDrag)}`)
 
       await dragReader(-30)
       await page.mouse.up()
@@ -4363,14 +4385,14 @@ try {
       await dragReader(155)
       await reader.locator('.swipe-reveal.settle.armed').waitFor()
       const settleCard = await cardOffset()
-      assert(settleCard.fullHeight && settleCard.x >= 130 && settleCard.y <= -20 &&
-        Math.abs(settleCard.rotation) >= 1,
-        'settle moves the whole card along the curved arc with a slight rotation',
-        `the card did not follow the curved path: ${JSON.stringify(settleCard)}`)
+      assert(settleCard.fullHeight && settleCard.x >= 130 && settleCard.y >= 30 &&
+        settleCard.rotation >= 3 && Math.abs(settleCard.y / settleCard.x - 0.3) < 0.08,
+        'settle keeps the whole card on the drag trajectory with a clockwise rotation',
+        `the card did not follow the drag: ${JSON.stringify(settleCard)}`)
       assert(
-        Math.abs(settleCard.y / settleCard.x) < Math.abs(earlyCurve.y / earlyCurve.x) - 0.1,
-        'the card path bends: its lift-to-travel ratio changes through the gesture',
-        `the card path stayed linear: early ${JSON.stringify(earlyCurve)} late ${JSON.stringify(settleCard)}`
+        Math.abs(settleCard.y / settleCard.x - earlyDrag.y / earlyDrag.x) < 0.05,
+        'the card path stays the drag path instead of bending onto a formula',
+        `the card path bent: early ${JSON.stringify(earlyDrag)} late ${JSON.stringify(settleCard)}`
       )
       await snapshot(page, 'v4-mid-settle')
       await page.mouse.up()
@@ -4383,9 +4405,12 @@ try {
         if (!animation) return false
         animation.pause()
         animation.currentTime = 48
-        return new DOMMatrix(getComputedStyle(el).transform).m41 < -35
+        const matrix = new DOMMatrix(getComputedStyle(el).transform)
+        return { x: matrix.m41, y: matrix.m42, rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI }
       })
-      assert(entersFromLeft, 'the next card enters from the opposite side', 'next card did not enter from the left')
+      assert(entersFromLeft.x < -35 && entersFromLeft.y < -10 && entersFromLeft.rotation < 0,
+        'the next card enters from the opposite side along the same diagonal',
+        `next card did not mirror the exit: ${JSON.stringify(entersFromLeft)}`)
       await snapshot(page, 'v4-next-card-sliding')
       await slide.evaluate((el) =>
         Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
@@ -4397,10 +4422,10 @@ try {
         return range.getBoundingClientRect().left >= heading.closest('.email-content').getBoundingClientRect().left
       }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
       const snoozeCard = await cardOffset()
-      assert(snoozeCard.fullHeight && snoozeCard.x <= -130 && snoozeCard.y <= -20 &&
-        Math.abs(snoozeCard.rotation) >= 1,
-        'snooze moves the whole card along the curved arc with a slight rotation',
-        `the card did not follow the curved path: ${JSON.stringify(snoozeCard)}`)
+      assert(snoozeCard.fullHeight && snoozeCard.x <= -130 && snoozeCard.y >= 30 &&
+        snoozeCard.rotation <= -3 && Math.abs(snoozeCard.y / Math.abs(snoozeCard.x) - 0.3) < 0.08,
+        'snooze keeps the whole card on the drag trajectory with a counterclockwise rotation',
+        `the card did not follow the drag: ${JSON.stringify(snoozeCard)}`)
       await snapshot(page, 'v4-mid-snooze')
       await page.mouse.up()
       const picker = page.getByRole('dialog', { name: 'Snooze until' })

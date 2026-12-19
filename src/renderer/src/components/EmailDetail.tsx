@@ -28,7 +28,12 @@ import {
 } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
 import { useSubscription } from '../hooks/useSubscription'
-import { SWIPE_SHORTCUTS, useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
+import {
+  SWIPE_SHORTCUTS,
+  useThreadSwipe,
+  type SwipeAction,
+  type SwipeMotion
+} from '../hooks/useThreadSwipe'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -65,8 +70,9 @@ type EmailDetailProps = {
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
-  readerSwipe?: (action: SwipeAction, afterMs?: number) => Promise<void>
+  readerSwipe?: (action: SwipeAction, afterMs?: number, motion?: SwipeMotion) => Promise<void>
   enterFrom?: SwipeAction
+  enterMotion?: SwipeMotion
   focusReader?: boolean
   preview?: boolean
   waiting?: boolean
@@ -88,12 +94,14 @@ function ReaderSwipeFrame({
   enabled,
   view: { offset, offsetY, rotate, following, exiting, armed, direction, exit },
   enterFrom,
+  enterMotion,
   children
 }: {
   surface: RefObject<HTMLDivElement | null>
   enabled: boolean
   view: ReturnType<typeof useThreadSwipe>['view']
   enterFrom?: SwipeAction
+  enterMotion?: SwipeMotion
   children: ReactNode
 }): React.JSX.Element {
   const style =
@@ -104,17 +112,20 @@ function ReaderSwipeFrame({
           '--swipe-rotate': `${rotate}deg`,
           ...(exit
             ? {
-                '--exit-x1': `${exit.mid1.x}px`,
-                '--exit-y1': `${exit.mid1.y}px`,
-                '--exit-r1': `${exit.mid1.rotate}deg`,
-                '--exit-x2': `${exit.mid2.x}px`,
-                '--exit-y2': `${exit.mid2.y}px`,
-                '--exit-r2': `${exit.mid2.rotate}deg`,
-                '--exit-x3': `${exit.end.x}px`,
-                '--exit-y3': `${exit.end.y}px`,
-                '--exit-r3': `${exit.end.rotate}deg`
+                '--exit-x': `${exit.x}px`,
+                '--exit-y': `${exit.y}px`,
+                '--exit-r': `${exit.rotate}deg`
               }
             : {})
+        } as CSSProperties)
+      : undefined
+  const enterStyle =
+    enterFrom && enterMotion && enterMotion.dx !== 0
+      ? ({
+          '--enter-x1': 'calc(var(--enter-x0) * 0.35)',
+          '--enter-y0': `calc(var(--enter-x0) * ${enterMotion.dy / enterMotion.dx})`,
+          '--enter-y1': 'calc(var(--enter-y0) * 0.35)',
+          '--enter-r1': 'calc(var(--enter-r0) * 0.35)'
         } as CSSProperties)
       : undefined
   return (
@@ -124,7 +135,10 @@ function ReaderSwipeFrame({
         className={`reader-swipe-surface${following ? ' following' : ''}${exiting ? ' exiting' : ''}`}
         style={style}
       >
-        <div className={`reader-card${enterFrom ? ` reader-enter ${enterFrom}` : ''}`}>
+        <div
+          className={`reader-card${enterFrom ? ` reader-enter ${enterFrom}` : ''}`}
+          style={enterStyle}
+        >
           {children}
         </div>
       </div>
@@ -288,6 +302,7 @@ export function EmailDetail({
   onTriageAction,
   readerSwipe,
   enterFrom,
+  enterMotion,
   focusReader,
   preview,
   waiting,
@@ -580,6 +595,7 @@ export function EmailDetail({
       enabled={swipe.enabled}
       view={swipe.view}
       enterFrom={enterFrom}
+      enterMotion={enterMotion}
     >
       <header
         ref={swipeHeader}

@@ -33,7 +33,7 @@ import { useSettledValue } from './hooks/useSettledValue'
 import { useSubscription } from './hooks/useSubscription'
 import { useTimers } from './hooks/useTimers'
 import { useTriageLists } from './hooks/useTriageLists'
-import type { SwipeAction } from './hooks/useThreadSwipe'
+import type { SwipeAction, SwipeMotion } from './hooks/useThreadSwipe'
 const LIST_PAGE_SIZE = 30
 const SEARCH_PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 800
@@ -50,7 +50,7 @@ type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
 type ThreadAction = SwipeAction | 'unsnooze'
 type SnoozeChoice = { subject: string; resolve: (at: number | null) => void }
-type ReaderMove = { direction: SwipeAction; focusReader: boolean }
+type ReaderMove = { direction: SwipeAction; focusReader: boolean; motion?: SwipeMotion }
 type ReaderGroup = 'Open' | 'Waiting' | 'Settled'
 function App(): React.JSX.Element {
   const [threads, setThreads] = useState<ThreadSummary[]>([])
@@ -433,7 +433,8 @@ function App(): React.JSX.Element {
     action: ThreadAction,
     restoreAt?: number,
     afterMs = 0,
-    advanceReader = false
+    advanceReader = false,
+    motion?: SwipeMotion
   ): Promise<void> {
     const needsPicker = action === 'snooze' && restoreAt === undefined
     if (actingOn.current.has(row.id) || (needsPicker && pendingSnoozeChoice.current)) return
@@ -505,8 +506,8 @@ function App(): React.JSX.Element {
         }
         current.handleThreadRemoved(row.id, action, row)
         if (advance && action !== 'unsnooze') {
-          if (next) current.handleSelect(next, true, { direction: action, focusReader })
-          else setReaderQueue({ group: advance, direction: action, focusReader })
+          if (next) current.handleSelect(next, true, { direction: action, focusReader, motion })
+          else setReaderQueue({ group: advance, direction: action, focusReader, motion })
         }
       }
     } finally {
@@ -518,11 +519,12 @@ function App(): React.JSX.Element {
     row: ThreadSummary,
     action: ThreadAction,
     afterMs?: number,
-    advanceReader = false
+    advanceReader = false,
+    motion?: SwipeMotion
   ): Promise<void> {
     const session = sessionAbort.signal
     try {
-      await runThreadAction(row, action, undefined, afterMs, advanceReader)
+      await runThreadAction(row, action, undefined, afterMs, advanceReader, motion)
     } catch (error) {
       if (!session.aborted) recordError(error)
     }
@@ -1420,10 +1422,12 @@ function App(): React.JSX.Element {
                 waiting={showTriage && waiting.some((row) => row.id === selectedThread.id)}
                 readerSwipe={
                   readerGroup
-                    ? (action, afterMs) => handleSwipe(selectedThread, action, afterMs, true)
+                    ? (action, afterMs, motion) =>
+                        handleSwipe(selectedThread, action, afterMs, true, motion)
                     : undefined
                 }
                 enterFrom={opened?.move?.direction}
+                enterMotion={opened?.move?.motion}
                 focusReader={opened?.move?.focusReader}
                 preview={opened?.preview}
                 labels={labels}

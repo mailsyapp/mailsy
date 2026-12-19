@@ -1458,18 +1458,12 @@ button {
     transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0)
       rotate(var(--swipe-rotate, 0deg));
   }
-  40% {
-    transform: translate3d(var(--exit-x1, 0px), var(--exit-y1, 0px), 0) rotate(var(--exit-r1, 0deg));
-  }
-  75% {
-    transform: translate3d(var(--exit-x2, 0px), var(--exit-y2, 0px), 0) rotate(var(--exit-r2, 0deg));
-  }
   100% {
-    transform: translate3d(var(--exit-x3, 0px), var(--exit-y3, 0px), 0) rotate(var(--exit-r3, 0deg));
+    transform: translate3d(var(--exit-x, 0px), var(--exit-y, 0px), 0) rotate(var(--exit-r, 0deg));
   }
 }
 
-/* A curved exit would otherwise grow the reader's scroll area and flash
+/* A diagonal exit would otherwise grow the reader's scroll area and flash
    a scrollbar; while the card is moving, the pane clips it instead. */
 .email-content:has(.reader-swipe-surface.following),
 .email-content:has(.reader-swipe-surface.exiting) {
@@ -1862,7 +1856,7 @@ button {
   }
   .reader-swipe-surface.exiting {
     animation: none;
-    transform: translate3d(var(--exit-x3, 0px), var(--exit-y3, 0px), 0) rotate(var(--exit-r3, 0deg));
+    transform: translate3d(var(--exit-x, 0px), var(--exit-y, 0px), 0) rotate(var(--exit-r, 0deg));
   }
   .reader-enter,
   .app-tooltip {
