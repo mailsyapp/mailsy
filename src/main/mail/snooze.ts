@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, renameSync, writeFileSync } from 'fs'
 import type { GmailClient } from '../auth'
-import { getGmailClient, getMailSession, isSignedIn } from '../auth'
+import { getAccountEmail, getGmailClient, getMailSession, isSignedIn } from '../auth'
 import { createUserLabelByName, findUserLabelByName } from './labels'
 import { modifyLabels } from './modify'
 import { isNotFoundError, withQuotaRetry } from './resilience'
@@ -12,11 +12,34 @@ export const SNOOZE_LABEL_NAME = 'Snoozed by Mailsy'
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 const RETRY_MS = 30_000
+const LABEL_CACHE_MS = 5 * 60_000
 
 let schedule: SnoozeSchedule | null = null
 let wakeTimer: NodeJS.Timeout | null = null
 let sweep: Promise<number> | null = null
 const busy = new Set<string>()
+let snoozeLabel: { session: symbol; id: string | null; at: number } | null = null
+let labelLookup: { session: symbol; promise: ReturnType<typeof findUserLabelByName> } | null = null
+
+function lookupSnoozeLabel(
+  gmail: GmailClient,
+  session: symbol
+): ReturnType<typeof findUserLabelByName> {
+  if (labelLookup?.session === session) return labelLookup.promise
+  const promise = findUserLabelByName(gmail, SNOOZE_LABEL_NAME)
+  const clear = (): void => {
+    if (labelLookup?.promise === promise) labelLookup = null
+  }
+  labelLookup = { session, promise }
+  void promise.then(clear, clear)
+  return promise
+}
+
+export function forgetSnoozeLabel(name: string): void {
+  if (name !== SNOOZE_LABEL_NAME) return
+  snoozeLabel = null
+  labelLookup = null
+}
 
 function getSchedule(): SnoozeSchedule {
   if (schedule) return schedule
@@ -56,11 +79,23 @@ export async function resolveSnoozeLabelId(
   gmail: GmailClient,
   createIfMissing: boolean
 ): Promise<string | null> {
-  const existing = await findUserLabelByName(gmail, SNOOZE_LABEL_NAME)
-  if (existing?.id) return existing.id
-  if (!createIfMissing) return null
+  const session = getMailSession()
+  if (snoozeLabel?.session === session && Date.now() - snoozeLabel.at < LABEL_CACHE_MS) {
+    if (snoozeLabel.id) return snoozeLabel.id
+    if (!createIfMissing) return null
+  }
+  const existing = await lookupSnoozeLabel(gmail, session)
+  if (existing?.id) {
+    snoozeLabel = { session, id: existing.id, at: Date.now() }
+    return existing.id
+  }
+  if (!createIfMissing) {
+    snoozeLabel = { session, id: null, at: Date.now() }
+    return null
+  }
   const created = await createUserLabelByName(gmail, SNOOZE_LABEL_NAME)
   if (!created.id) throw new Error('Gmail did not return an id for the snooze label')
+  snoozeLabel = { session, id: created.id, at: Date.now() }
   return created.id
 }
 
@@ -93,12 +128,6 @@ async function exclusive<T>(threadId: string, action: () => Promise<T>): Promise
   }
 }
 
-async function accountOf(gmail: GmailClient, session: symbol): Promise<string> {
-  const { data } = await withQuotaRetry(() => gmail.users.getProfile({ userId: 'me' }), session)
-  if (!data.emailAddress) throw new Error('Could not determine the signed-in Gmail address')
-  return data.emailAddress
-}
-
 export async function snoozeThread(threadId: string, restoreAt: number): Promise<void> {
   if (typeof threadId !== 'string' || !threadId.trim()) {
     throw new Error('Thread ID is required')
@@ -111,7 +140,7 @@ export async function snoozeThread(threadId: string, restoreAt: number): Promise
       const gmail = getGmailClient()
       const session = getMailSession()
       const [account, labelId] = await Promise.all([
-        accountOf(gmail, session),
+        getAccountEmail(),
         resolveSnoozeLabelId(gmail, true)
       ])
       if (session !== getMailSession()) throw new Error('Mail session changed')
@@ -165,7 +194,7 @@ async function sweepSchedule(): Promise<number> {
   const session = getMailSession()
   const [labelId, account] = await Promise.all([
     resolveSnoozeLabelId(gmail, false),
-    due.some(([, entry]) => entry.account) ? accountOf(gmail, session) : undefined
+    due.some(([, entry]) => entry.account) ? getAccountEmail() : undefined
   ])
   let restored = 0
   for (const [threadId, entry] of due) {

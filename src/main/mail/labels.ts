@@ -99,10 +99,11 @@ export async function createUserLabel(name: string): Promise<MailLabel> {
   return toLabel(created)
 }
 
-export async function deleteUserLabel(id: string): Promise<void> {
+export async function deleteUserLabel(id: string): Promise<string> {
   if (!id.trim()) throw new Error('Label ID is required')
   const gmail: GmailClient = getGmailClient()
   const label = await withQuotaRetry(() => gmail.users.labels.get({ userId: 'me', id }))
   if (label.data.type === 'system') throw new Error('System labels cannot be deleted')
   await withQuotaRetry(() => gmail.users.labels.delete({ userId: 'me', id }))
+  return label.data.name ?? ''
 }

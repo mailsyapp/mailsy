@@ -223,11 +223,13 @@ async function fetchTriage(
   const now = Date.now()
   const threads: ThreadSummary[] = []
   let pageToken = options.pageToken ?? undefined
+  let total: number | undefined
   for (let pages = 0; pages < 3 && threads.length === 0; pages++) {
     const { data } = await withQuotaRetry(
       () => gmail.users.threads.list({ userId: 'me', labelIds, q, maxResults, pageToken }),
       session
     )
+    if (pages === 0 && group === 'Settled') total = data.resultSizeEstimate ?? undefined
     const ids = (data.threads ?? []).flatMap(({ id }) => (id && !skip.has(id) ? [id] : []))
     const rows = await mapWithConcurrency(ids, DETAIL_CONCURRENCY, async (id) => {
       try {
@@ -267,5 +269,5 @@ async function fetchTriage(
     if (!pageToken) break
   }
   await reopenSettledThreads(reopened, state, session)
-  return { threads, nextPageToken: pageToken ?? null }
+  return { threads, nextPageToken: pageToken ?? null, ...(total !== undefined ? { total } : {}) }
 }
