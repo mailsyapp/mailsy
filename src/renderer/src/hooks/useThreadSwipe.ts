@@ -16,11 +16,14 @@ export type SnoozeMenu = { x: number; y: number; active: number | null }
 export const SWIPE_EXIT_MS = 180
 const SLOP = 7
 const COMMIT = 84
-const SNOOZE_MENU_AT = COMMIT / 2
+const READER_COMMIT = 380
+const READER_MENU_ROTATION = 32.5
+const READER_MAX_ROTATION = 45
+const SNOOZE_MENU_AT = READER_COMMIT / 2
 const WHEEL_IDLE_MS = 125
 const ROTATION_PER_PX = 0.05
 const MAX_ROTATION = 14
-const EXIT_MAX_ROTATION = 18
+const EXIT_MAX_ROTATION = 45
 const EXIT_SCALE = 1.15
 const FORCE_WINDOW_MS = 220
 const FORCE_DISTANCE = 24
@@ -117,6 +120,17 @@ function optionAt(x: number, y: number): number | null {
   return Number.isInteger(index) ? index : null
 }
 
+function readerRotation(offset: number): number {
+  const magnitude = Math.abs(offset)
+  const half = READER_COMMIT / 2
+  const angle =
+    magnitude <= half
+      ? (READER_MENU_ROTATION * magnitude) / half
+      : READER_MENU_ROTATION +
+        ((READER_MAX_ROTATION - READER_MENU_ROTATION) * (magnitude - half)) / half
+  return Math.sign(offset) * Math.min(angle, READER_MAX_ROTATION)
+}
+
 export function useThreadSwipe(
   surface: RefObject<HTMLElement | null>,
   onAction:
@@ -154,7 +168,8 @@ export function useThreadSwipe(
 
   function pathFor(
     dx: number,
-    dy: number
+    dy: number,
+    pointer = false
   ): {
     allowed: boolean
     offset: number
@@ -163,20 +178,23 @@ export function useThreadSwipe(
   } {
     const allowed = allows(dx)
     const magnitude = Math.abs(dx)
+    const threshold = pointer ? READER_COMMIT : COMMIT
     const distance = allowed
       ? reader
-        ? Math.min(magnitude, COMMIT) + Math.max(0, magnitude - COMMIT) * 0.78
+        ? Math.min(magnitude, threshold) + Math.max(0, magnitude - threshold) * 0.78
         : Math.min(magnitude, COMMIT) * 0.94 + Math.max(0, magnitude - COMMIT) ** 0.65
       : Math.min(magnitude ** 0.65, 24)
     const offset = Math.sign(dx) * distance
     if (!reader) return { allowed, offset, offsetY: 0, rotate: 0 }
     const scale = magnitude === 0 ? 0 : distance / magnitude
-    const rotate = Math.max(-MAX_ROTATION, Math.min(MAX_ROTATION, offset * ROTATION_PER_PX))
+    const rotate = pointer
+      ? readerRotation(offset)
+      : Math.max(-MAX_ROTATION, Math.min(MAX_ROTATION, offset * ROTATION_PER_PX))
     return { allowed, offset, offsetY: dy * scale, rotate }
   }
 
-  function follow(dx: number, dy: number): void {
-    const path = pathFor(dx, dy)
+  function follow(dx: number, dy: number, pointer = false): void {
+    const path = pathFor(dx, dy, pointer)
     setView({
       offset: path.offset,
       offsetY: path.offsetY,
@@ -207,7 +225,7 @@ export function useThreadSwipe(
     active.heldDy = dy
     active.menuOptions = options
     active.menuActive = null
-    const path = pathFor(dx, dy)
+    const path = pathFor(dx, dy, true)
     setView({
       offset: path.offset,
       offsetY: path.offsetY,
@@ -254,11 +272,13 @@ export function useThreadSwipe(
     dy: number,
     shouldCommit: boolean,
     restoreAt?: number,
-    force = false
+    force = false,
+    pointer = false
   ): void {
     const action = latest.current.onAction
-    const path = pathFor(dx, dy)
-    if (!action || !shouldCommit || (!force && Math.abs(dx) < COMMIT) || !path.allowed) {
+    const path = pathFor(dx, dy, pointer)
+    const threshold = pointer ? READER_COMMIT : COMMIT
+    if (!action || !shouldCommit || (!force && Math.abs(dx) < threshold) || !path.allowed) {
       reset()
       return
     }
@@ -421,7 +441,7 @@ export function useThreadSwipe(
           openSnoozeMenu(active, point, dx, dy)
           return
         }
-        follow(dx, dy)
+        follow(dx, dy, true)
         return
       }
       if (active.menuOpen) {
@@ -432,7 +452,7 @@ export function useThreadSwipe(
         openSnoozeMenu(active, point, dx, dy)
         return
       }
-      follow(dx, dy)
+      follow(dx, dy, true)
     }
 
     function end(event: PointerEvent, frame: HTMLIFrameElement | null, commit: boolean): void {
@@ -445,11 +465,11 @@ export function useThreadSwipe(
         const index = commit ? optionAt(point.x, point.y) : null
         active.menuOpen = false
         const preset = index === null ? undefined : active.menuOptions[index]
-        if (preset) finish(active.heldDx, active.heldDy, true, preset.at, true)
+        if (preset) finish(active.heldDx, active.heldDy, true, preset.at, true, true)
         else reset()
         return
       }
-      finish(point.x - active.x, point.y - active.y, commit)
+      finish(point.x - active.x, point.y - active.y, commit, undefined, false, true)
     }
 
     function cancelAll(): void {

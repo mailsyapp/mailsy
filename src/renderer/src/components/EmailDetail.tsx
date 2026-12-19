@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
 import { useSubscription } from '../hooks/useSubscription'
+import { ReaderNextCard } from './ReaderNextCard'
 import { ReaderSnoozeMenu } from './ReaderSnoozeMenu'
 import {
   SWIPE_SHORTCUTS,
@@ -66,6 +67,7 @@ const SNOOZE_FOLDERS: MailFolder[] = [
 
 type EmailDetailProps = {
   thread: ThreadSummary
+  nextThread?: ThreadSummary
   folder: MailFolder
   labels: MailLabel[]
   sessionSignal: AbortSignal
@@ -110,6 +112,7 @@ function ReaderSwipeFrame({
     snoozeMenu,
     snoozeOptions
   },
+  nextThread,
   enterFrom,
   enterMotion,
   children
@@ -117,6 +120,7 @@ function ReaderSwipeFrame({
   surface: RefObject<HTMLDivElement | null>
   enabled: boolean
   view: ReturnType<typeof useThreadSwipe>['view']
+  nextThread?: ThreadSummary
   enterFrom?: SwipeAction
   enterMotion?: SwipeMotion
   children: ReactNode
@@ -142,12 +146,17 @@ function ReaderSwipeFrame({
           '--enter-x1': 'calc(var(--enter-x0) * 0.35)',
           '--enter-y0': `calc(var(--enter-x0) * ${enterMotion.dy / enterMotion.dx})`,
           '--enter-y1': 'calc(var(--enter-y0) * 0.35)',
-          '--enter-r1': 'calc(var(--enter-r0) * 0.35)'
+          '--enter-r0': `${-enterMotion.rotate}deg`,
+          '--enter-r1': `${-enterMotion.rotate * 0.35}deg`
         } as CSSProperties)
       : undefined
   return (
     <div ref={surface} className="reader-stage">
-      {enabled && direction && offset !== 0 && <SwipeReveal direction={direction} armed={armed} />}
+      {nextThread && (offset !== 0 || following || exiting) ? (
+        <ReaderNextCard thread={nextThread} action={direction} />
+      ) : !nextThread && enabled && direction && offset !== 0 ? (
+        <SwipeReveal direction={direction} armed={armed} />
+      ) : null}
       <div
         className={`reader-swipe-surface${following ? ' following' : ''}${exiting ? ' exiting' : ''}`}
         style={style}
@@ -315,6 +324,7 @@ function ThreadMessage({
 
 export function EmailDetail({
   thread,
+  nextThread,
   folder,
   labels,
   sessionSignal,
@@ -621,6 +631,7 @@ export function EmailDetail({
       surface={surface}
       enabled={swipe.enabled}
       view={swipe.view}
+      nextThread={nextThread}
       enterFrom={enterFrom}
       enterMotion={enterMotion}
     >

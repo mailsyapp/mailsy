@@ -4385,55 +4385,27 @@ try {
       assert(await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
         'a short reader swipe returns without moving the conversation', 'short reader swipe wrote to Gmail')
 
-      await dragReader(155)
-      await reader.locator('.swipe-reveal.settle.armed').waitFor()
-      const settleCard = await cardOffset()
-      assert(settleCard.fullHeight && settleCard.x >= 130 && settleCard.y >= 30 &&
-        settleCard.rotation >= 3 && Math.abs(settleCard.y / settleCard.x - 0.3) < 0.08,
-        'settle keeps the whole card on the drag trajectory with a clockwise rotation',
-        `the card did not follow the drag: ${JSON.stringify(settleCard)}`)
-      assert(
-        Math.abs(settleCard.y / settleCard.x - earlyDrag.y / earlyDrag.x) < 0.05,
-        'the card path stays the drag path instead of bending onto a formula',
-        `the card path bent: early ${JSON.stringify(earlyDrag)} late ${JSON.stringify(settleCard)}`
-      )
-      await snapshot(page, 'v4-mid-settle')
-      await page.mouse.up()
-      await reader.getByRole('heading', { name: next, exact: true }).waitFor()
-      assert(await reader.locator('.reader-enter.settle').count() === 1,
-        'reader settle slides in the next conversation with the sidebar open', 'reader did not advance with a slide')
-      const slide = reader.locator('.reader-enter')
-      const entersFromLeft = await slide.evaluate((el) => {
-        const animation = el.getAnimations()[0]
-        if (!animation) return false
-        animation.pause()
-        animation.currentTime = 48
-        const matrix = new DOMMatrix(getComputedStyle(el).transform)
-        return { x: matrix.m41, y: matrix.m42, rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI }
-      })
-      assert(entersFromLeft.x < -35 && entersFromLeft.y < -10 && entersFromLeft.rotation < 0,
-        'the next card enters from the opposite side along the same diagonal',
-        `next card did not mirror the exit: ${JSON.stringify(entersFromLeft)}`)
-      await snapshot(page, 'v4-next-card-sliding')
-      await slide.evaluate((el) =>
-        Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
       const inlineMenu = page.getByRole('listbox', { name: 'Snooze until' })
       const menuBox = page.locator('.reader-snooze-menu')
+      const nextCard = reader.locator('.reader-next-card')
       const modsBeforeCancel = await page.evaluate(() => window.__mods.length)
       const scheduleBeforeCancel = await page.evaluate(() => window.__snoozeSchedule.size)
-      const snoozeStart = await dragReader(-60)
+      const snoozeStart = await dragReader(-190)
       await inlineMenu.waitFor()
+      await reader.locator('.reader-next-card.snooze').waitFor()
       const halfwayCard = await cardOffset()
       const halfwayMenu = await menuBox.boundingBox()
-      assert(halfwayCard.fullHeight && halfwayCard.x <= -50 && halfwayCard.x >= -70 &&
-        halfwayCard.y >= 12 && halfwayCard.rotation <= -2,
-        'the snooze card holds at the halfway point when the menu opens',
+      assert(halfwayCard.fullHeight && halfwayCard.x <= -180 && halfwayCard.x >= -200 &&
+        halfwayCard.y >= 50 && halfwayCard.rotation <= -30,
+        'the snooze card holds at the halfway point with the steep fling',
         `the card did not hold: ${JSON.stringify(halfwayCard)}`)
-      assert(halfwayMenu && Math.abs(halfwayMenu.x - (snoozeStart.x - 60)) <= 2 &&
-        halfwayMenu.y >= snoozeStart.y + 18,
+      assert(halfwayMenu && Math.abs(halfwayMenu.x - (snoozeStart.x - 190)) <= 2 &&
+        halfwayMenu.y >= snoozeStart.y + 57,
         'the snooze menu opens under the pointer at the halfway point',
         `the menu did not anchor to the pointer: ${JSON.stringify({ halfwayMenu, snoozeStart })}`)
-      await snapshot(page, 'v5-snooze-menu-halfway')
+      assert(await nextCard.locator('h2').textContent() === next,
+        'the next card is behind the tilted card', 'the next card disappeared')
+      await snapshot(page, 'v6-snooze-menu-halfway')
       const fixedOption = inlineMenu.getByRole('option').nth(1)
       const fixedOptionBox = await fixedOption.boundingBox()
       await page.mouse.move(
@@ -4450,7 +4422,7 @@ try {
         fixedCard.rotation === halfwayCard.rotation,
         'the menu and the displaced card stay fixed while the pointer moves',
         `the menu or card moved: ${JSON.stringify({ halfwayMenu, fixedMenu, halfwayCard, fixedCard })}`)
-      await snapshot(page, 'v5-snooze-menu-fixed')
+      await snapshot(page, 'v6-snooze-menu-fixed')
       await page.mouse.move(snoozeStart.x + 300, snoozeStart.y + 120)
       await page.waitForFunction(
         () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') !== 'true'
@@ -4468,6 +4440,72 @@ try {
         'the cancelled menu wrote to Gmail')
       assert(cancelledCard.x === 0 && cancelledCard.y === 0 && cancelledCard.rotation === 0,
         'the card returns after the cancelled menu', `the card stayed displaced: ${JSON.stringify(cancelledCard)}`)
+      await dragReader(380)
+      await reader.locator('.reader-next-card.settle').waitFor()
+      const settleCard = await cardOffset()
+      assert(settleCard.fullHeight && settleCard.x >= 360 && settleCard.y >= 100 &&
+        settleCard.rotation >= 42 && Math.abs(settleCard.y / settleCard.x - 0.3) < 0.08,
+        'the settle card reaches the full-swipe fling',
+        `the card did not reach the full fling: ${JSON.stringify(settleCard)}`)
+      assert(await nextCard.locator('h2').textContent() === next,
+        'the next card is behind the full-swipe card', 'the next card disappeared at full swipe')
+      await snapshot(page, 'v6-settle-full')
+      await page.mouse.up()
+      await reader.getByRole('heading', { name: next, exact: true }).waitFor()
+      assert(await reader.locator('.reader-enter.settle').count() === 1,
+        'reader settle slides in the next conversation with the sidebar open', 'reader did not advance with a slide')
+      const slide = reader.locator('.reader-enter')
+      const enterStart = await slide.evaluate((el) => {
+        const animation = el.getAnimations()[0]
+        if (!animation) return false
+        animation.pause()
+        animation.currentTime = 0
+        const matrix = new DOMMatrix(getComputedStyle(el).transform)
+        return { x: matrix.m41, y: matrix.m42, rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI }
+      })
+      assert(enterStart.x < -35 && enterStart.y < -10 && enterStart.rotation < -30,
+        'the next card enters from the opposite side with the mirrored steep rotation',
+        `next card did not mirror the fling: ${JSON.stringify(enterStart)}`)
+      await slide.evaluate((el) => {
+        const animation = el.getAnimations()[0]
+        if (animation) animation.currentTime = 48
+      })
+      await snapshot(page, 'v6-next-card-sliding')
+      await slide.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
+      await page.setViewportSize({ width: 760, height: 760 })
+      await page.waitForTimeout(400)
+      const narrowPoint = await header.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        for (let x = rect.right - 16; x > rect.left; x -= 12) {
+          for (let y = rect.top + 8; y < rect.bottom - 8; y += 8) {
+            const target = document.elementFromPoint(x, y)
+            if (
+              target &&
+              el.contains(target) &&
+              !target.closest(
+                'button, a, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="link"], [role="textbox"]'
+              )
+            )
+              return { x, y }
+          }
+        }
+        return null
+      })
+      assert(narrowPoint, 'a non-interactive header point exists at 760px', 'no header point for the narrow menu')
+      await page.mouse.move(narrowPoint.x, narrowPoint.y)
+      await page.mouse.down()
+      await page.mouse.move(narrowPoint.x - 190, narrowPoint.y + 57, { steps: 3 })
+      await inlineMenu.waitFor()
+      const narrowMenu = await menuBox.boundingBox()
+      assert(narrowMenu && narrowMenu.x >= 10 && narrowMenu.x + narrowMenu.width <= 750,
+        'the snooze menu clamps inside a 760px viewport',
+        `the narrow menu overflowed: ${JSON.stringify(narrowMenu)}`)
+      await snapshot(page, 'v6-snooze-menu-760')
+      await page.mouse.up()
+      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
+      await page.setViewportSize({ width: 1440, height: 760 })
+      await page.waitForTimeout(400)
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
       const mailBody = reader.frameLocator('iframe').first().locator('body')
       await mailBody.hover()
@@ -4479,7 +4517,7 @@ try {
       await picker.waitFor()
       await page.keyboard.press('Escape')
       await picker.waitFor({ state: 'hidden' })
-      await dragReader(-60)
+      await dragReader(-190)
       await inlineMenu.waitFor()
       const pickOption = inlineMenu.getByRole('option').nth(1)
       const pickOptionBox = await pickOption.boundingBox()

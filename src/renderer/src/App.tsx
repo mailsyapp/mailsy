@@ -400,6 +400,12 @@ function App(): React.JSX.Element {
           readerGroups[name].some((row) => row.id === selectedThread.id)
         )
       : undefined
+  const readerRows = readerGroup ? readerGroups[readerGroup] : []
+  const readerIndex = selectedThread
+    ? readerRows.findIndex((row) => row.id === selectedThread.id)
+    : -1
+  const nextReaderThread =
+    readerIndex >= 0 ? (readerRows[readerIndex + 1] ?? readerRows[readerIndex - 1]) : undefined
   const firstOpen = open[0]
   const queuedGroup = readerQueue?.group
   const queuedNext = queuedGroup ? readerGroups[queuedGroup][0] : undefined
@@ -1419,6 +1425,7 @@ function App(): React.JSX.Element {
               <EmailDetail
                 key={selectedThread.id}
                 thread={selectedThread}
+                nextThread={nextReaderThread}
                 folder={detailFolder}
                 waiting={showTriage && waiting.some((row) => row.id === selectedThread.id)}
                 readerSwipe={
