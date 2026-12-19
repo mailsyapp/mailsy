@@ -4190,6 +4190,9 @@ try {
         (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) === 'Toggle Settled',
         'Settled is last and starts collapsed; the first Open conversation is already selected',
         'incorrect initial section order, collapse or selection')
+      assert(await page.evaluate(() => window.__mods.length === 0),
+        'startup selects Open mail after two empty pages without marking it read',
+        'startup selection wrote to Gmail')
       await page.setViewportSize({ width: 1440, height: 760 })
       const subject = thread('Open', first).locator('.mail-row-subject')
       const geometry = () => subject.evaluate((el) => {
@@ -4238,6 +4241,23 @@ try {
       assert(await firstHeading.isVisible() && await reader.locator('.swipe-reveal').count() === 0,
         'horizontal wheel scrolls a wide email table instead of triaging it',
         'table scrolling started a reader swipe')
+      await page.waitForTimeout(150)
+      const nativeWheel = await wideMail.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth
+        const sendWheel = (target) => target.dispatchEvent(new el.ownerDocument.defaultView.WheelEvent(
+          'wheel', { deltaX: 165, bubbles: true, composed: true, cancelable: true }
+        ))
+        const atEdge = el.scrollLeft === el.scrollWidth - el.clientWidth
+        const edgeScroll = sendWheel(el)
+        const retargetedScroll = sendWheel(el.ownerDocument.body)
+        return atEdge && edgeScroll && retargetedScroll
+      })
+      await page.waitForTimeout(350)
+      assert(nativeWheel && await firstHeading.isVisible() &&
+        await page.getByRole('dialog', { name: 'Snooze until' }).count() === 0 &&
+        await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
+        'wheel stays native at the table edge and after the gesture moves off it',
+        'a table-edge wheel gesture was taken over by reader triage')
       await wideMail.evaluate((el) => el.remove())
       await page.setViewportSize({ width: 1440, height: 290 })
       await pane.hover()

@@ -747,6 +747,15 @@
     },
     listFolder: async (options = {}) => {
       ensureSignedIn()
+      if (historyFixture && options.triageGroup === 'Open') {
+        if (options.pageToken == null) return { threads: [], nextPageToken: 'history-empty' }
+        if (options.pageToken === 'history-empty') {
+          return { threads: [], nextPageToken: 'history-open' }
+        }
+        if (options.pageToken === 'history-open') {
+          return pageSlice(triageRows('Open'), { ...options, pageToken: undefined })
+        }
+      }
       if (options.triageGroup) return pageSlice(triageRows(options.triageGroup), options)
       const q = options.q || ''
       const folder = options.folder || 'inbox'
