@@ -4272,19 +4272,74 @@ try {
         window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
       }, next)
       await thread('Open', next).waitFor()
-      const dragReader = async (distance) => {
-        const { x, y, height } = await header.getByRole('heading', { level: 2 }).boundingBox()
-        const startX = x + 94
-        await page.mouse.move(startX, y + height / 2)
-        await page.mouse.down()
-        await page.mouse.move(startX + distance, y + height / 2, { steps: 6 })
-      }
       const card = reader.locator('.reader-card')
+      const cardBody = () => reader.locator('.reader-recipients').first()
+      const dragReader = async (distance, from = cardBody()) => {
+        const { x, y, height } = await from.boundingBox()
+        const startX = x + 24
+        const startY = y + height / 2
+        await page.mouse.move(startX, startY)
+        await page.mouse.down()
+        await page.mouse.move(startX + distance, startY + Math.abs(distance) * 0.3, { steps: 3 })
+      }
+      const slowReaderDrag = async (dx, dy) => {
+        const { x, y, height } = await header.boundingBox()
+        const startX = x + 350
+        const startY = y + height / 2
+        await page.mouse.move(startX, startY)
+        await page.mouse.down()
+        await page.waitForTimeout(320)
+        await page.mouse.move(startX + dx, startY + dy)
+      }
       const cardOffset = () => card.evaluate((el) => {
         const card = el.getBoundingClientRect()
         const stage = el.closest('.reader-stage').getBoundingClientRect()
-        return { offset: card.left - stage.left, fullHeight: card.height === stage.height }
+        return {
+          offset: card.left - stage.left,
+          lift: card.top - stage.top,
+          fullHeight: card.height === stage.height
+        }
       })
+      await slowReaderDrag(120, 0)
+      const slowReveal = await reader.locator('.swipe-reveal').count()
+      const slowMods = await page.evaluate(() => window.__mods.length)
+      const slowState = await reader.locator('.reader-swipe-surface').evaluate((el) => ({
+        cls: el.className,
+        transform: getComputedStyle(el).transform,
+        selection: window.getSelection()?.toString()
+      }))
+      assert(slowReveal === 0 && slowMods === 0,
+        'a slow horizontal drag stays a text selection instead of a swipe',
+        `a slow horizontal drag grabbed the card: reveal=${slowReveal} mods=${slowMods} state=${JSON.stringify(slowState)}`)
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      const flatHeader = await header.boundingBox()
+      await page.mouse.move(flatHeader.x + 350, flatHeader.y + flatHeader.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(flatHeader.x + 470, flatHeader.y + flatHeader.height / 2, { steps: 3 })
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a fast horizontal drag is not diagonal enough to start a swipe',
+        'a flat horizontal drag grabbed the card')
+      await page.mouse.up()
+      await slowReaderDrag(0, 120)
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a vertical drag never starts a reader swipe', 'a vertical drag grabbed the card')
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      await reader.getByRole('heading', { name: first, exact: true }).evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+      })
+      await dragReader(120, header.getByRole('heading', { level: 2 }))
+      assert(await reader.locator('.swipe-reveal').count() === 0,
+        'a drag that starts on selected text leaves the selection alone',
+        'a selection drag grabbed the card')
+      await page.mouse.up()
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
       await dragReader(-30)
       await page.mouse.up()
       await firstHeading.waitFor()
@@ -4294,8 +4349,9 @@ try {
       await dragReader(155)
       await reader.locator('.swipe-reveal.settle.armed').waitFor()
       const settleCard = await cardOffset()
-      assert(settleCard.fullHeight && settleCard.offset >= 130,
-        'settle moves the whole card across a full-height reveal', 'the card did not follow the pointer')
+      assert(settleCard.fullHeight && settleCard.offset >= 130 && settleCard.lift >= 20,
+        'settle moves the whole card diagonally across a full-height reveal',
+        'the card did not follow the pointer diagonally')
       await snapshot(page, 'v4-mid-settle')
       await page.mouse.up()
       await reader.getByRole('heading', { name: next, exact: true }).waitFor()
@@ -4321,8 +4377,9 @@ try {
         return range.getBoundingClientRect().left >= heading.closest('.email-content').getBoundingClientRect().left
       }), 'the reader subject stays legible during a left swipe', 'the left swipe clipped the subject')
       const snoozeCard = await cardOffset()
-      assert(snoozeCard.fullHeight && snoozeCard.offset <= -130,
-        'snooze moves the whole card across a full-height reveal', 'the card did not follow the pointer')
+      assert(snoozeCard.fullHeight && snoozeCard.offset <= -130 && snoozeCard.lift >= 20,
+        'snooze moves the whole card diagonally across a full-height reveal',
+        'the card did not follow the pointer diagonally')
       await snapshot(page, 'v4-mid-snooze')
       await page.mouse.up()
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
@@ -4398,6 +4455,32 @@ try {
     const initialWrites = await page.evaluate(() => window.__mods.length)
     const readCounts = () => inbox.locator('.triage-section-toggle small').allTextContents()
     const counts = await readCounts()
+    const folders = await openFolders(page)
+    const headersCovered = await page.evaluate(() => {
+      const panel = document.querySelector('.folder-menu-panel')
+      if (!panel) return true
+      const panelRect = panel.getBoundingClientRect()
+      return [...document.querySelectorAll('.triage-section h2')].some((heading) => {
+        const rect = heading.getBoundingClientRect()
+        const x = Math.max(panelRect.left + 6, rect.left + 6)
+        const y = Math.max(panelRect.top + 6, rect.top + 4)
+        if (
+          x >= Math.min(panelRect.right - 6, rect.right) ||
+          y >= Math.min(panelRect.bottom - 6, rect.bottom)
+        )
+          return false
+        const top = document.elementFromPoint(x, y)
+        return top !== null && heading.contains(top)
+      })
+    })
+    assert(
+      !headersCovered,
+      'the folder drawer covers the sticky triage headers',
+      'a triage header painted over the folder drawer'
+    )
+    await snapshot(page, 'v2-folders-open')
+    await page.keyboard.press('Escape')
+    await folders.waitFor({ state: 'hidden' })
     const readTargetDate = () => target.locator('.mail-row-date').textContent()
     const dateAtRest = await readTargetDate()
     const assertSameCounts = async () => {
