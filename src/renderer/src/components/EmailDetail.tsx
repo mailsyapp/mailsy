@@ -86,7 +86,7 @@ function fitFrame(frame: HTMLIFrameElement): void {
 function ReaderSwipeFrame({
   surface,
   enabled,
-  view: { offset, following, armed, direction },
+  view: { offset, offsetY, following, exiting, armed, direction },
   enterFrom,
   children
 }: {
@@ -100,8 +100,15 @@ function ReaderSwipeFrame({
     <div ref={surface} className="reader-stage">
       {enabled && direction && offset !== 0 && <SwipeReveal direction={direction} armed={armed} />}
       <div
-        className={`reader-swipe-surface${following ? ' following' : ''}`}
-        style={offset ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
+        className={`reader-swipe-surface${following ? ' following' : ''}${exiting ? ' exiting' : ''}`}
+        style={
+          offset || offsetY
+            ? ({
+                '--swipe-offset': `${offset}px`,
+                '--swipe-offset-y': `${offsetY}px`
+              } as CSSProperties)
+            : undefined
+        }
       >
         <div className={`reader-card${enterFrom ? ` reader-enter ${enterFrom}` : ''}`}>
           {children}
@@ -572,11 +579,6 @@ export function EmailDetail({
                 .join(' ')
             : undefined
         }
-        onPointerDown={swipe.onPointerDown}
-        onPointerMove={swipe.onPointerMove}
-        onPointerUp={swipe.onPointerUp}
-        onPointerCancel={swipe.onPointerCancel}
-        onLostPointerCapture={swipe.onPointerCancel}
         onKeyDown={handleShortcut}
       >
         <h2>{thread.subject}</h2>

@@ -1119,6 +1119,7 @@ button {
 
 .folder-menu-panel {
   position: absolute;
+  z-index: 3;
   bottom: calc(100% + 10px);
   left: 0;
   width: min(230px, calc(100vw - 24px));
@@ -1436,13 +1437,24 @@ button {
 
 .reader-swipe-surface {
   position: relative;
-  transform: translateX(var(--swipe-offset, 0px));
+  transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0);
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .reader-swipe-surface.following {
   transition: none;
   pointer-events: none;
+}
+
+.reader-swipe-surface.exiting {
+  pointer-events: none;
+}
+
+/* A diagonal exit would otherwise grow the reader's scroll area and flash
+   a scrollbar; while the card is moving, the pane clips it instead. */
+.email-content:has(.reader-swipe-surface.following),
+.email-content:has(.reader-swipe-surface.exiting) {
+  overflow: hidden;
 }
 
 .reader-card {
@@ -1456,6 +1468,18 @@ button {
     0 2px 4px #252c1c08,
     0 16px 44px #252c1c0c;
   color: var(--sidebar-ink);
+  touch-action: pan-y;
+}
+
+/* Selection stays native until a firm flick engages the swipe; once it
+   does, the card owns the pointer and the text stops selecting. */
+.reader-stage:has(.reader-swipe-surface.following),
+.reader-stage:has(.reader-swipe-surface.exiting) {
+  user-select: none;
+}
+
+.reader-stage:has(.reader-swipe-surface.following) .reader-card {
+  cursor: grabbing;
 }
 
 .reader-stage > .swipe-reveal {
@@ -1503,7 +1527,6 @@ button {
 
 .reader-swipe-header:active {
   cursor: grabbing;
-  user-select: none;
 }
 
 .reader-tools-wrap {
@@ -1756,20 +1779,21 @@ button {
 
 .reader-enter {
   animation: reader-enter 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
-  --reader-enter-offset: clamp(-300px, -26vw, -100px);
+  --reader-enter-x: clamp(-300px, -26vw, -100px);
+  --reader-enter-y: -72px;
 }
 
 .reader-enter.snooze {
-  --reader-enter-offset: clamp(100px, 26vw, 300px);
+  --reader-enter-x: clamp(100px, 26vw, 300px);
 }
 
 @keyframes reader-enter {
   from {
-    transform: translateX(var(--reader-enter-offset));
+    transform: translate3d(var(--reader-enter-x), var(--reader-enter-y), 0);
     opacity: 0;
   }
   to {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }

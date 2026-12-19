@@ -1,4 +1,10 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import {
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject
+} from 'react'
 import { useLatest } from './useLatest'
 import { useSubscription } from './useSubscription'
 import { useTimers } from './useTimers'
@@ -8,11 +14,22 @@ export const SWIPE_EXIT_MS = 180
 const SLOP = 7
 const COMMIT = 84
 const WHEEL_IDLE_MS = 125
-type SwipePointerEvent = PointerEvent<HTMLElement>
+const DIAGONAL_RATIO = 0.42
+const EXIT_LIFT = 320
+const FORCE_WINDOW_MS = 220
+const FORCE_DISTANCE = 24
+const FORCE_SPEED = 0.4
+const VERTICAL_SLOPE = 0.9
+const MIN_DIAGONAL = 0.12
+const INTERACTIVE =
+  'button, a, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="link"], [role="textbox"]'
+type SwipePointerEvent = ReactPointerEvent<HTMLElement>
 export const SWIPE_SHORTCUTS = { settle: 'Shift+ArrowRight', snooze: 'Shift+ArrowLeft' }
 type SwipeView = {
   offset: number
+  offsetY: number
   following: boolean
+  exiting: boolean
   armed: boolean
   direction: SwipeAction | null
 }
@@ -25,6 +42,16 @@ interface ThreadSwipe {
   onPointerCancel: (event: SwipePointerEvent) => void
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
   canOpen: (mouseClick: boolean) => boolean
+}
+type ReaderDrag = {
+  id: number
+  x: number
+  y: number
+  startedAt: number
+  engaged: boolean
+  doc: Document
+  frame: HTMLIFrameElement | null
+  lastDx: number
 }
 
 function isHorizontalScrollTarget(event: WheelEvent, boundary?: HTMLElement): boolean {
@@ -40,6 +67,34 @@ function isHorizontalScrollTarget(event: WheelEvent, boundary?: HTMLElement): bo
   return false
 }
 
+function isElement(target: EventTarget | null): target is Element {
+  return (
+    target !== null &&
+    typeof target === 'object' &&
+    'nodeType' in target &&
+    (target as Node).nodeType === 1
+  )
+}
+
+function interactiveTarget(target: EventTarget | null): boolean {
+  return isElement(target) && target.closest(INTERACTIVE) !== null
+}
+
+function pagePoint(event: PointerEvent, frame: HTMLIFrameElement | null): { x: number; y: number } {
+  if (!frame) return { x: event.clientX, y: event.clientY }
+  const rect = frame.getBoundingClientRect()
+  return { x: event.clientX + rect.left, y: event.clientY + rect.top }
+}
+
+function selectionAt(doc: Document, x: number, y: number): boolean {
+  const selection = doc.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false
+  for (const rect of selection.getRangeAt(0).getClientRects()) {
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return true
+  }
+  return false
+}
+
 export function useThreadSwipe(
   surface: RefObject<HTMLElement | null>,
   onAction: ((action: SwipeAction, afterMs?: number) => Promise<void>) | undefined,
@@ -51,9 +106,12 @@ export function useThreadSwipe(
   const timers = useTimers()
   const gesture = useRef({ wheel: 0, scrolling: false, busy: false, suppressClick: false })
   const drag = useRef<{ id: number; x: number; y: number; swiping: boolean } | null>(null)
+  const readerDrag = useRef<ReaderDrag | null>(null)
   const [view, setView] = useState<SwipeView>({
     offset: 0,
+    offsetY: 0,
     following: false,
+    exiting: false,
     armed: false,
     direction: null
   })
@@ -73,14 +131,23 @@ export function useThreadSwipe(
       : Math.min(magnitude ** 0.65, 24)
     setView({
       offset: Math.sign(distance) * offset,
+      offsetY: reader ? Math.abs(offset) * DIAGONAL_RATIO : 0,
       following: true,
+      exiting: false,
       armed: allowed && magnitude >= COMMIT,
       direction: allowed && distance !== 0 ? (distance > 0 ? 'settle' : 'snooze') : null
     })
   }
 
   function reset(): void {
-    setView((previous) => ({ ...previous, offset: 0, following: false, armed: false }))
+    setView((previous) => ({
+      ...previous,
+      offset: 0,
+      offsetY: 0,
+      following: false,
+      exiting: false,
+      armed: false
+    }))
   }
 
   function finish(distance: number, shouldCommit: boolean): void {
@@ -91,11 +158,12 @@ export function useThreadSwipe(
     }
     gesture.current.busy = true
     const direction = distance > 0 ? 'settle' : 'snooze'
+    const width = (reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320
     setView({
-      offset:
-        Math.sign(distance) *
-        ((reader ? surface.current?.parentElement : surface.current)?.clientWidth ?? 320),
+      offset: Math.sign(distance) * width,
+      offsetY: reader ? Math.min(EXIT_LIFT, Math.round(width * DIAGONAL_RATIO)) : 0,
       following: false,
+      exiting: reader,
       armed: true,
       direction
     })
@@ -112,7 +180,7 @@ export function useThreadSwipe(
     const node = surface.current
     const frameDocuments = new Map<HTMLIFrameElement, Document>()
     function onWheel(event: WheelEvent): void {
-      if (event.ctrlKey || event.shiftKey || drag.current) return
+      if (event.ctrlKey || event.shiftKey || drag.current || readerDrag.current) return
       const state = gesture.current
       if (
         state.scrolling ||
@@ -161,6 +229,143 @@ export function useThreadSwipe(
       timers.cancel('wheel')
       gesture.current.wheel = 0
       gesture.current.scrolling = false
+    }
+  })
+
+  useSubscription(enabled && reader, () => {
+    const node = surface.current
+    if (!node) return () => {}
+    const doc = node.ownerDocument
+    const frames = new Map<HTMLIFrameElement, () => void>()
+
+    function begin(event: PointerEvent, frame: HTMLIFrameElement | null, source: Document): void {
+      if (readerDrag.current || !event.isPrimary || event.button !== 0) return
+      if (gesture.current.busy || gesture.current.wheel || drag.current) return
+      if (interactiveTarget(event.target)) return
+      if (selectionAt(source, event.clientX, event.clientY)) return
+      const point = pagePoint(event, frame)
+      readerDrag.current = {
+        id: event.pointerId,
+        x: point.x,
+        y: point.y,
+        startedAt: performance.now(),
+        engaged: false,
+        doc: source,
+        frame,
+        lastDx: 0
+      }
+    }
+
+    function move(event: PointerEvent, frame: HTMLIFrameElement | null): void {
+      const active = readerDrag.current
+      if (!active || active.id !== event.pointerId) return
+      const point = pagePoint(event, frame)
+      const dx = point.x - active.x
+      const dy = point.y - active.y
+      if (!active.engaged) {
+        const elapsed = performance.now() - active.startedAt
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return
+        if (Math.abs(dy) >= Math.abs(dx) * VERTICAL_SLOPE) {
+          readerDrag.current = null
+          return
+        }
+        if (elapsed > FORCE_WINDOW_MS) {
+          readerDrag.current = null
+          return
+        }
+        if (Math.abs(dx) < FORCE_DISTANCE) return
+        if (Math.abs(dy) < Math.abs(dx) * MIN_DIAGONAL) {
+          readerDrag.current = null
+          return
+        }
+        if (Math.abs(dx) / Math.max(elapsed, 1) < FORCE_SPEED) {
+          readerDrag.current = null
+          return
+        }
+        active.engaged = true
+        active.lastDx = dx
+        gesture.current.suppressClick = true
+        active.doc.getSelection()?.removeAllRanges()
+        follow(dx)
+        return
+      }
+      active.lastDx = dx
+      follow(dx)
+    }
+
+    function end(event: PointerEvent, frame: HTMLIFrameElement | null, commit: boolean): void {
+      const active = readerDrag.current
+      if (!active || active.id !== event.pointerId) return
+      readerDrag.current = null
+      if (!active.engaged) return
+      const point = pagePoint(event, frame)
+      finish(point.x - active.x, commit)
+    }
+
+    function cancelAll(): void {
+      if (!readerDrag.current) return
+      readerDrag.current = null
+      reset()
+    }
+
+    function selectStart(event: Event): void {
+      if (readerDrag.current?.engaged) event.preventDefault()
+    }
+
+    function dragStart(event: Event): void {
+      if (readerDrag.current) event.preventDefault()
+    }
+
+    function watchFrame(frame: HTMLIFrameElement): void {
+      const frameDoc = frame.contentDocument
+      if (!frameDoc) return
+      frames.get(frame)?.()
+      const down = (event: PointerEvent): void => begin(event, frame, frameDoc)
+      const frameMove = (event: PointerEvent): void => move(event, frame)
+      const up = (event: PointerEvent): void => end(event, frame, true)
+      const cancel = (event: PointerEvent): void => end(event, frame, false)
+      frameDoc.addEventListener('pointerdown', down, true)
+      frameDoc.addEventListener('pointermove', frameMove, true)
+      frameDoc.addEventListener('pointerup', up, true)
+      frameDoc.addEventListener('pointercancel', cancel, true)
+      frameDoc.addEventListener('selectstart', selectStart, true)
+      frameDoc.addEventListener('dragstart', dragStart, true)
+      frames.set(frame, () => {
+        frameDoc.removeEventListener('pointerdown', down, true)
+        frameDoc.removeEventListener('pointermove', frameMove, true)
+        frameDoc.removeEventListener('pointerup', up, true)
+        frameDoc.removeEventListener('pointercancel', cancel, true)
+        frameDoc.removeEventListener('selectstart', selectStart, true)
+        frameDoc.removeEventListener('dragstart', dragStart, true)
+      })
+    }
+    function onFrameLoad(event: Event): void {
+      if (event.target instanceof HTMLIFrameElement) watchFrame(event.target)
+    }
+    const nodeDown = (event: PointerEvent): void => begin(event, null, doc)
+    const windowMove = (event: PointerEvent): void => move(event, null)
+    const windowUp = (event: PointerEvent): void => end(event, null, true)
+    const windowCancel = (event: PointerEvent): void => end(event, null, false)
+    node.addEventListener('pointerdown', nodeDown)
+    doc.addEventListener('selectstart', selectStart, true)
+    doc.addEventListener('dragstart', dragStart, true)
+    window.addEventListener('pointermove', windowMove, true)
+    window.addEventListener('pointerup', windowUp, true)
+    window.addEventListener('pointercancel', windowCancel, true)
+    window.addEventListener('blur', cancelAll)
+    node.addEventListener('load', onFrameLoad, true)
+    node.querySelectorAll('iframe').forEach(watchFrame)
+    return () => {
+      node.removeEventListener('pointerdown', nodeDown)
+      doc.removeEventListener('selectstart', selectStart, true)
+      doc.removeEventListener('dragstart', dragStart, true)
+      window.removeEventListener('pointermove', windowMove, true)
+      window.removeEventListener('pointerup', windowUp, true)
+      window.removeEventListener('pointercancel', windowCancel, true)
+      window.removeEventListener('blur', cancelAll)
+      node.removeEventListener('load', onFrameLoad, true)
+      for (const teardown of frames.values()) teardown()
+      readerDrag.current = null
     }
   })
 
