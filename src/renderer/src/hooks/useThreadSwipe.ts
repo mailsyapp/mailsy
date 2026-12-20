@@ -106,6 +106,20 @@ function pagePoint(event: PointerEvent, frame: HTMLIFrameElement | null): { x: n
   return { x: event.clientX + rect.left, y: event.clientY + rect.top }
 }
 
+function viewportPoint(
+  event: PointerEvent,
+  frame: HTMLIFrameElement | null
+): { x: number; y: number } {
+  if (!frame) return { x: event.clientX, y: event.clientY }
+  const view = frame.ownerDocument.defaultView ?? window
+  const sideBorder = Math.max(0, (view.outerWidth - view.innerWidth) / 2)
+  const topChrome = Math.max(0, view.outerHeight - view.innerHeight - sideBorder)
+  return {
+    x: event.screenX - view.screenX - sideBorder,
+    y: event.screenY - view.screenY - topChrome
+  }
+}
+
 function selectionAt(doc: Document, x: number, y: number): boolean {
   const selection = doc.getSelection()
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false
@@ -439,6 +453,7 @@ export function useThreadSwipe(
       const active = readerDrag.current
       if (!active || active.id !== event.pointerId) return
       const point = pagePoint(event, frame)
+      const cursor = viewportPoint(event, frame)
       const dx = point.x - active.x
       const dy = point.y - active.y
       if (!active.engaged) {
@@ -453,11 +468,11 @@ export function useThreadSwipe(
         return
       }
       if (active.menuOpen) {
-        trackSnoozeMenu(active, point)
+        trackSnoozeMenu(active, cursor)
         return
       }
       if (reader && active.direction === 'snooze' && allows(dx) && Math.abs(dx) >= READER_MENU_AT) {
-        openSnoozeMenu(active, point, dx, dy)
+        openSnoozeMenu(active, cursor, dx, dy)
         return
       }
       follow(dx, dy, true)
@@ -469,10 +484,11 @@ export function useThreadSwipe(
       readerDrag.current = null
       if (!active.engaged && !active.menuOpen) return
       const point = pagePoint(event, frame)
+      const cursor = viewportPoint(event, frame)
       const dx = point.x - active.x
       const dy = point.y - active.y
       if (active.menuOpen) {
-        const index = commit ? (active.menuActive ?? optionAt(point.x, point.y)) : null
+        const index = commit ? (active.menuActive ?? optionAt(cursor.x, cursor.y)) : null
         active.menuOpen = false
         const preset = active.engaged && index !== null ? active.menuOptions[index] : undefined
         if (preset)

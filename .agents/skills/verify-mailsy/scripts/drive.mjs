@@ -4490,6 +4490,44 @@ try {
         'the card stays frozen while the menu follows down',
         `the card moved: ${JSON.stringify({ openCard, downCard })}`)
       await snapshot(page, 'v9-snooze-follow-down')
+      const iframeCursor = { x: menuStart.x - 150, y: menuStart.y + 80 }
+      const viewportOrigin = await page.evaluate(() => {
+        const border = Math.max(0, (outerWidth - innerWidth) / 2)
+        return {
+          x: screenX + border,
+          y: screenY + Math.max(0, outerHeight - innerHeight - border)
+        }
+      })
+      await page.evaluate(({ cursor, origin }) => {
+        const frame = document.querySelector('.reader-message-content iframe')
+        const target = frame?.contentDocument?.elementFromPoint(120, 25)
+        target?.dispatchEvent(new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: 120,
+          clientY: 25,
+          screenX: cursor.x + origin.x,
+          screenY: cursor.y + origin.y,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: 1
+        }))
+      }, { cursor: iframeCursor, origin: viewportOrigin })
+      await page.waitForTimeout(80)
+      const iframeMenu = await menuBox.boundingBox()
+      const iframeCard = await cardOffset()
+      assert(iframeMenu && Math.abs(iframeMenu.x - iframeCursor.x) <= 2 &&
+        Math.abs(iframeMenu.y - (iframeCursor.y + 10)) <= 2,
+        'the snooze menu anchors to the viewport pointer inside the email iframe',
+        `the iframe pointer left the menu off the cursor: ${JSON.stringify({ iframeMenu, iframeCursor })}`)
+      assert(iframeCard.x === openCard.x && iframeCard.y === openCard.y &&
+        iframeCard.rotation === openCard.rotation,
+        'the card stays frozen while the pointer is inside the email iframe',
+        `the card moved: ${JSON.stringify({ openCard, iframeCard })}`)
+      await snapshot(page, 'v9-snooze-iframe-cursor')
       const menuOption = inlineMenu.getByRole('option').nth(1)
       const menuOptionBox = await menuOption.boundingBox()
       await page.mouse.move(
