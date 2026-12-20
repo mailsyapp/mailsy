@@ -17,9 +17,9 @@ export const SWIPE_EXIT_MS = 180
 const SLOP = 7
 const COMMIT = 84
 const READER_COMMIT = 380
+const READER_MENU_AT = READER_COMMIT / 2
 const READER_MENU_ROTATION = 32.5
 const READER_MAX_ROTATION = 45
-const MENU_SLOP = 3
 const WHEEL_IDLE_MS = 125
 const ROTATION_PER_PX = 0.05
 const MAX_ROTATION = 14
@@ -67,8 +67,9 @@ type ReaderDrag = {
   frame: HTMLIFrameElement | null
   direction: SwipeAction | null
   menuOpen: boolean
-  menuPoint: { x: number; y: number }
-  menuDetached: boolean
+  menuOffset: number
+  menuOffsetY: number
+  menuRotate: number
   menuOptions: SnoozePreset[]
   menuActive: number | null
 }
@@ -121,14 +122,9 @@ function optionAt(x: number, y: number): number | null {
   return Number.isInteger(index) ? index : null
 }
 
-function menuAt(x: number, y: number): boolean {
-  const target = document.elementFromPoint(x, y)
-  return isElement(target) && target.closest('.reader-snooze-menu') !== null
-}
-
 function readerRotation(offset: number): number {
   const magnitude = Math.abs(offset)
-  const half = READER_COMMIT / 2
+  const half = READER_MENU_AT
   const angle =
     magnitude <= half
       ? (READER_MENU_ROTATION * magnitude) / half
@@ -208,12 +204,7 @@ export function useThreadSwipe(
     return { allowed, offset, offsetY: dy * scale, rotate }
   }
 
-  function follow(
-    dx: number,
-    dy: number,
-    pointer = false,
-    menu?: { point: { x: number; y: number }; options: SnoozePreset[]; active: number | null }
-  ): void {
+  function follow(dx: number, dy: number, pointer = false): void {
     const path = pathFor(dx, dy, pointer)
     setView({
       offset: path.offset,
@@ -222,37 +213,26 @@ export function useThreadSwipe(
       following: true,
       exiting: false,
       armed: path.allowed && Math.abs(dx) >= COMMIT,
-      direction: menu ? 'snooze' : path.allowed && dx !== 0 ? (dx > 0 ? 'settle' : 'snooze') : null,
+      direction: path.allowed && dx !== 0 ? (dx > 0 ? 'settle' : 'snooze') : null,
       exit: undefined,
-      snoozeMenu: menu ? { x: menu.point.x, y: menu.point.y, active: menu.active } : undefined,
-      snoozeOptions: menu ? menu.options : undefined
+      snoozeMenu: undefined,
+      snoozeOptions: undefined
     })
   }
 
   function showSnoozeMenu(
     active: ReaderDrag,
     point: { x: number; y: number },
-    dx: number,
-    dy: number,
-    moveCard: boolean,
     activeIndex: number | null
   ): void {
     active.menuActive = activeIndex
-    if (moveCard) {
-      follow(dx, dy, true, {
-        point,
-        options: active.menuOptions,
-        active: activeIndex
-      })
-      return
-    }
     setView({
-      offset: 0,
-      offsetY: 0,
-      rotate: 0,
-      following: false,
+      offset: active.menuOffset,
+      offsetY: active.menuOffsetY,
+      rotate: active.menuRotate,
+      following: true,
       exiting: false,
-      armed: false,
+      armed: true,
       direction: 'snooze',
       exit: undefined,
       snoozeMenu: { x: point.x, y: point.y, active: activeIndex },
@@ -268,31 +248,20 @@ export function useThreadSwipe(
   ): void {
     const options = latest.current.snoozeOptions?.() ?? []
     if (options.length === 0) return
+    const openingDx = Math.sign(dx) * Math.min(Math.abs(dx), READER_MENU_AT)
+    const openingDy = dx === 0 ? dy : dy * (openingDx / dx)
+    const path = pathFor(openingDx, openingDy, true)
     active.menuOpen = true
-    active.menuPoint = point
-    active.menuDetached = false
+    active.menuOffset = path.offset
+    active.menuOffsetY = path.offsetY
+    active.menuRotate = path.rotate
     active.menuOptions = options
     active.menuActive = null
-    showSnoozeMenu(active, point, dx, dy, active.engaged, null)
+    showSnoozeMenu(active, point, null)
   }
 
-  function trackSnoozeMenu(
-    active: ReaderDrag,
-    point: { x: number; y: number },
-    dx: number,
-    dy: number
-  ): void {
-    active.menuPoint = point
-    showSnoozeMenu(active, point, dx, dy, active.engaged, optionAt(point.x, point.y))
-  }
-
-  function holdSnoozeMenu(
-    active: ReaderDrag,
-    point: { x: number; y: number },
-    dx: number,
-    dy: number
-  ): void {
-    showSnoozeMenu(active, active.menuPoint, dx, dy, active.engaged, optionAt(point.x, point.y))
+  function trackSnoozeMenu(active: ReaderDrag, point: { x: number; y: number }): void {
+    showSnoozeMenu(active, point, optionAt(point.x, point.y))
   }
 
   function reset(): void {
@@ -318,16 +287,18 @@ export function useThreadSwipe(
     restoreAt?: number,
     force = false,
     pointer = false,
-    actionDirection?: SwipeAction
+    actionDirection?: SwipeAction,
+    start?: { offset: number; offsetY: number; rotate: number }
   ): void {
     const action = latest.current.onAction
-    const path = pathFor(dx, dy, pointer)
+    const current = pathFor(dx, dy, pointer)
+    const path = start ?? current
     const threshold = pointer ? READER_COMMIT : COMMIT
     if (
       !action ||
       !shouldCommit ||
       (!force && Math.abs(dx) < threshold) ||
-      (!force && !path.allowed)
+      (!force && !current.allowed)
     ) {
       reset()
       return
@@ -456,8 +427,9 @@ export function useThreadSwipe(
         frame,
         direction: null,
         menuOpen: false,
-        menuPoint: { x: 0, y: 0 },
-        menuDetached: false,
+        menuOffset: 0,
+        menuOffsetY: 0,
+        menuRotate: 0,
         menuOptions: [],
         menuActive: null
       }
@@ -471,30 +443,9 @@ export function useThreadSwipe(
       const dy = point.y - active.y
       if (!active.engaged) {
         const elapsed = performance.now() - active.startedAt
-        if (!active.menuOpen) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) < MENU_SLOP) return
-          if (Math.abs(dy) >= Math.abs(dx) * VERTICAL_SLOPE) {
-            readerDrag.current = null
-            return
-          }
-          if (active.direction === null) active.direction = dx < 0 ? 'snooze' : 'settle'
-          if (reader && active.direction === 'snooze' && allows(dx)) {
-            openSnoozeMenu(active, point, dx, dy)
-          }
-        }
-        if (active.menuOpen) {
-          if (qualifies(dx, dy, elapsed)) {
-            active.engaged = true
-            gesture.current.suppressClick = true
-            active.doc.getSelection()?.removeAllRanges()
-          }
-          if (!active.menuDetached && menuAt(point.x, point.y)) active.menuDetached = true
-          if (active.menuDetached) holdSnoozeMenu(active, point, dx, dy)
-          else trackSnoozeMenu(active, point, dx, dy)
-          return
-        }
         if (qualifies(dx, dy, elapsed)) {
           active.engaged = true
+          active.direction = dx < 0 ? 'snooze' : 'settle'
           gesture.current.suppressClick = true
           active.doc.getSelection()?.removeAllRanges()
           follow(dx, dy, true)
@@ -502,9 +453,11 @@ export function useThreadSwipe(
         return
       }
       if (active.menuOpen) {
-        if (!active.menuDetached && menuAt(point.x, point.y)) active.menuDetached = true
-        if (active.menuDetached) holdSnoozeMenu(active, point, dx, dy)
-        else trackSnoozeMenu(active, point, dx, dy)
+        trackSnoozeMenu(active, point)
+        return
+      }
+      if (reader && active.direction === 'snooze' && allows(dx) && Math.abs(dx) >= READER_MENU_AT) {
+        openSnoozeMenu(active, point, dx, dy)
         return
       }
       follow(dx, dy, true)
@@ -519,10 +472,15 @@ export function useThreadSwipe(
       const dx = point.x - active.x
       const dy = point.y - active.y
       if (active.menuOpen) {
-        const index = commit ? optionAt(point.x, point.y) : null
+        const index = commit ? (active.menuActive ?? optionAt(point.x, point.y)) : null
         active.menuOpen = false
         const preset = active.engaged && index !== null ? active.menuOptions[index] : undefined
-        if (preset) finish(dx, dy, true, preset.at, true, true, 'snooze')
+        if (preset)
+          finish(dx, dy, true, preset.at, true, true, 'snooze', {
+            offset: active.menuOffset,
+            offsetY: active.menuOffsetY,
+            rotate: active.menuRotate
+          })
         else reset()
         return
       }

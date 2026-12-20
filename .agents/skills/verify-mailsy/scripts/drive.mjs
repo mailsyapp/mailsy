@@ -4409,97 +4409,104 @@ try {
       const menuWeakStartY = menuWeakHeader.y + menuWeakHeader.height / 2
       await page.mouse.move(menuWeakStartX, menuWeakStartY)
       await page.mouse.down()
-      await page.mouse.move(menuWeakStartX - 4, menuWeakStartY + 1, { steps: 1 })
-      await inlineMenu.waitFor()
-      const weakEarlyMenu = await menuBox.boundingBox()
-      const weakEarlyCard = await cardOffset()
-      assert(weakEarlyMenu && Math.abs(weakEarlyMenu.x - (menuWeakStartX - 4)) <= 2 &&
-        Math.abs(weakEarlyMenu.y - (menuWeakStartY + 1 + 10)) <= 2,
-        'the snooze menu appears within the first few pixels of a slow drag',
-        `the early weak menu did not anchor: ${JSON.stringify({ weakEarlyMenu, menuWeakStartX, menuWeakStartY })}`)
-      assert(weakEarlyCard.fullHeight && weakEarlyCard.x === 0 && weakEarlyCard.y === 0 &&
-        weakEarlyCard.rotation === 0,
-        'the card stays at rest during a non-qualifying drag',
-        `the card moved before qualifying: ${JSON.stringify(weakEarlyCard)}`)
-      await snapshot(page, 'v8-snooze-menu-weak-early')
       await page.waitForTimeout(320)
       await page.mouse.move(menuWeakStartX - 80, menuWeakStartY + 24, { steps: 2 })
+      await page.waitForTimeout(100)
+      assert(await page.locator('.reader-snooze-menu').count() === 0,
+        'a slow weak drag does not open the snooze menu',
+        'the menu opened before the force gate or 190px')
+      const weakCard = await cardOffset()
+      assert(weakCard.x === 0 && weakCard.y === 0 && weakCard.rotation === 0,
+        'a slow weak drag leaves the card at rest',
+        `the card moved during the weak drag: ${JSON.stringify(weakCard)}`)
+      await page.mouse.up()
+      await page.waitForTimeout(250)
+      assert(await page.evaluate(([mods, schedule]) =>
+        window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
+        [modsBeforeCancel, scheduleBeforeCancel]),
+        'a weak drag writes nothing', 'the weak drag wrote to Gmail')
+      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+      await snapshot(page, 'v9-snooze-weak-no-menu')
+
+      const menuStart = await dragReader(-120)
+      await page.waitForTimeout(50)
+      const beforeCard = await cardOffset()
+      assert(beforeCard.fullHeight && beforeCard.x <= -118 && beforeCard.x >= -122 &&
+        beforeCard.y >= 34 && beforeCard.rotation <= -20,
+        'the card follows to just before halfway with no menu',
+        `the card did not follow before halfway: ${JSON.stringify(beforeCard)}`)
+      assert(await page.locator('.reader-snooze-menu').count() === 0,
+        'the snooze menu stays hidden before 190px',
+        'the menu appeared before the halfway point')
+      await snapshot(page, 'v9-snooze-before-190')
+      await page.mouse.move(menuStart.x - 190, menuStart.y + 57, { steps: 2 })
+      await inlineMenu.waitFor()
+      const openCard = await cardOffset()
+      const openMenu = await menuBox.boundingBox()
+      assert(openCard.fullHeight && openCard.x <= -188 && openCard.x >= -192 &&
+        openCard.y >= 55 && openCard.rotation <= -32,
+        'the card freezes at the halfway offset when the menu opens',
+        `the card did not freeze: ${JSON.stringify(openCard)}`)
+      assert(openMenu && Math.abs(openMenu.x - (menuStart.x - 190)) <= 2 &&
+        Math.abs(openMenu.y - (menuStart.y + 57 + 10)) <= 2,
+        'the snooze menu opens at 190 under the pointer',
+        `the menu did not open at the pointer: ${JSON.stringify({ openMenu, menuStart })}`)
+      await snapshot(page, 'v9-snooze-open-190')
+      await page.mouse.move(menuStart.x - 130, menuStart.y + 110, { steps: 2 })
       await page.waitForFunction(
         (left) => {
           const menu = document.querySelector('.reader-snooze-menu')
           return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
         },
-        menuWeakStartX - 80
+        menuStart.x - 130
       )
-      const weakLaterMenu = await menuBox.boundingBox()
-      const weakLaterCard = await cardOffset()
-      assert(weakLaterMenu && Math.abs(weakLaterMenu.x - (menuWeakStartX - 80)) <= 2 &&
-        Math.abs(weakLaterMenu.y - (menuWeakStartY + 24 + 10)) <= 2,
-        'the snooze menu keeps following during the slow weak drag',
-        `the weak menu did not track: ${JSON.stringify({ weakEarlyMenu, weakLaterMenu })}`)
-      assert(weakLaterCard.x === 0 && weakLaterCard.y === 0 && weakLaterCard.rotation === 0,
-        'the card stays at rest for the whole weak drag',
-        `the card moved during the weak drag: ${JSON.stringify(weakLaterCard)}`)
-      await snapshot(page, 'v8-snooze-menu-weak-later')
-      const weakOption = inlineMenu.getByRole('option').nth(1)
-      const weakOptionBox = await weakOption.boundingBox()
+      const rightMenu = await menuBox.boundingBox()
+      const rightCard = await cardOffset()
+      assert(rightMenu && Math.abs(rightMenu.x - (menuStart.x - 130)) <= 2 &&
+        Math.abs(rightMenu.y - (menuStart.y + 110 + 10)) <= 2,
+        'the menu follows the pointer right and down',
+        `the menu did not follow: ${JSON.stringify({ openMenu, rightMenu })}`)
+      assert(rightCard.x === openCard.x && rightCard.y === openCard.y &&
+        rightCard.rotation === openCard.rotation,
+        'the card stays frozen while the menu follows right',
+        `the card moved: ${JSON.stringify({ openCard, rightCard })}`)
+      await snapshot(page, 'v9-snooze-follow-right')
+      await page.mouse.move(menuStart.x - 80, menuStart.y + 160, { steps: 2 })
+      await page.waitForFunction(
+        (left) => {
+          const menu = document.querySelector('.reader-snooze-menu')
+          return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
+        },
+        menuStart.x - 80
+      )
+      const downMenu = await menuBox.boundingBox()
+      const downCard = await cardOffset()
+      assert(downMenu && Math.abs(downMenu.x - (menuStart.x - 80)) <= 2 &&
+        Math.abs(downMenu.y - (menuStart.y + 160 + 10)) <= 2,
+        'the menu follows the pointer further down',
+        `the menu did not follow down: ${JSON.stringify({ rightMenu, downMenu })}`)
+      assert(downCard.x === openCard.x && downCard.y === openCard.y &&
+        downCard.rotation === openCard.rotation,
+        'the card stays frozen while the menu follows down',
+        `the card moved: ${JSON.stringify({ openCard, downCard })}`)
+      await snapshot(page, 'v9-snooze-follow-down')
+      const menuOption = inlineMenu.getByRole('option').nth(1)
+      const menuOptionBox = await menuOption.boundingBox()
       await page.mouse.move(
-        weakOptionBox.x + weakOptionBox.width / 2,
-        weakOptionBox.y + weakOptionBox.height / 2
+        menuOptionBox.x + menuOptionBox.width / 2,
+        menuOptionBox.y + menuOptionBox.height / 2
       )
       await page.waitForFunction(
         () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
       )
-      await snapshot(page, 'v8-snooze-menu-weak-blocked')
-      await page.mouse.up()
-      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
-      await page.waitForTimeout(250)
-      const weakCancelledCard = await cardOffset()
-      assert(weakCancelledCard.x === 0 && weakCancelledCard.y === 0 &&
-        weakCancelledCard.rotation === 0,
-        'the card stays at rest after the weak drag',
-        `the weak drag displaced the card: ${JSON.stringify(weakCancelledCard)}`)
-      assert(await page.evaluate(([mods, schedule]) =>
-        window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
-        [modsBeforeCancel, scheduleBeforeCancel]),
-        'a weak drag cannot commit an option', 'the weak drag wrote to Gmail')
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-
-      const trackStart = await dragReader(-48)
-      await inlineMenu.waitFor()
-      await reader.locator('.reader-next-card.snooze').waitFor()
-      const earlyMenu = await menuBox.boundingBox()
-      const earlyCard = await cardOffset()
-      assert(earlyMenu && Math.abs(earlyMenu.x - (trackStart.x - 48)) <= 2 &&
-        Math.abs(earlyMenu.y - (trackStart.y + 14.4 + 10)) <= 2,
-        'the snooze menu anchors to the first drag position',
-        `the early menu did not anchor: ${JSON.stringify({ earlyMenu, trackStart })}`)
-      assert(earlyCard.fullHeight && earlyCard.x <= -46 && earlyCard.x >= -50 &&
-        earlyCard.y >= 13 && earlyCard.rotation <= -7,
-        'the card follows the first drag position while the menu is open',
-        `the card did not follow: ${JSON.stringify(earlyCard)}`)
-      await snapshot(page, 'v7-snooze-menu-track-early')
-      await page.mouse.move(trackStart.x - 110, trackStart.y + 33, { steps: 2 })
-      await page.waitForFunction(
-        (left) => {
-          const menu = document.querySelector('.reader-snooze-menu')
-          return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
-        },
-        trackStart.x - 110
-      )
-      const laterMenu = await menuBox.boundingBox()
-      const laterCard = await cardOffset()
-      assert(laterMenu && Math.abs(laterMenu.x - (trackStart.x - 110)) <= 2 &&
-        Math.abs(laterMenu.y - (trackStart.y + 33 + 10)) <= 2,
-        'the snooze menu follows the pointer to a second drag position',
-        `the menu did not track the pointer: ${JSON.stringify({ earlyMenu, laterMenu, trackStart })}`)
-      assert(laterCard.x <= -108 && laterCard.x >= -112 && laterCard.y >= 31 &&
-        laterCard.rotation <= -18,
-        'the card keeps following the pointer while the menu tracks',
-        `the card did not keep tracking: ${JSON.stringify(laterCard)}`)
-      assert(await nextCard.locator('h2').textContent() === next,
-        'the next card stays behind the tracking card', 'the next card disappeared')
-      await snapshot(page, 'v7-snooze-menu-track-later')
+      const hoverCard = await cardOffset()
+      assert(hoverCard.x === openCard.x && hoverCard.y === openCard.y &&
+        hoverCard.rotation === openCard.rotation,
+        'the card stays frozen while an option is hovered',
+        `the card moved: ${JSON.stringify({ openCard, hoverCard })}`)
+      await snapshot(page, 'v9-snooze-hover')
+      await page.mouse.move(menuStart.x - 100, menuStart.y + 20, { steps: 2 })
+      await page.waitForTimeout(50)
       await page.mouse.up()
       await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
       await page.waitForTimeout(250)
@@ -4507,11 +4514,12 @@ try {
       assert(await page.evaluate(([mods, schedule]) =>
         window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
         [modsBeforeCancel, scheduleBeforeCancel]),
-        'release over the card cancels the tracking menu without a write',
+        'release outside the options cancels the frozen menu without a write',
         'the cancelled menu wrote to Gmail')
       assert(cancelledCard.x === 0 && cancelledCard.y === 0 && cancelledCard.rotation === 0,
-        'the card returns after the cancelled menu', `the card stayed displaced: ${JSON.stringify(cancelledCard)}`)
-      await snapshot(page, 'v7-snooze-menu-cancelled')
+        'the card springs back after the cancelled menu',
+        `the card stayed displaced: ${JSON.stringify(cancelledCard)}`)
+      await snapshot(page, 'v9-snooze-cancelled')
       await dragReader(380)
       await reader.locator('.reader-next-card.settle').waitFor()
       const settleCard = await cardOffset()
@@ -4567,13 +4575,13 @@ try {
       assert(narrowPoint, 'a non-interactive header point exists at 760px', 'no header point for the narrow menu')
       await page.mouse.move(narrowPoint.x, narrowPoint.y)
       await page.mouse.down()
-      await page.mouse.move(narrowPoint.x - 110, narrowPoint.y + 33, { steps: 3 })
+      await page.mouse.move(narrowPoint.x - 190, narrowPoint.y + 57, { steps: 3 })
       await inlineMenu.waitFor()
       const narrowMenu = await menuBox.boundingBox()
       assert(narrowMenu && narrowMenu.x >= 10 && narrowMenu.x + narrowMenu.width <= 750,
         'the snooze menu clamps inside a 760px viewport',
         `the narrow menu overflowed: ${JSON.stringify(narrowMenu)}`)
-      await snapshot(page, 'v7-snooze-menu-760')
+      await snapshot(page, 'v9-snooze-760')
       await page.mouse.up()
       await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
       await page.setViewportSize({ width: 1440, height: 760 })
@@ -4591,7 +4599,11 @@ try {
       await picker.waitFor({ state: 'hidden' })
       await dragReader(-190)
       await inlineMenu.waitFor()
-      const commitMenu = await menuBox.boundingBox()
+      const commitCard = await cardOffset()
+      assert(commitCard.fullHeight && commitCard.x <= -188 && commitCard.x >= -192 &&
+        commitCard.y >= 55 && commitCard.rotation <= -32,
+        'the card freezes at halfway for the committed menu',
+        `the commit card did not freeze: ${JSON.stringify(commitCard)}`)
       const pickOption = inlineMenu.getByRole('option').nth(1)
       const pickOptionBox = await pickOption.boundingBox()
       await page.mouse.move(
@@ -4601,20 +4613,17 @@ try {
       await page.waitForFunction(
         () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
       )
-      assert(JSON.stringify(await menuBox.boundingBox()) === JSON.stringify(commitMenu),
-        'the menu holds once the pointer moves onto it',
-        'the menu kept moving under the pointer while selecting')
       const pickedAt = await pickOption.locator('time').getAttribute('datetime')
-      await snapshot(page, 'v7-snooze-menu-commit')
+      await snapshot(page, 'v9-snooze-commit')
       await page.mouse.up()
       await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
       await thread('Snoozed', next).waitFor()
       assert(await page.evaluate(([id, at]) => window.__snoozeSchedule.get(id) === at,
         [nextId, Date.parse(pickedAt)]),
-        'releasing over a tracking-menu option snoozes at its displayed time',
-        'the tracking-menu selection did not schedule the displayed time')
+        'releasing over a frozen-menu option snoozes at its displayed time',
+        'the frozen-menu selection did not schedule the displayed time')
       await snapshot(page, 'v4-caught-up')
-      assert(true, 'the reader supports the tracking snooze menu, body wheel and keyboard snooze, cancel, and a caught-up state', '')
+      assert(true, 'the reader supports the 190px frozen snooze menu, body wheel and keyboard snooze, cancel, and a caught-up state', '')
       await settledToggle.click()
       await page.reload({ waitUntil: 'domcontentloaded' })
       await page.setViewportSize({ width: 1440, height: 1240 })
