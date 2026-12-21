@@ -445,7 +445,7 @@ function App(): React.JSX.Element {
   const firstOpen = open[0]
   const visibleRows = showTriage
     ? [
-        ...open,
+        ...(triageExpanded.Open ? open : []),
         ...(triageExpanded.Waiting ? waiting : []),
         ...(triageExpanded.Snoozed ? snoozed : []),
         ...(triageExpanded.Settled ? settled : [])

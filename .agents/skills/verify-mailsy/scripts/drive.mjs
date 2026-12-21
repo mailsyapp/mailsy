@@ -4610,6 +4610,17 @@ try {
       api.snoozeThread = window.__restoreSnoozeThread
     })
 
+    await toggleFor('Open').click()
+    await page.keyboard.press('j')
+    await heading('Vendor pricing follow-up').waitFor()
+    assert(
+      (await selectedSubject()) === 'Vendor pricing follow-up',
+      'j skips a collapsed Open section and starts at the first expanded section',
+      `j selected ${await selectedSubject()} with Open collapsed`
+    )
+    await toggleFor('Open').click()
+    await group('Open').getByRole('listitem').first().waitFor()
+
     for (let guard = 0; guard < 12; guard++) {
       const rows = group('Open').getByRole('listitem')
       if ((await rows.count()) === 0) break

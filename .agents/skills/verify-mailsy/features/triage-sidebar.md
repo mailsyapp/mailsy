@@ -2,12 +2,12 @@
 
 Inbox groups mail into Open, Waiting, Snoozed, and Settled. Only Open starts expanded; Waiting, Snoozed, and Settled start collapsed with their counts still in the header, and expanding a section reveals its rows. Expansion is per-section presentation state that resets to the Open-only default on app start and is never persisted. Settled reports the full thread count for its listing instead of the loaded page, so the header never ends in `+`.
 
-Triage is keyboard-first. `j` and `k` move the selection down and up through the visible rows (Open, then each expanded section) and open the selected conversation. `Enter` or `o` opens the selected conversation. `e` settles it. `s` or `b` opens the snooze picker, where `1` through `n` apply the numbered preset shown on screen and Escape cancels. `z` undoes the last settle or snooze with the reverse write: an INBOX add for a settled Inbox thread, the unsnooze pair for a snoozed thread, or a local Waiting restore for a sent-only settle. The shortcuts never fire while a text field, composer, search box, folder menu, reader popover, or snooze dialog has focus. Wheel and scroll input over the list and the reader stays native. The folder drawer paints above the sticky group headers, so Waiting and Settled never show through it.
+Triage is keyboard-first. `j` and `k` move the selection down and up through the visible rows in sidebar order, skipping collapsed sections, and open the selected conversation. `Enter` or `o` opens the selected conversation. `e` settles it. `s` or `b` opens the snooze picker, where `1` through `n` apply the numbered preset shown on screen and Escape cancels. `z` undoes the last settle or snooze with the reverse write: an INBOX add for a settled Inbox thread, the unsnooze pair for a snoozed thread, or a local Waiting restore for a sent-only settle. The shortcuts never fire while a text field, composer, search box, folder menu, reader popover, or snooze dialog has focus. Wheel and scroll input over the list and the reader stays native. The folder drawer paints above the sticky group headers, so Waiting and Settled never show through it.
 
 ## Sub-features
 
 - `section-defaults` starts with Open expanded and Waiting, Snoozed, and Settled collapsed with their counts, no rows, and Settled last.
-- `keyboard-nav` moves the selection with `j`/`k` across Open and every expanded section, opens the selection with `Enter`/`o`, and writes nothing while navigating.
+- `keyboard-nav` moves the selection with `j`/`k` across every expanded section, including Open, opens the selection with `Enter`/`o`, and writes nothing while navigating.
 - `keyboard-actions` settles with `e`, opens the numbered snooze picker with `s` or `b`, applies presets with `1`..`n`, and cancels with Escape.
 - `keyboard-undo` restores the last settle or snooze with `z`, including the INBOX reverse write, the unsnooze pair, and the local Waiting restore for a sent-only settle.
 - `keyboard-guards` keeps every triage key out of the search box, composer, folder menu, reader popover, and snooze dialog.
@@ -32,7 +32,7 @@ Preconditions:
 - `scripts/doctor.sh` exits 0.
 
 - **Defaults.** Run `node scripts/drive.mjs --feature triage-sidebar --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. The journey asserts Open expanded, Waiting/Snoozed/Settled collapsed with positive counts and no rows, and Settled last.
-- **Navigation.** It delivers two read Open rows, presses `k`/`k`/`j`, and checks the selected subject and reader heading each time. `Enter` and `o` keep the selected conversation open, and navigation records no modifications.
+- **Navigation.** It delivers two read Open rows, presses `k`/`k`/`j`, and checks the selected subject and reader heading each time. `Enter` and `o` keep the selected conversation open, and navigation records no modifications. Collapsing Open and pressing `j` starts at the first expanded non-empty section instead of a hidden Open row.
 - **Settle and undo.** `e` moves the selected Open row to Settled with an INBOX removal and `settle: true`; `z` adds INBOX back and selects the restored row. A sent-only Waiting row settles with no Gmail write and `z` restores it to Waiting locally.
 - **Snooze and undo.** `s` opens the dialog with presets numbered 1, 2, 3 in time order; Escape cancels with no write; `2` schedules the displayed second time and moves the row to Snoozed; `z` clears the schedule and records the reverse label pair. `b` is tested as the alias.
 - **Guards and native scroll.** The journey types `j`, `e`, and `s` into the search box and the composer and asserts they do not navigate, settle, snooze, or open the picker. It also wheels the list and a wide email table and asserts native scrolling with no triage write.
