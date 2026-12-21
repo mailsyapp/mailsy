@@ -56,12 +56,13 @@ interface ThreadSwipe {
   onPointerCancel: (event: SwipePointerEvent) => void
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
   canOpen: (mouseClick: boolean) => boolean
+  selectSnoozeMenu: (index: number) => void
 }
 type ReaderDrag = {
   id: number
   x: number
   y: number
-  startedAt: number
+  motionStartedAt: number | null
   engaged: boolean
   doc: Document
   frame: HTMLIFrameElement | null
@@ -72,6 +73,13 @@ type ReaderDrag = {
   menuRotate: number
   menuOptions: SnoozePreset[]
   menuActive: number | null
+}
+type WheelSnoozeMenu = {
+  options: SnoozePreset[]
+  distance: number
+  offset: number
+  offsetY: number
+  rotate: number
 }
 
 function isHorizontalScrollTarget(event: WheelEvent, boundary?: HTMLElement): boolean {
@@ -107,7 +115,7 @@ function pagePoint(event: PointerEvent, frame: HTMLIFrameElement | null): { x: n
 }
 
 function viewportPoint(
-  event: PointerEvent,
+  event: MouseEvent,
   frame: HTMLIFrameElement | null
 ): { x: number; y: number } {
   if (!frame) return { x: event.clientX, y: event.clientY }
@@ -167,6 +175,9 @@ export function useThreadSwipe(
   const gesture = useRef({ wheel: 0, scrolling: false, busy: false, suppressClick: false })
   const drag = useRef<{ id: number; x: number; y: number; swiping: boolean } | null>(null)
   const readerDrag = useRef<ReaderDrag | null>(null)
+  const lastPointer = useRef<{ x: number; y: number } | null>(null)
+  const wheelMenu = useRef<WheelSnoozeMenu | null>(null)
+  const [wheelMenuOpen, setWheelMenuOpen] = useState(false)
   const [view, setView] = useState<SwipeView>({
     offset: 0,
     offsetY: 0,
@@ -278,6 +289,59 @@ export function useThreadSwipe(
     showSnoozeMenu(active, point, optionAt(point.x, point.y))
   }
 
+  function openWheelSnoozeMenu(anchor: { x: number; y: number }): boolean {
+    const options = latest.current.snoozeOptions?.() ?? []
+    if (options.length === 0) return false
+    const distance = -READER_MENU_AT
+    const path = pathFor(distance, 0, false)
+    wheelMenu.current = {
+      options,
+      distance,
+      offset: path.offset,
+      offsetY: path.offsetY,
+      rotate: path.rotate
+    }
+    setWheelMenuOpen(true)
+    setView({
+      offset: path.offset,
+      offsetY: path.offsetY,
+      rotate: path.rotate,
+      following: true,
+      exiting: false,
+      armed: true,
+      direction: 'snooze',
+      exit: undefined,
+      snoozeMenu: { x: anchor.x, y: anchor.y, active: null },
+      snoozeOptions: options
+    })
+    return true
+  }
+
+  function selectSnoozeMenu(index: number): void {
+    const active = wheelMenu.current
+    if (!active) return
+    const preset = active.options[index]
+    if (!preset) return
+    wheelMenu.current = null
+    setWheelMenuOpen(false)
+    timers.cancel('wheel')
+    gesture.current.wheel = 0
+    finish(active.distance, 0, true, preset.at, true, false, 'snooze', {
+      offset: active.offset,
+      offsetY: active.offsetY,
+      rotate: active.rotate
+    })
+  }
+
+  function cancelWheelSnoozeMenu(): void {
+    if (!wheelMenu.current) return
+    wheelMenu.current = null
+    setWheelMenuOpen(false)
+    timers.cancel('wheel')
+    gesture.current.wheel = 0
+    reset()
+  }
+
   function reset(): void {
     setView((previous) => ({
       ...previous,
@@ -365,8 +429,15 @@ export function useThreadSwipe(
 
   useSubscription(enabled, () => {
     const node = surface.current
-    const frameDocuments = new Map<HTMLIFrameElement, Document>()
+    const frameDocuments = new Map<
+      HTMLIFrameElement,
+      { doc: Document; mouse: (event: MouseEvent) => void }
+    >()
     function onWheel(event: WheelEvent): void {
+      if (wheelMenu.current) {
+        event.preventDefault()
+        return
+      }
       if (event.ctrlKey || event.shiftKey || drag.current || readerDrag.current) return
       const state = gesture.current
       if (
@@ -386,19 +457,39 @@ export function useThreadSwipe(
       const scale =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (node?.clientWidth ?? 1) : 1
       state.wheel -= event.deltaX * scale
+      if (reader && state.wheel <= -READER_MENU_AT) {
+        const anchor = lastPointer.current ?? { x: event.clientX, y: event.clientY }
+        if (openWheelSnoozeMenu(anchor)) {
+          state.wheel = 0
+          timers.cancel('wheel')
+          return
+        }
+      }
       follow(state.wheel, 0)
       timers.start('wheel', WHEEL_IDLE_MS, () => {
         const distance = state.wheel
         state.wheel = 0
-        finish(distance, 0, true)
+        if (reader && distance < 0) reset()
+        else finish(distance, 0, true)
       })
     }
+    function trackPointer(event: MouseEvent): void {
+      lastPointer.current = { x: event.clientX, y: event.clientY }
+    }
     function watchFrame(frame: HTMLIFrameElement): void {
-      frameDocuments.get(frame)?.removeEventListener('wheel', onWheel)
+      const previous = frameDocuments.get(frame)
+      if (previous) {
+        previous.doc.removeEventListener('wheel', onWheel)
+        previous.doc.removeEventListener('mousemove', previous.mouse, true)
+      }
       const doc = frame.contentDocument
       if (doc) {
+        const mouse = (event: MouseEvent): void => {
+          lastPointer.current = viewportPoint(event, frame)
+        }
         doc.addEventListener('wheel', onWheel, { passive: false })
-        frameDocuments.set(frame, doc)
+        doc.addEventListener('mousemove', mouse, true)
+        frameDocuments.set(frame, { doc, mouse })
       }
     }
     function onFrameLoad(event: Event): void {
@@ -406,16 +497,41 @@ export function useThreadSwipe(
     }
     node?.addEventListener('wheel', onWheel, { passive: false })
     if (reader) {
+      node?.addEventListener('mousemove', trackPointer, true)
       node?.addEventListener('load', onFrameLoad, true)
       node?.querySelectorAll('iframe').forEach(watchFrame)
     }
     return () => {
       node?.removeEventListener('wheel', onWheel)
+      node?.removeEventListener('mousemove', trackPointer, true)
       node?.removeEventListener('load', onFrameLoad, true)
-      for (const doc of frameDocuments.values()) doc.removeEventListener('wheel', onWheel)
+      for (const { doc, mouse } of frameDocuments.values()) {
+        doc.removeEventListener('wheel', onWheel)
+        doc.removeEventListener('mousemove', mouse, true)
+      }
       timers.cancel('wheel')
       gesture.current.wheel = 0
       gesture.current.scrolling = false
+    }
+  })
+
+  useSubscription(wheelMenuOpen, () => {
+    function onKey(event: { key: string; preventDefault: () => void }): void {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      cancelWheelSnoozeMenu()
+    }
+    function onPointerDown(event: PointerEvent): void {
+      if (event.target instanceof Element && event.target.closest('.reader-snooze-menu')) return
+      event.preventDefault()
+      event.stopPropagation()
+      cancelWheelSnoozeMenu()
+    }
+    window.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
     }
   })
 
@@ -426,7 +542,7 @@ export function useThreadSwipe(
     const frames = new Map<HTMLIFrameElement, () => void>()
 
     function begin(event: PointerEvent, frame: HTMLIFrameElement | null, source: Document): void {
-      if (readerDrag.current || !event.isPrimary || event.button !== 0) return
+      if (readerDrag.current || wheelMenu.current || !event.isPrimary || event.button !== 0) return
       if (gesture.current.busy || gesture.current.wheel || drag.current) return
       if (interactiveTarget(event.target)) return
       if (selectionAt(source, event.clientX, event.clientY)) return
@@ -435,7 +551,7 @@ export function useThreadSwipe(
         id: event.pointerId,
         x: point.x,
         y: point.y,
-        startedAt: performance.now(),
+        motionStartedAt: null,
         engaged: false,
         doc: source,
         frame,
@@ -457,7 +573,10 @@ export function useThreadSwipe(
       const dx = point.x - active.x
       const dy = point.y - active.y
       if (!active.engaged) {
-        const elapsed = performance.now() - active.startedAt
+        const now = performance.now()
+        if (active.motionStartedAt === null && Math.max(Math.abs(dx), Math.abs(dy)) >= SLOP)
+          active.motionStartedAt = now
+        const elapsed = active.motionStartedAt === null ? 0 : now - active.motionStartedAt
         if (qualifies(dx, dy, elapsed)) {
           active.engaged = true
           active.direction = dx < 0 ? 'snooze' : 'settle'
@@ -630,6 +749,7 @@ export function useThreadSwipe(
       if (!event.repeat && !gesture.current.busy && !gesture.current.wheel && !drag.current)
         finish(distance, 0, true)
     },
-    canOpen: (mouseClick: boolean) => !mouseClick || !gesture.current.suppressClick
+    canOpen: (mouseClick: boolean) => !mouseClick || !gesture.current.suppressClick,
+    selectSnoozeMenu
   }
 }

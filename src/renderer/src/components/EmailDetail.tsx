@@ -115,6 +115,7 @@ function ReaderSwipeFrame({
   nextThread,
   enterFrom,
   enterMotion,
+  onSnoozeSelect,
   children
 }: {
   surface: RefObject<HTMLDivElement | null>
@@ -123,6 +124,7 @@ function ReaderSwipeFrame({
   nextThread?: ThreadSummary
   enterFrom?: SwipeAction
   enterMotion?: SwipeMotion
+  onSnoozeSelect: (index: number) => void
   children: ReactNode
 }): React.JSX.Element {
   const style =
@@ -169,7 +171,7 @@ function ReaderSwipeFrame({
         </div>
       </div>
       {snoozeMenu && snoozeOptions?.length ? (
-        <ReaderSnoozeMenu menu={snoozeMenu} presets={snoozeOptions} />
+        <ReaderSnoozeMenu menu={snoozeMenu} presets={snoozeOptions} onSelect={onSnoozeSelect} />
       ) : null}
     </div>
   )
@@ -634,6 +636,7 @@ export function EmailDetail({
       nextThread={nextThread}
       enterFrom={enterFrom}
       enterMotion={enterMotion}
+      onSnoozeSelect={swipe.selectSnoozeMenu}
     >
       <header
         ref={swipeHeader}

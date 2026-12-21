@@ -1744,6 +1744,7 @@ button {
   cursor: pointer;
 }
 
+.reader-snooze-menu [role='option']:hover,
 .reader-snooze-menu [role='option'][aria-selected='true'] {
   background: #eeefeb;
 }

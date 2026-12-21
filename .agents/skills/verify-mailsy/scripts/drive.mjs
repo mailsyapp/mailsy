@@ -4285,6 +4285,12 @@ try {
         await page.mouse.move(startX + distance, startY + Math.abs(distance) * 0.3, { steps: 3 })
         return { x: startX, y: startY }
       }
+      const slowMove = async (startX, startY, dx, dy, steps = 12, delay = 60) => {
+        for (let index = 1; index <= steps; index++) {
+          await page.mouse.move(startX + (dx * index) / steps, startY + (dy * index) / steps)
+          await page.waitForTimeout(delay)
+        }
+      }
       const slowReaderDrag = async (dx, dy) => {
         const { x, y, height } = await header.boundingBox()
         const startX = x + 350
@@ -4292,7 +4298,7 @@ try {
         await page.mouse.move(startX, startY)
         await page.mouse.down()
         await page.waitForTimeout(320)
-        await page.mouse.move(startX + dx, startY + dy)
+        await slowMove(startX, startY, dx, dy)
       }
       const cardOffset = () => card.evaluate((el) => {
         const card = el.getBoundingClientRect()
@@ -4306,6 +4312,20 @@ try {
           fullHeight: card.offsetHeight === stage.offsetHeight
         }
       })
+      const heldHeader = await header.boundingBox()
+      const heldX = heldHeader.x + 350
+      const heldY = heldHeader.y + heldHeader.height / 2
+      await page.mouse.move(heldX, heldY)
+      await page.mouse.down()
+      await page.waitForTimeout(260)
+      await page.mouse.move(heldX - 120, heldY + 36, { steps: 1 })
+      const heldCard = await cardOffset()
+      assert(heldCard.fullHeight && heldCard.x <= -118 && heldCard.x >= -122 &&
+        heldCard.y >= 34,
+        'a brief hold then a fast drag starts the swipe',
+        `the held drag did not engage: ${JSON.stringify(heldCard)}`)
+      await page.mouse.up()
+      await page.waitForTimeout(300)
       await slowReaderDrag(120, 0)
       const slowReveal = await reader.locator('.swipe-reveal').count()
       const slowMods = await page.evaluate(() => window.__mods.length)
@@ -4348,7 +4368,7 @@ try {
       await page.mouse.move(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2)
       await page.mouse.down()
       await page.waitForTimeout(150)
-      await page.mouse.move(weakHeader.x + 380, weakHeader.y + weakHeader.height / 2 + 9, { steps: 3 })
+      await slowMove(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2, 30, 9, 6, 60)
       assert(await reader.locator('.swipe-reveal').count() === 0,
         'a slow diagonal press is too weak to start a swipe', 'a weak diagonal press grabbed the card')
       await page.mouse.up()
@@ -4410,7 +4430,7 @@ try {
       await page.mouse.move(menuWeakStartX, menuWeakStartY)
       await page.mouse.down()
       await page.waitForTimeout(320)
-      await page.mouse.move(menuWeakStartX - 80, menuWeakStartY + 24, { steps: 2 })
+      await slowMove(menuWeakStartX, menuWeakStartY, -80, 24, 8, 60)
       await page.waitForTimeout(100)
       assert(await page.locator('.reader-snooze-menu').count() === 0,
         'a slow weak drag does not open the snooze menu',
@@ -4626,11 +4646,37 @@ try {
       await page.waitForTimeout(400)
       const picker = page.getByRole('dialog', { name: 'Snooze until' })
       const mailBody = reader.frameLocator('iframe').first().locator('body')
+      const mailBodyBox = await mailBody.boundingBox()
+      const wheelAnchor = {
+        x: mailBodyBox.x + mailBodyBox.width / 2,
+        y: mailBodyBox.y + mailBodyBox.height / 2
+      }
+      const wheelScheduleBefore = await page.evaluate(() => window.__snoozeSchedule.size)
       await mailBody.hover()
-      await page.mouse.wheel(155, 0)
-      await picker.waitFor()
+      await page.mouse.wheel(200, 0)
+      await inlineMenu.waitFor()
+      const wheelMenu = await menuBox.boundingBox()
+      const wheelCard = await cardOffset()
+      assert(wheelMenu && Math.abs(wheelMenu.x - wheelAnchor.x) <= 2 &&
+        Math.abs(wheelMenu.y - (wheelAnchor.y + 10)) <= 2,
+        'the wheel snooze menu anchors to the last pointer over the email iframe',
+        `the wheel menu missed the last pointer: ${JSON.stringify({ wheelMenu, wheelAnchor })}`)
+      assert(wheelCard.fullHeight && wheelCard.x <= -166 && wheelCard.x >= -168 &&
+        wheelCard.rotation <= -8,
+        'the wheel snooze menu freezes the card at its opening transform',
+        `the wheel card did not freeze: ${JSON.stringify(wheelCard)}`)
+      await snapshot(page, 'v9-snooze-wheel')
       await page.keyboard.press('Escape')
-      await picker.waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
+      await page.waitForTimeout(250)
+      const wheelCancelled = await cardOffset()
+      assert(wheelCancelled.x === 0 && wheelCancelled.y === 0 && wheelCancelled.rotation === 0,
+        'Escape cancels the wheel menu and springs the card back',
+        `the wheel card stayed displaced: ${JSON.stringify(wheelCancelled)}`)
+      assert(await page.evaluate((before) => window.__snoozeSchedule.size === before,
+        wheelScheduleBefore),
+        'cancelling the wheel menu writes nothing', 'the wheel cancel wrote a snooze')
+      await snapshot(page, 'v9-snooze-wheel-cancelled')
       await header.press('Shift+ArrowLeft')
       await picker.waitFor()
       await page.keyboard.press('Escape')

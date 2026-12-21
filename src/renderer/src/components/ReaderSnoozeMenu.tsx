@@ -12,10 +12,12 @@ const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: 
 
 export function ReaderSnoozeMenu({
   menu,
-  presets
+  presets,
+  onSelect
 }: {
   menu: SnoozeMenu
   presets: SnoozePreset[]
+  onSelect: (index: number) => void
 }): React.JSX.Element {
   const node = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
@@ -58,6 +60,7 @@ export function ReaderSnoozeMenu({
             aria-selected={menu.active === index}
             data-snooze-index={index}
             tabIndex={-1}
+            onClick={() => onSelect(index)}
           >
             <span>{preset.label}</span>
             <time dateTime={new Date(preset.at).toISOString()}>
