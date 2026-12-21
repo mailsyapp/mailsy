@@ -7,13 +7,14 @@ import type {
   ThreadPage,
   MailFolder,
   ListFolderOptions,
-  MailLabel
+  MailLabel,
+  TriageGroup
 } from '../../shared/types'
 import { EmailDetail } from './components/EmailDetail'
 import { applyMailDelta, listRowKey, mergeIncoming, viewLabelOf } from './lib/syncApply'
 import { cacheNow, isListCacheFresh } from './lib/listCache'
 import { hasGmailOperator, previewMatches, rerankByFuse } from './lib/search'
-import { FOLDER_CONFIG } from './lib/folderViews'
+import { FOLDER_CONFIG, SNOOZE_FOLDERS } from './lib/folderViews'
 import { leftSends } from './lib/pendingSend'
 import type { MailSyncDelta, SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
@@ -34,7 +35,6 @@ import { useSettledValue } from './hooks/useSettledValue'
 import { useSubscription } from './hooks/useSubscription'
 import { useTimers } from './hooks/useTimers'
 import { useTriageLists } from './hooks/useTriageLists'
-import type { SwipeAction, SwipeMotion } from './hooks/useThreadSwipe'
 const LIST_PAGE_SIZE = 30
 const SEARCH_PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 800
@@ -49,21 +49,24 @@ function formatFetchError(e: unknown): string {
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
-type ThreadAction = SwipeAction | 'unsnooze'
+type ThreadAction = 'settle' | 'snooze' | 'unsnooze'
 type SnoozeChoice = { subject: string; resolve: (at: number | null) => void }
-type ReaderMove = { direction: SwipeAction; focusReader: boolean; motion?: SwipeMotion }
 type ReaderGroup = 'Open' | 'Waiting' | 'Settled'
+type LastTriageAction = {
+  action: 'settle' | 'snooze'
+  row: ThreadSummary
+  group: ReaderGroup
+}
 function App(): React.JSX.Element {
   const [threads, setThreads] = useState<ThreadSummary[]>([])
   const [opened, setOpened] = useState<{
     row: ThreadSummary
     query: string
     preview?: boolean
-    move?: ReaderMove
   } | null>(null)
   const firstReaderSelection = useRef(false)
   const firstReaderPage = useRef<string | null>(null)
-  const [readerQueue, setReaderQueue] = useState<(ReaderMove & { group: ReaderGroup }) | null>(null)
+  const [readerQueue, setReaderQueue] = useState<{ group: ReaderGroup } | null>(null)
   const queuedPage = useRef<string | null>(null)
   const [nextPageToken, setNextPageToken] = useState<string | null | undefined>(undefined)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -109,7 +112,6 @@ function App(): React.JSX.Element {
     new Map<MailFolder, ThreadSummary[]>()
   )
   const draftPruneTimers = useTimers()
-  const threadActionTimers = useTimers()
   const pageRequestRef = useRef<number | null>(null)
   const searchingRef = useRef(false)
   const pendingSyncRef = useRef<QuietFold | null>(null)
@@ -124,7 +126,13 @@ function App(): React.JSX.Element {
   const [snoozePicker, setSnoozePicker] = useState<SnoozeChoice | null>(null)
   const pendingSnoozeChoice = useRef<SnoozeChoice | null>(null)
   const actingOn = useRef(new Set<string>())
-  const threadActionSequence = useRef(0)
+  const [triageExpanded, setTriageExpanded] = useState<Record<TriageGroup, boolean>>({
+    Open: true,
+    Waiting: false,
+    Snoozed: false,
+    Settled: false
+  })
+  const lastTriageAction = useRef<LastTriageAction | null>(null)
   function replaceListRequest(): number {
     if (pageRequestRef.current !== null) {
       pageRequestRef.current = null
@@ -248,11 +256,11 @@ function App(): React.JSX.Element {
     (isSearchActive && opened?.query === committedQuery && (!selectedIsDraft || opened.row.draftId)
       ? opened.row
       : null)
-  function handleSelect(row: ThreadSummary, preview = false, move?: ReaderMove): void {
+  function handleSelect(row: ThreadSummary, preview = false): void {
     closeEmail()
     const rowKey = listRowKey(row)
     selectionRef.current = rowKey
-    setOpened({ row, query: committedQuery, preview, move })
+    setOpened({ row, query: committedQuery, preview })
     selectedSnoozedByMailsyRef.current = row.snoozedByMailsy === true
     setError(null)
     const draftsFolder = activeFolder === 'drafts'
@@ -320,6 +328,7 @@ function App(): React.JSX.Element {
     setCommittedQuery('')
     setSearchInput('')
     closeEmail()
+    lastTriageAction.current = null
     setThreads([])
     setActiveFolder('inbox')
     setActiveLabel(null)
@@ -433,13 +442,28 @@ function App(): React.JSX.Element {
           readerGroups[name].some((row) => row.id === selectedThread.id)
         )
       : undefined
-  const readerRows = readerGroup ? readerGroups[readerGroup] : []
-  const readerIndex = selectedThread
-    ? readerRows.findIndex((row) => row.id === selectedThread.id)
-    : -1
-  const nextReaderThread =
-    readerIndex >= 0 ? (readerRows[readerIndex + 1] ?? readerRows[readerIndex - 1]) : undefined
   const firstOpen = open[0]
+  const visibleRows = showTriage
+    ? [
+        ...open,
+        ...(triageExpanded.Waiting ? waiting : []),
+        ...(triageExpanded.Snoozed ? snoozed : []),
+        ...(triageExpanded.Settled ? settled : [])
+      ]
+    : displayedThreads
+  const selectedFolder: MailFolder =
+    showTriage && selectedThread
+      ? snoozedIds.has(selectedThread.id)
+        ? 'snoozed'
+        : selectedThread.inInbox
+          ? 'inbox'
+          : 'all'
+      : activeFolder
+  const selectedWaiting =
+    showTriage && Boolean(selectedThread && waiting.some((row) => row.id === selectedThread.id))
+  const canSettleSelected =
+    Boolean(selectedThread) && (selectedFolder === 'inbox' || selectedWaiting)
+  const canSnoozeSelected = Boolean(selectedThread) && SNOOZE_FOLDERS.includes(selectedFolder)
   const queuedGroup = readerQueue?.group
   const queuedNext = queuedGroup ? readerGroups[queuedGroup][0] : undefined
   const queuedToken =
@@ -467,18 +491,22 @@ function App(): React.JSX.Element {
     choice.resolve(at)
   }
 
+  function toggleTriageSection(name: TriageGroup): void {
+    const expanding = !triageExpanded[name]
+    setTriageExpanded((prev) => ({ ...prev, [name]: !prev[name] }))
+    if (name === 'Settled' && expanding) triage.load('Settled')
+  }
+
   async function runThreadAction(
     row: ThreadSummary,
     action: ThreadAction,
     restoreAt?: number,
-    afterMs = 0,
-    advanceReader = false,
-    motion?: SwipeMotion
-  ): Promise<void> {
+    advanceReader = false
+  ): Promise<boolean> {
     const needsPicker = action === 'snooze' && restoreAt === undefined
-    if (actingOn.current.has(row.id) || (needsPicker && pendingSnoozeChoice.current)) return
+    if (actingOn.current.has(row.id) || (needsPicker && pendingSnoozeChoice.current)) return false
     const session = sessionAbort.signal
-    if (session.aborted) return
+    if (session.aborted) return false
     const pending = actingOn.current
     pending.add(row.id)
     const choice = needsPicker
@@ -487,15 +515,10 @@ function App(): React.JSX.Element {
         })
       : null
     try {
-      if (afterMs > 0) {
-        const timer = String(++threadActionSequence.current)
-        await new Promise<void>((resolve) => threadActionTimers.start(timer, afterMs, resolve))
-      }
-      if (session.aborted) return
       if (action === 'snooze') {
         if (choice) setSnoozePicker(pendingSnoozeChoice.current)
         const at = choice ? await choice : restoreAt
-        if (at == null || session.aborted) return
+        if (at == null || session.aborted) return false
         await window.api.snoozeThread(row.id, at)
       } else if (action === 'unsnooze') {
         if (row.snoozedByMailsy) await window.api.restoreThread(row.id)
@@ -508,13 +531,20 @@ function App(): React.JSX.Element {
           settle: true
         })
       }
-      if (session.aborted) return
+      if (session.aborted) return false
       setError(null)
       setSearchPageCache(new Map())
       setUnfilteredByFolder(new Map())
       firstPageCache.current.clear()
       dirtyViews.current.clear()
       const current = threadActionContext.current
+      if (action === 'settle' || action === 'snooze') {
+        const group =
+          (['Open', 'Waiting', 'Settled'] as const).find((name) =>
+            current.readerGroups[name].some((entry) => entry.id === row.id)
+          ) ?? 'Open'
+        lastTriageAction.current = { action, row: { ...row }, group }
+      }
       if (
         current.showTriage ||
         (current.viewKey === viewKey && current.committedQuery === committedQuery)
@@ -531,12 +561,11 @@ function App(): React.JSX.Element {
         const rows = advance ? current.readerGroups[advance] : []
         const index = rows.findIndex((entry) => entry.id === row.id)
         const next = index < 0 ? undefined : (rows[index + 1] ?? rows[index - 1])
-        const focusReader = Boolean(focused?.closest('.reader-swipe-header'))
         const focusedRow = focused?.closest<HTMLElement>('[data-thread-id]')
         const focusedThread =
           focusedRow?.dataset.threadId === row.id ||
           (selectionRef.current === listRowKey(row) && focused?.closest('.email-content'))
-        if (focusedThread && !(next && focusReader)) {
+        if (focusedThread && !next) {
           const section = focusedRow
             ?.closest('.triage-section')
             ?.querySelector<HTMLButtonElement>('.triage-section-toggle')
@@ -547,30 +576,155 @@ function App(): React.JSX.Element {
         }
         current.handleThreadRemoved(row.id, action, row)
         if (advance && action !== 'unsnooze') {
-          if (next) current.handleSelect(next, true, { direction: action, focusReader, motion })
-          else setReaderQueue({ group: advance, direction: action, focusReader, motion })
+          if (next) current.handleSelect(next, true)
+          else setReaderQueue({ group: advance })
         }
       }
+      return true
     } finally {
       pending.delete(row.id)
     }
   }
 
-  async function handleSwipe(
+  async function handleThreadAction(
     row: ThreadSummary,
     action: ThreadAction,
-    afterMs?: number,
-    advanceReader = false,
-    motion?: SwipeMotion,
-    restoreAt?: number
+    restoreAt?: number,
+    advanceReader = false
   ): Promise<void> {
     const session = sessionAbort.signal
     try {
-      await runThreadAction(row, action, restoreAt, afterMs, advanceReader, motion)
+      await runThreadAction(row, action, restoreAt, advanceReader)
     } catch (error) {
       if (!session.aborted) recordError(error)
     }
   }
+
+  async function undoLastTriage(): Promise<void> {
+    const last = lastTriageAction.current
+    if (!last) return
+    lastTriageAction.current = null
+    const session = sessionAbort.signal
+    try {
+      if (last.action === 'snooze') {
+        await window.api.restoreThread(last.row.id)
+        if (session.aborted) return
+        const restored = { ...last.row, inInbox: true, snoozedByMailsy: false }
+        triage.move(last.row.id)
+        firstPageCache.current.delete('inbox')
+        dirtyViews.current.delete('inbox')
+        if (activeFolder === 'inbox' && !isSearchActive) {
+          setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== last.row.id)])
+          handleSelect(restored)
+        }
+        return
+      }
+      if (last.row.inInbox !== false) {
+        await window.api.modifyLabels({ kind: 'thread', id: last.row.id, addLabelIds: ['INBOX'] })
+        if (session.aborted) return
+      }
+      const restored = {
+        ...last.row,
+        inInbox: last.row.inInbox !== false,
+        snoozedByMailsy: false
+      }
+      if (last.group === 'Waiting') {
+        triage.move(last.row.id, 'Waiting', restored)
+      } else if (last.group === 'Settled') {
+        triage.move(last.row.id, 'Settled', restored)
+      } else {
+        triage.move(last.row.id)
+        if (activeFolder === 'inbox' && !isSearchActive)
+          setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== last.row.id)])
+      }
+      firstPageCache.current.delete('inbox')
+      dirtyViews.current.delete('inbox')
+      if (activeFolder === 'inbox' && !isSearchActive) handleSelect(restored)
+    } catch (error) {
+      if (!session.aborted) recordError(error)
+    }
+  }
+
+  const triageKeys = useLatest((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      event.repeat
+    )
+      return
+    if (composing || snoozePicker) return
+    const target = event.target
+    if (
+      target instanceof Element &&
+      target.closest(
+        'input, textarea, select, [contenteditable], dialog, .folder-menu, .reader-popover'
+      )
+    )
+      return
+    if (
+      event.key === 'Enter' &&
+      target instanceof Element &&
+      target.closest('button, a, summary, label, [role="button"], [role="link"]')
+    )
+      return
+    if (event.key === 'j' || event.key === 'k') {
+      if (visibleRows.length === 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const current = selectedThread
+        ? visibleRows.findIndex((row) => listRowKey(row) === listRowKey(selectedThread))
+        : -1
+      const index =
+        current === -1
+          ? event.key === 'j'
+            ? 0
+            : visibleRows.length - 1
+          : event.key === 'j'
+            ? Math.min(visibleRows.length - 1, current + 1)
+            : Math.max(0, current - 1)
+      if (index !== current) handleSelect(visibleRows[index])
+      return
+    }
+    if (event.key === 'Enter' || event.key === 'o') {
+      const row = selectedThread ?? visibleRows[0]
+      if (!row) return
+      event.preventDefault()
+      event.stopPropagation()
+      handleSelect(row)
+      return
+    }
+    if (event.key === 'e') {
+      if (!selectedThread || !canSettleSelected) return
+      event.preventDefault()
+      event.stopPropagation()
+      void handleThreadAction(selectedThread, 'settle', undefined, true)
+      return
+    }
+    if (event.key === 's' || event.key === 'b') {
+      if (!selectedThread || !canSnoozeSelected) return
+      event.preventDefault()
+      event.stopPropagation()
+      void handleThreadAction(selectedThread, 'snooze', undefined, true)
+      return
+    }
+    if (event.key === 'z') {
+      if (!lastTriageAction.current) return
+      event.preventDefault()
+      event.stopPropagation()
+      void undoLastTriage()
+    }
+  })
+  useSubscription(signedIn === true, () => {
+    function onKey(event: KeyboardEvent): void {
+      triageKeys.current(event)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
 
   function updateThreadLists(
     update: (rows: ThreadSummary[], query: string, view: string) => ThreadSummary[],
@@ -637,7 +791,7 @@ function App(): React.JSX.Element {
       .catch((e: unknown) => recordError(e))
   }
   function handleRowUnsnooze(row: ThreadSummary): void {
-    void handleSwipe(row, 'unsnooze')
+    void handleThreadAction(row, 'unsnooze')
   }
   function handleThreadStarChanged(threadId: string, starred: boolean): void {
     if (starred) {
@@ -851,7 +1005,7 @@ function App(): React.JSX.Element {
   useReaction([showTriage, readerQueue, queuedNext?.id, queuedToken, queuedLoading], () => {
     if (!showTriage || !readerQueue || !queuedGroup) return
     if (queuedNext) {
-      handleSelect(queuedNext, true, readerQueue)
+      handleSelect(queuedNext, true)
     } else if (!queuedLoading && queuedToken && queuedPage.current !== queuedToken) {
       queuedPage.current = queuedToken
       if (queuedGroup === 'Open') loadMore()
@@ -1281,7 +1435,7 @@ function App(): React.JSX.Element {
   function renderMailRow(
     row: ThreadSummary,
     folder: MailFolder,
-    swipe = false,
+    withActions = false,
     waiting = false
   ): React.JSX.Element {
     return (
@@ -1296,19 +1450,11 @@ function App(): React.JSX.Element {
         onNotSpam={handleRowNotSpam}
         onUnsnooze={handleRowUnsnooze}
         onDeleteDraft={handleDraftDiscard}
-        onSwipe={swipe ? (action, afterMs) => handleSwipe(row, action, afterMs) : undefined}
+        onTriageAction={withActions ? (action) => void handleThreadAction(row, action) : undefined}
         waiting={waiting}
       />
     )
   }
-  const detailFolder =
-    showTriage && selectedThread
-      ? snoozedIds.has(selectedThread.id)
-        ? 'snoozed'
-        : selectedThread.inInbox
-          ? 'inbox'
-          : 'all'
-      : activeFolder
   const caughtUp =
     showTriage &&
     (readerQueue
@@ -1445,6 +1591,8 @@ function App(): React.JSX.Element {
                   name="Open"
                   count={open.length}
                   partial={typeof nextPageToken === 'string'}
+                  expanded={triageExpanded.Open}
+                  onToggle={() => toggleTriageSection('Open')}
                   loading={loadingMore || (searching && open.length === 0)}
                   loadingMore={loadingMore}
                   more={typeof nextPageToken === 'string' ? loadMore : undefined}
@@ -1467,9 +1615,10 @@ function App(): React.JSX.Element {
                       partial={
                         name === 'Settled' && total !== undefined ? false : nextPageToken !== null
                       }
+                      expanded={triageExpanded[name]}
+                      onToggle={() => toggleTriageSection(name)}
                       loading={loading}
                       more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
-                      onExpand={name === 'Settled' ? () => triage.load('Settled') : undefined}
                     >
                       {rows.map((row) =>
                         renderMailRow(
@@ -1559,23 +1708,15 @@ function App(): React.JSX.Element {
               <EmailDetail
                 key={selectedThread.id}
                 thread={selectedThread}
-                nextThread={nextReaderThread}
-                folder={detailFolder}
-                waiting={showTriage && waiting.some((row) => row.id === selectedThread.id)}
-                readerSwipe={
-                  readerGroup
-                    ? (action, afterMs, motion, restoreAt) =>
-                        handleSwipe(selectedThread, action, afterMs, true, motion, restoreAt)
-                    : undefined
-                }
-                enterFrom={opened?.move?.direction}
-                enterMotion={opened?.move?.motion}
-                focusReader={opened?.move?.focusReader}
+                folder={selectedFolder}
+                waiting={selectedWaiting}
                 preview={opened?.preview}
                 labels={labels}
                 sessionSignal={sessionAbort.signal}
                 onThreadRemoved={handleThreadRemoved}
-                onTriageAction={(action, at) => runThreadAction(selectedThread, action, at)}
+                onTriageAction={(action, at) =>
+                  handleThreadAction(selectedThread, action, at, true)
+                }
                 onThreadReadChanged={handleThreadReadChanged}
                 onThreadStarChanged={handleThreadStarChanged}
                 onThreadLabelChanged={handleThreadLabelChanged}

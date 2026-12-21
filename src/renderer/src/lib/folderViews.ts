@@ -1,5 +1,17 @@
 import type { MailFolder } from '../../../shared/types'
 
+export const SNOOZE_FOLDERS: MailFolder[] = [
+  'inbox',
+  'all',
+  'starred',
+  'label',
+  'important',
+  'social',
+  'promotions',
+  'updates',
+  'forums'
+]
+
 export const FOLDER_CONFIG: Record<
   MailFolder,
   { label: string; empty: string; fallbackToLocal: boolean }

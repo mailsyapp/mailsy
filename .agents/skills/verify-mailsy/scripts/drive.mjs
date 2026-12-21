@@ -2775,8 +2775,10 @@ try {
       .waitFor({ state: 'detached', timeout: 10000 })
     const retired = await open.getByText('Deploy window', { exact: true }).count()
     assert(retired === 0, 'Deploy window rows left the inbox list', 'thread rows still listed')
-    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
-    assert(true, 'detail pane closed after archive', 'detail pane stayed open')
+    await content
+      .getByRole('heading', { name: 'Deploy window', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    assert(true, 'detail pane moved past the archived conversation', 'detail pane stayed on the archived conversation')
     const mods = await page.evaluate(() => window.__mods)
     assert(
       mods.length === 1 &&
@@ -3546,6 +3548,7 @@ try {
       await page.reload({ waitUntil: 'domcontentloaded' })
       const inbox = page.getByRole('complementary', { name: 'Inbox' })
       const content = page.getByRole('region', { name: 'Email content' })
+      const snoozePicker = page.getByRole('dialog', { name: 'Snooze until' })
       if (scenario === 'selected') {
         await selectFolder(page, 'Snoozed')
         const parked = page.getByRole('complementary', { name: 'Snoozed' })
@@ -3558,8 +3561,10 @@ try {
       }
       await inbox.getByText('Launch checklist', { exact: true }).click()
       await content.getByRole('button', { name: 'snooze', exact: true }).click()
-      await content.getByRole('button', { name: 'Tomorrow', exact: true }).click()
-      await content.getByText('No conversation selected').waitFor()
+      await snoozePicker.getByRole('button', { name: /Tomorrow/ }).click()
+      await content
+        .getByRole('heading', { name: 'Launch checklist', exact: true })
+        .waitFor({ state: 'detached' })
       await selectFolder(page, 'Snoozed')
       const snoozed = page.getByRole('complementary', { name: 'Snoozed' })
       const waking = snoozed.getByText('Launch checklist', { exact: true })
@@ -3719,23 +3724,27 @@ try {
     const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     const content = page.getByRole('region', { name: 'Email content' })
+    const snoozePicker = page.getByRole('dialog', { name: 'Snooze until' })
     // Park from the detail pane through the Tomorrow preset.
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
+    await snoozePicker.waitFor()
     assert(
-      (await content.getByRole('button', { name: 'Next week', exact: true }).count()) === 1,
+      (await snoozePicker.getByRole('button', { name: /Next week/ }).count()) === 1,
       'snooze opens the preset choices',
       'preset choices did not open'
     )
-    await content.getByRole('button', { name: 'Tomorrow', exact: true }).click()
+    await snoozePicker.getByRole('button', { name: /Tomorrow/ }).click()
     await open
       .getByText('Launch checklist', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
     assert(true, 'snoozed row left the Inbox list', 'row stayed listed')
-    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
-    assert(true, 'detail pane closed after snooze', 'detail pane stayed open')
+    await content
+      .getByRole('heading', { name: 'Launch checklist', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    assert(true, 'detail pane moved past the snoozed conversation', 'detail pane stayed on the snoozed conversation')
     // The wake of record is the schedule entry, not the label alone.
     const schedule = await page.evaluate(() => [...(window.__snoozeSchedule ?? [])])
     assert(
@@ -3878,7 +3887,7 @@ try {
       .click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
-    await content.getByRole('button', { name: 'Next week', exact: true }).click()
+    await snoozePicker.getByRole('button', { name: /Next week/ }).click()
     await open
       .getByText('Q3 budget draft', { exact: true })
       .first()
@@ -3913,7 +3922,9 @@ try {
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
-    await content.getByRole('button', { name: /^(Later this week|This weekend|In two days)$/ }).click()
+    await snoozePicker
+      .getByRole('button', { name: /(Later this week|This weekend|In two days)/ })
+      .click()
     await open
       .getByText('Launch checklist', { exact: true })
       .first()
@@ -4177,657 +4188,282 @@ try {
     const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
     const group = (name) => inbox.getByRole('region', { name, exact: true })
     const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
-    const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
-    const settledToggle = inbox.getByRole('button', { name: 'Toggle Settled', exact: true })
+    const reader = page.getByRole('region', { name: 'Email content' })
+    const heading = (subject) => reader.getByRole('heading', { name: subject, exact: true })
     const toggleFor = (name) =>
       inbox.getByRole('button', { name: `Toggle ${name}`, exact: true })
     const expand = async (name) => {
       const button = toggleFor(name)
       if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
     }
-    const target = thread('Open', 'Launch checklist')
-    if (!EXECUTABLE) {
-      const reader = page.getByRole('region', { name: 'Email content' })
-      const first = 'Historical unread inbox'
-      const next = 'Next reader conversation'
-      const firstHeading = reader.getByRole('heading', { name: first, exact: true })
-      await firstHeading.waitFor()
-      await page.waitForFunction(() =>
-        [...document.querySelectorAll('.triage-section-toggle small')]
-          .slice(1)
-          .every((count) => Number(count.textContent.replace(/\D/g, '')) > 0)
-      )
-      const closed = await Promise.all(
-        ['Waiting', 'Snoozed', 'Settled'].map(async (name) => ({
-          name,
-          expanded: await toggleFor(name).getAttribute('aria-expanded'),
-          count: await toggleFor(name).locator('small').textContent(),
-          rows: await group(name).getByRole('listitem').count()
-        }))
-      )
-      assert(
-        (await toggle.getAttribute('aria-expanded')) === 'true' &&
-          closed.every(
-            ({ expanded, count, rows }) =>
-              expanded === 'false' && Number((count ?? '').replace(/\D/g, '')) > 0 && rows === 0
-          ) &&
-          (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) ===
-            'Toggle Settled',
-        'Open is expanded while Waiting, Snoozed, and Settled start collapsed with their counts and no rows; the first Open conversation is already selected',
-        `incorrect initial section state: ${JSON.stringify({
-          open: await toggle.getAttribute('aria-expanded'),
-          closed
-        })}`
-      )
-      assert(await page.evaluate(() => window.__mods.length === 0),
-        'startup selects Open mail after two empty pages without marking it read',
-        'startup selection wrote to Gmail')
-      await page.setViewportSize({ width: 1440, height: 760 })
-      const subject = thread('Open', first).locator('.mail-row-subject')
-      const geometry = () => subject.evaluate((el) => {
-        const { x, width } = el.getBoundingClientRect()
-        const list = el.closest('.sidebar-scroll')
-        return { x, width, scrolls: list.scrollHeight > list.clientHeight }
-      })
-      const before = await geometry()
-      await snapshot(page, 'v3-sidebar')
-      await settledToggle.click()
-      await thread('Settled', 'Launch checklist').waitFor()
-      const after = await geometry()
-      await snapshot(page, 'v3-sidebar-expanded')
-      assert(!before.scrolls && after.scrolls && before.x === after.x && before.width === after.width,
-        'opening Settled adds a scrollbar without shifting or narrowing the Open subject',
-        `subject moved when the scroller changed: ${JSON.stringify({ before, after })}`)
-      await settledToggle.click()
-      await page.getByRole('button', { name: 'Refresh mail' }).hover()
-      await page.getByRole('tooltip').filter({ hasText: 'Refresh mail' }).waitFor()
-      await snapshot(page, 'v3-tooltip')
-      await page.keyboard.press('Escape')
-      await page.getByRole('tooltip').waitFor({ state: 'hidden' })
-
-      const frame = reader.frameLocator('iframe').first()
-      const pane = frame.locator('body')
-      await pane.waitFor()
-      await snapshot(page, 'v4-card-at-rest')
-      const header = reader.getByLabel('Conversation swipe controls')
-      await header.press('L')
-      await reader.getByRole('group', { name: 'Apply labels', exact: true }).waitFor()
-      await page.keyboard.press('Escape')
-      await reader.getByRole('group', { name: 'Apply labels', exact: true }).waitFor({ state: 'hidden' })
-      await reader.getByRole('button', { name: 'reply', exact: true }).hover()
-      await page.getByRole('tooltip').filter({ hasText: 'Reply · R' }).waitFor()
-      await snapshot(page, 'v4-toolbar-tooltip')
-      await page.keyboard.press('Escape')
-      await pane.evaluate((body) => {
-        body.insertAdjacentHTML('afterbegin',
-          '<div id="wide-mail" style="overflow-x:auto"><table><tr><td style="min-width:3000px">Wide email table</td></tr></table></div>')
-      })
-      const wideMail = frame.locator('#wide-mail')
-      await wideMail.hover()
-      await page.mouse.wheel(165, 0)
-      await page.waitForFunction(() => document.querySelector('.email-content iframe')
-        ?.contentDocument?.querySelector('#wide-mail')?.scrollLeft > 0)
-      assert(await firstHeading.isVisible() && await reader.locator('.swipe-reveal').count() === 0,
-        'horizontal wheel scrolls a wide email table instead of triaging it',
-        'table scrolling started a reader swipe')
-      await page.waitForTimeout(150)
-      const nativeWheel = await wideMail.evaluate((el) => {
-        el.scrollLeft = el.scrollWidth
-        const sendWheel = (target) => target.dispatchEvent(new el.ownerDocument.defaultView.WheelEvent(
-          'wheel', { deltaX: 165, bubbles: true, composed: true, cancelable: true }
-        ))
-        const atEdge = el.scrollLeft === el.scrollWidth - el.clientWidth
-        const edgeScroll = sendWheel(el)
-        const retargetedScroll = sendWheel(el.ownerDocument.body)
-        return atEdge && edgeScroll && retargetedScroll
-      })
-      await page.waitForTimeout(350)
-      assert(nativeWheel && await firstHeading.isVisible() &&
-        await page.getByRole('dialog', { name: 'Snooze until' }).count() === 0 &&
-        await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
-        'wheel stays native at the table edge and after the gesture moves off it',
-        'a table-edge wheel gesture was taken over by reader triage')
-      await wideMail.evaluate((el) => el.remove())
-      await page.setViewportSize({ width: 1440, height: 290 })
-      await pane.hover()
-      await page.mouse.wheel(0, 200)
-      await page.waitForFunction(() => document.querySelector('.email-content').scrollTop > 0)
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'vertical wheel still scrolls the reader normally', 'vertical scrolling started a reader swipe')
-      await page.setViewportSize({ width: 1440, height: 760 })
-      await reader.evaluate((el) => el.scrollTo(0, 0))
-
-      const nextId = await page.evaluate((subject) => {
-        const { delta } = window.__deliverMail({ subject, labelIds: ['INBOX'] })
-        window.__pushSync(delta)
-        return delta.threads[0].id
-      }, next)
-      await thread('Open', next).waitFor()
-      const card = reader.locator('.reader-card')
-      const cardBody = () => reader.locator('.reader-recipients').first()
-      const dragReader = async (distance, from = cardBody()) => {
-        const { x, y, height } = await from.boundingBox()
-        const startX = x + 24
-        const startY = y + height / 2
-        await page.mouse.move(startX, startY)
-        await page.mouse.down()
-        await page.mouse.move(startX + distance, startY + Math.abs(distance) * 0.3, { steps: 3 })
-        return { x: startX, y: startY }
-      }
-      const slowMove = async (startX, startY, dx, dy, steps = 12, delay = 60) => {
-        for (let index = 1; index <= steps; index++) {
-          await page.mouse.move(startX + (dx * index) / steps, startY + (dy * index) / steps)
-          await page.waitForTimeout(delay)
-        }
-      }
-      const slowReaderDrag = async (dx, dy) => {
-        const { x, y, height } = await header.boundingBox()
-        const startX = x + 350
-        const startY = y + height / 2
-        await page.mouse.move(startX, startY)
-        await page.mouse.down()
-        await page.waitForTimeout(320)
-        await slowMove(startX, startY, dx, dy)
-      }
-      const cardOffset = () => card.evaluate((el) => {
-        const card = el.getBoundingClientRect()
-        const stage = el.closest('.reader-stage').getBoundingClientRect()
-        const surface = el.closest('.reader-swipe-surface')
-        const matrix = new DOMMatrix(getComputedStyle(surface).transform)
-        return {
-          x: matrix.m41,
-          y: matrix.m42,
-          rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI,
-          fullHeight: card.offsetHeight === stage.offsetHeight
-        }
-      })
-      const heldHeader = await header.boundingBox()
-      const heldX = heldHeader.x + 350
-      const heldY = heldHeader.y + heldHeader.height / 2
-      await page.mouse.move(heldX, heldY)
-      await page.mouse.down()
-      await page.waitForTimeout(260)
-      await page.mouse.move(heldX - 120, heldY + 36, { steps: 1 })
-      const heldCard = await cardOffset()
-      assert(heldCard.fullHeight && heldCard.x <= -118 && heldCard.x >= -122 &&
-        heldCard.y >= 34,
-        'a brief hold then a fast drag starts the swipe',
-        `the held drag did not engage: ${JSON.stringify(heldCard)}`)
-      await page.mouse.up()
-      await page.waitForTimeout(300)
-      await slowReaderDrag(120, 0)
-      const slowReveal = await reader.locator('.swipe-reveal').count()
-      const slowMods = await page.evaluate(() => window.__mods.length)
-      const slowState = await reader.locator('.reader-swipe-surface').evaluate((el) => ({
-        cls: el.className,
-        transform: getComputedStyle(el).transform,
-        selection: window.getSelection()?.toString()
+    const mods = () => page.evaluate(() => window.__mods)
+    const schedule = () => page.evaluate(() => [...window.__snoozeSchedule])
+    const selectedSubject = async () =>
+      (await inbox.locator('[aria-current="true"] .mail-row-subject').first().textContent())?.trim()
+    const first = 'Historical unread inbox'
+    await heading(first).waitFor()
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.triage-section-toggle small')]
+        .slice(1)
+        .every((count) => Number(count.textContent.replace(/\D/g, '')) > 0)
+    )
+    const closed = await Promise.all(
+      ['Waiting', 'Snoozed', 'Settled'].map(async (name) => ({
+        name,
+        expanded: await toggleFor(name).getAttribute('aria-expanded'),
+        count: await toggleFor(name).locator('small').textContent(),
+        rows: await group(name).getByRole('listitem').count()
       }))
-      assert(slowReveal === 0 && slowMods === 0,
-        'a slow horizontal drag stays a text selection instead of a swipe',
-        `a slow horizontal drag grabbed the card: reveal=${slowReveal} mods=${slowMods} state=${JSON.stringify(slowState)}`)
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      const flatHeader = await header.boundingBox()
-      await page.mouse.move(flatHeader.x + 350, flatHeader.y + flatHeader.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(flatHeader.x + 470, flatHeader.y + flatHeader.height / 2, { steps: 3 })
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a fast horizontal drag is not diagonal enough to start a swipe',
-        'a flat horizontal drag grabbed the card')
-      await page.mouse.up()
-      await slowReaderDrag(0, 120)
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a vertical drag never starts a reader swipe', 'a vertical drag grabbed the card')
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      await slowReaderDrag(120, 36)
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a slow diagonal drag never starts a reader swipe', 'a slow diagonal grabbed the card')
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      const weakHeader = await header.boundingBox()
-      await page.mouse.move(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(weakHeader.x + 370, weakHeader.y + weakHeader.height / 2 + 6, { steps: 3 })
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a short diagonal drag is too weak to start a swipe', 'a short diagonal grabbed the card')
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      await page.mouse.move(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2)
-      await page.mouse.down()
-      await page.waitForTimeout(150)
-      await slowMove(weakHeader.x + 350, weakHeader.y + weakHeader.height / 2, 30, 9, 6, 60)
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a slow diagonal press is too weak to start a swipe', 'a weak diagonal press grabbed the card')
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      await reader.getByRole('heading', { name: first, exact: true }).evaluate((el) => {
-        const range = document.createRange()
-        range.selectNodeContents(el)
-        const selection = window.getSelection()
-        selection.removeAllRanges()
-        selection.addRange(range)
-      })
-      await dragReader(120, header.getByRole('heading', { level: 2 }))
-      assert(await reader.locator('.swipe-reveal').count() === 0,
-        'a drag that starts on selected text leaves the selection alone',
-        'a selection drag grabbed the card')
-      await page.mouse.up()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
+    )
+    assert(
+      (await toggleFor('Open').getAttribute('aria-expanded')) === 'true' &&
+        closed.every(
+          ({ expanded, count, rows }) =>
+            expanded === 'false' && Number((count ?? '').replace(/\D/g, '')) > 0 && rows === 0
+        ) &&
+        (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) ===
+          'Toggle Settled',
+      'Open is expanded while Waiting, Snoozed, and Settled start collapsed with their counts and no rows',
+      `incorrect initial section state: ${JSON.stringify({ closed })}`
+    )
 
-      await dragReader(60)
-      const earlyDrag = await cardOffset()
-      await snapshot(page, 'v4-drag-early')
-      await page.mouse.up()
-      await page.waitForTimeout(300)
-      assert(earlyDrag.fullHeight && earlyDrag.x >= 50 && earlyDrag.y >= 10 &&
-        earlyDrag.rotation >= 1 && Math.abs(earlyDrag.y / earlyDrag.x - 0.3) < 0.08,
-        'the card follows the diagonal drag before the commit point',
-        `the card did not track the drag: ${JSON.stringify(earlyDrag)}`)
-
-      await dragReader(-30)
-      await page.mouse.up()
-      await firstHeading.waitFor()
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      await page.waitForTimeout(250)
-      assert(await page.evaluate(() => window.__mods.length === 0 && window.__snoozeSchedule.size === 0),
-        'a short reader swipe returns without moving the conversation', 'short reader swipe wrote to Gmail')
-
-      const inlineMenu = page.getByRole('listbox', { name: 'Snooze until' })
-      const menuBox = page.locator('.reader-snooze-menu')
-      const nextCard = reader.locator('.reader-next-card')
-      const modsBeforeCancel = await page.evaluate(() => window.__mods.length)
-      const scheduleBeforeCancel = await page.evaluate(() => window.__snoozeSchedule.size)
-
-      const noDragHeader = await header.boundingBox()
-      await page.mouse.move(noDragHeader.x + 350, noDragHeader.y + noDragHeader.height / 2)
-      await page.mouse.down()
-      await page.waitForTimeout(250)
-      assert(await page.locator('.reader-snooze-menu').count() === 0,
-        'the snooze menu stays hidden on a press without a drag',
-        'the menu appeared without any pointer movement')
-      await page.mouse.up()
-      await page.waitForTimeout(100)
-      assert(await page.locator('.reader-snooze-menu').count() === 0,
-        'the snooze menu stays hidden after releasing without a drag',
-        'the menu appeared after a press without movement')
-
-      const menuWeakHeader = await header.boundingBox()
-      const menuWeakStartX = menuWeakHeader.x + 350
-      const menuWeakStartY = menuWeakHeader.y + menuWeakHeader.height / 2
-      await page.mouse.move(menuWeakStartX, menuWeakStartY)
-      await page.mouse.down()
-      await page.waitForTimeout(320)
-      await slowMove(menuWeakStartX, menuWeakStartY, -80, 24, 8, 60)
-      await page.waitForTimeout(100)
-      assert(await page.locator('.reader-snooze-menu').count() === 0,
-        'a slow weak drag does not open the snooze menu',
-        'the menu opened before the force gate or 190px')
-      const weakCard = await cardOffset()
-      assert(weakCard.x === 0 && weakCard.y === 0 && weakCard.rotation === 0,
-        'a slow weak drag leaves the card at rest',
-        `the card moved during the weak drag: ${JSON.stringify(weakCard)}`)
-      await page.mouse.up()
-      await page.waitForTimeout(250)
-      assert(await page.evaluate(([mods, schedule]) =>
-        window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
-        [modsBeforeCancel, scheduleBeforeCancel]),
-        'a weak drag writes nothing', 'the weak drag wrote to Gmail')
-      await page.evaluate(() => window.getSelection()?.removeAllRanges())
-      await snapshot(page, 'v9-snooze-weak-no-menu')
-
-      const menuStart = await dragReader(-120)
-      await page.waitForTimeout(50)
-      const beforeCard = await cardOffset()
-      assert(beforeCard.fullHeight && beforeCard.x <= -118 && beforeCard.x >= -122 &&
-        beforeCard.y >= 34 && beforeCard.rotation <= -20,
-        'the card follows to just before halfway with no menu',
-        `the card did not follow before halfway: ${JSON.stringify(beforeCard)}`)
-      assert(await page.locator('.reader-snooze-menu').count() === 0,
-        'the snooze menu stays hidden before 190px',
-        'the menu appeared before the halfway point')
-      await snapshot(page, 'v9-snooze-before-190')
-      await page.mouse.move(menuStart.x - 190, menuStart.y + 57, { steps: 2 })
-      await inlineMenu.waitFor()
-      const openCard = await cardOffset()
-      const openMenu = await menuBox.boundingBox()
-      assert(openCard.fullHeight && openCard.x <= -188 && openCard.x >= -192 &&
-        openCard.y >= 55 && openCard.rotation <= -32,
-        'the card freezes at the halfway offset when the menu opens',
-        `the card did not freeze: ${JSON.stringify(openCard)}`)
-      assert(openMenu && Math.abs(openMenu.x - (menuStart.x - 190)) <= 2 &&
-        Math.abs(openMenu.y - (menuStart.y + 57 + 10)) <= 2,
-        'the snooze menu opens at 190 under the pointer',
-        `the menu did not open at the pointer: ${JSON.stringify({ openMenu, menuStart })}`)
-      await snapshot(page, 'v9-snooze-open-190')
-      await page.mouse.move(menuStart.x - 130, menuStart.y + 110, { steps: 2 })
-      await page.waitForFunction(
-        (left) => {
-          const menu = document.querySelector('.reader-snooze-menu')
-          return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
-        },
-        menuStart.x - 130
-      )
-      const rightMenu = await menuBox.boundingBox()
-      const rightCard = await cardOffset()
-      assert(rightMenu && Math.abs(rightMenu.x - (menuStart.x - 130)) <= 2 &&
-        Math.abs(rightMenu.y - (menuStart.y + 110 + 10)) <= 2,
-        'the menu follows the pointer right and down',
-        `the menu did not follow: ${JSON.stringify({ openMenu, rightMenu })}`)
-      assert(rightCard.x === openCard.x && rightCard.y === openCard.y &&
-        rightCard.rotation === openCard.rotation,
-        'the card stays frozen while the menu follows right',
-        `the card moved: ${JSON.stringify({ openCard, rightCard })}`)
-      await snapshot(page, 'v9-snooze-follow-right')
-      await page.mouse.move(menuStart.x - 80, menuStart.y + 160, { steps: 2 })
-      await page.waitForFunction(
-        (left) => {
-          const menu = document.querySelector('.reader-snooze-menu')
-          return menu !== null && Math.abs(menu.getBoundingClientRect().left - left) <= 2
-        },
-        menuStart.x - 80
-      )
-      const downMenu = await menuBox.boundingBox()
-      const downCard = await cardOffset()
-      assert(downMenu && Math.abs(downMenu.x - (menuStart.x - 80)) <= 2 &&
-        Math.abs(downMenu.y - (menuStart.y + 160 + 10)) <= 2,
-        'the menu follows the pointer further down',
-        `the menu did not follow down: ${JSON.stringify({ rightMenu, downMenu })}`)
-      assert(downCard.x === openCard.x && downCard.y === openCard.y &&
-        downCard.rotation === openCard.rotation,
-        'the card stays frozen while the menu follows down',
-        `the card moved: ${JSON.stringify({ openCard, downCard })}`)
-      await snapshot(page, 'v9-snooze-follow-down')
-      const iframeCursor = { x: menuStart.x - 150, y: menuStart.y + 80 }
-      const viewportOrigin = await page.evaluate(() => {
-        const border = Math.max(0, (outerWidth - innerWidth) / 2)
-        return {
-          x: screenX + border,
-          y: screenY + Math.max(0, outerHeight - innerHeight - border)
-        }
-      })
-      await page.evaluate(({ cursor, origin }) => {
-        const frame = document.querySelector('.reader-message-content iframe')
-        const target = frame?.contentDocument?.elementFromPoint(120, 25)
-        target?.dispatchEvent(new PointerEvent('pointermove', {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          clientX: 120,
-          clientY: 25,
-          screenX: cursor.x + origin.x,
-          screenY: cursor.y + origin.y,
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-          button: 0,
-          buttons: 1
-        }))
-      }, { cursor: iframeCursor, origin: viewportOrigin })
-      await page.waitForTimeout(80)
-      const iframeMenu = await menuBox.boundingBox()
-      const iframeCard = await cardOffset()
-      assert(iframeMenu && Math.abs(iframeMenu.x - iframeCursor.x) <= 2 &&
-        Math.abs(iframeMenu.y - (iframeCursor.y + 10)) <= 2,
-        'the snooze menu anchors to the viewport pointer inside the email iframe',
-        `the iframe pointer left the menu off the cursor: ${JSON.stringify({ iframeMenu, iframeCursor })}`)
-      assert(iframeCard.x === openCard.x && iframeCard.y === openCard.y &&
-        iframeCard.rotation === openCard.rotation,
-        'the card stays frozen while the pointer is inside the email iframe',
-        `the card moved: ${JSON.stringify({ openCard, iframeCard })}`)
-      await snapshot(page, 'v9-snooze-iframe-cursor')
-      const menuOption = inlineMenu.getByRole('option').nth(1)
-      const menuOptionBox = await menuOption.boundingBox()
-      await page.mouse.move(
-        menuOptionBox.x + menuOptionBox.width / 2,
-        menuOptionBox.y + menuOptionBox.height / 2
-      )
-      await page.waitForFunction(
-        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
-      )
-      const hoverCard = await cardOffset()
-      assert(hoverCard.x === openCard.x && hoverCard.y === openCard.y &&
-        hoverCard.rotation === openCard.rotation,
-        'the card stays frozen while an option is hovered',
-        `the card moved: ${JSON.stringify({ openCard, hoverCard })}`)
-      await snapshot(page, 'v9-snooze-hover')
-      await page.mouse.move(menuStart.x - 100, menuStart.y + 20, { steps: 2 })
-      await page.waitForTimeout(50)
-      await page.mouse.up()
-      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
-      await page.waitForTimeout(250)
-      const cancelledCard = await cardOffset()
-      assert(await page.evaluate(([mods, schedule]) =>
-        window.__mods.length === mods && window.__snoozeSchedule.size === schedule,
-        [modsBeforeCancel, scheduleBeforeCancel]),
-        'release outside the options cancels the frozen menu without a write',
-        'the cancelled menu wrote to Gmail')
-      assert(cancelledCard.x === 0 && cancelledCard.y === 0 && cancelledCard.rotation === 0,
-        'the card springs back after the cancelled menu',
-        `the card stayed displaced: ${JSON.stringify(cancelledCard)}`)
-      await snapshot(page, 'v9-snooze-cancelled')
-      await dragReader(380)
-      await reader.locator('.reader-next-card.settle').waitFor()
-      const settleCard = await cardOffset()
-      assert(settleCard.fullHeight && settleCard.x >= 360 && settleCard.y >= 100 &&
-        settleCard.rotation >= 42 && Math.abs(settleCard.y / settleCard.x - 0.3) < 0.08,
-        'the settle card reaches the full-swipe fling',
-        `the card did not reach the full fling: ${JSON.stringify(settleCard)}`)
-      assert(await nextCard.locator('h2').textContent() === next,
-        'the next card is behind the full-swipe card', 'the next card disappeared at full swipe')
-      await snapshot(page, 'v6-settle-full')
-      await page.mouse.up()
-      await reader.getByRole('heading', { name: next, exact: true }).waitFor()
-      assert(await reader.locator('.reader-enter.settle').count() === 1,
-        'reader settle slides in the next conversation with the sidebar open', 'reader did not advance with a slide')
-      const slide = reader.locator('.reader-enter')
-      const enterStart = await slide.evaluate((el) => {
-        const animation = el.getAnimations()[0]
-        if (!animation) return false
-        animation.pause()
-        animation.currentTime = 0
-        const matrix = new DOMMatrix(getComputedStyle(el).transform)
-        return { x: matrix.m41, y: matrix.m42, rotation: (Math.atan2(matrix.m12, matrix.m11) * 180) / Math.PI }
-      })
-      assert(enterStart.x < -35 && enterStart.y < -10 && enterStart.rotation < -30,
-        'the next card enters from the opposite side with the mirrored steep rotation',
-        `next card did not mirror the fling: ${JSON.stringify(enterStart)}`)
-      await slide.evaluate((el) => {
-        const animation = el.getAnimations()[0]
-        if (animation) animation.currentTime = 48
-      })
-      await snapshot(page, 'v6-next-card-sliding')
-      await slide.evaluate((el) =>
-        Promise.all(el.getAnimations().map((animation) => { animation.play(); return animation.finished })))
-      await page.setViewportSize({ width: 760, height: 760 })
-      await page.waitForTimeout(400)
-      const narrowPoint = await header.evaluate((el) => {
-        const rect = el.getBoundingClientRect()
-        for (let x = rect.right - 16; x > rect.left; x -= 12) {
-          for (let y = rect.top + 8; y < rect.bottom - 8; y += 8) {
-            const target = document.elementFromPoint(x, y)
-            if (
-              target &&
-              el.contains(target) &&
-              !target.closest(
-                'button, a, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="link"], [role="textbox"]'
-              )
-            )
-              return { x, y }
-          }
-        }
-        return null
-      })
-      assert(narrowPoint, 'a non-interactive header point exists at 760px', 'no header point for the narrow menu')
-      await page.mouse.move(narrowPoint.x, narrowPoint.y)
-      await page.mouse.down()
-      await page.mouse.move(narrowPoint.x - 190, narrowPoint.y + 57, { steps: 3 })
-      await inlineMenu.waitFor()
-      const narrowMenu = await menuBox.boundingBox()
-      assert(narrowMenu && narrowMenu.x >= 10 && narrowMenu.x + narrowMenu.width <= 750,
-        'the snooze menu clamps inside a 760px viewport',
-        `the narrow menu overflowed: ${JSON.stringify(narrowMenu)}`)
-      await snapshot(page, 'v9-snooze-760')
-      await page.mouse.up()
-      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
-      await page.setViewportSize({ width: 1440, height: 760 })
-      await page.waitForTimeout(400)
-      const picker = page.getByRole('dialog', { name: 'Snooze until' })
-      const mailBody = reader.frameLocator('iframe').first().locator('body')
-      const mailBodyBox = await mailBody.boundingBox()
-      const wheelAnchor = {
-        x: mailBodyBox.x + mailBodyBox.width / 2,
-        y: mailBodyBox.y + mailBodyBox.height / 2
-      }
-      const wheelScheduleBefore = await page.evaluate(() => window.__snoozeSchedule.size)
-      await mailBody.hover()
-      await page.mouse.wheel(200, 0)
-      await inlineMenu.waitFor()
-      const wheelMenu = await menuBox.boundingBox()
-      const wheelCard = await cardOffset()
-      assert(wheelMenu && Math.abs(wheelMenu.x - wheelAnchor.x) <= 2 &&
-        Math.abs(wheelMenu.y - (wheelAnchor.y + 10)) <= 2,
-        'the wheel snooze menu anchors to the last pointer over the email iframe',
-        `the wheel menu missed the last pointer: ${JSON.stringify({ wheelMenu, wheelAnchor })}`)
-      assert(wheelCard.fullHeight && wheelCard.x <= -166 && wheelCard.x >= -168 &&
-        wheelCard.rotation <= -8,
-        'the wheel snooze menu freezes the card at its opening transform',
-        `the wheel card did not freeze: ${JSON.stringify(wheelCard)}`)
-      await snapshot(page, 'v9-snooze-wheel')
-      await page.keyboard.press('Escape')
-      await page.waitForFunction(() => !document.querySelector('.reader-snooze-menu'))
-      await page.waitForTimeout(250)
-      const wheelCancelled = await cardOffset()
-      assert(wheelCancelled.x === 0 && wheelCancelled.y === 0 && wheelCancelled.rotation === 0,
-        'Escape cancels the wheel menu and springs the card back',
-        `the wheel card stayed displaced: ${JSON.stringify(wheelCancelled)}`)
-      assert(await page.evaluate((before) => window.__snoozeSchedule.size === before,
-        wheelScheduleBefore),
-        'cancelling the wheel menu writes nothing', 'the wheel cancel wrote a snooze')
-      await snapshot(page, 'v9-snooze-wheel-cancelled')
-      await header.press('Shift+ArrowLeft')
-      await picker.waitFor()
-      await page.keyboard.press('Escape')
-      await picker.waitFor({ state: 'hidden' })
-      await dragReader(-190)
-      await inlineMenu.waitFor()
-      const commitCard = await cardOffset()
-      assert(commitCard.fullHeight && commitCard.x <= -188 && commitCard.x >= -192 &&
-        commitCard.y >= 55 && commitCard.rotation <= -32,
-        'the card freezes at halfway for the committed menu',
-        `the commit card did not freeze: ${JSON.stringify(commitCard)}`)
-      const pickOption = inlineMenu.getByRole('option').nth(1)
-      const pickOptionBox = await pickOption.boundingBox()
-      await page.mouse.move(
-        pickOptionBox.x + pickOptionBox.width / 2,
-        pickOptionBox.y + pickOptionBox.height / 2
-      )
-      await page.waitForFunction(
-        () => document.querySelector('[data-snooze-index="1"]')?.getAttribute('aria-selected') === 'true'
-      )
-      const pickedAt = await pickOption.locator('time').getAttribute('datetime')
-      await snapshot(page, 'v9-snooze-commit')
-      await page.mouse.up()
-      await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
-      await expand('Snoozed')
-      await thread('Snoozed', next).waitFor()
-      assert(await page.evaluate(([id, at]) => window.__snoozeSchedule.get(id) === at,
-        [nextId, Date.parse(pickedAt)]),
-        'releasing over a frozen-menu option snoozes at its displayed time',
-        'the frozen-menu selection did not schedule the displayed time')
-      await snapshot(page, 'v4-caught-up')
-      assert(true, 'the reader supports the 190px frozen snooze menu, body wheel and keyboard snooze, cancel, and a caught-up state', '')
-      await settledToggle.click()
-      await thread('Settled', 'Launch checklist').waitFor()
-      assert(await settledToggle.getAttribute('aria-expanded') === 'true',
-        'Settled expands on demand', 'Settled did not expand')
-      await page.reload({ waitUntil: 'domcontentloaded' })
-      await page.setViewportSize({ width: 1440, height: 1240 })
-      const reset = await Promise.all(
-        ['Waiting', 'Snoozed', 'Settled'].map((name) => toggleFor(name).getAttribute('aria-expanded'))
-      )
-      assert(reset.every((expanded) => expanded === 'false'),
-        'section expansion is presentation state and resets to the Open-only default on app start',
-        `an expansion survived the reload: ${JSON.stringify(reset)}`)
-    }
-    for (const name of ['Settled', 'Waiting', 'Snoozed']) await expand(name)
-    if (!EXECUTABLE) {
-      for (const [name, subject] of [
-        ['Open', 'Historical unread inbox'],
-        ['Settled', 'Launch checklist'],
-        ['Settled', 'Q3 budget draft'],
-        ['Settled', 'Historical read inbox'],
-        ['Waiting', 'Historical send 29 days ago'],
-        ['Settled', 'Historical send 31 days ago'],
-        ['Settled', 'Historical answered send']
-      ]) await thread(name, subject).waitFor()
-      const openRows = group('Open').getByRole('listitem')
-      assert(await openRows.count() === 1 && await openRows.first().getByRole('button', { name: 'mark read' }).isVisible(),
-        'only the unread Inbox conversation starts in Open', 'first-sync Open contains read Inbox mail')
-      assert(await page.evaluate(() => window.__mods.length === 0),
-        'first sync classifies history without altering Gmail labels', 'first sync wrote to Gmail')
-      await snapshot(page, 'first-sync-sidebar')
-      await page.evaluate(() => {
-        const api = window.__packagedFixtureApi ?? window.api
-        window.__listCalls = 0
-        if (!window.__listWrapped) {
-          const list = api.listFolder
-          api.listFolder = (...args) => {
-            window.__listCalls++
-            return list(...args)
-          }
-          window.__listWrapped = true
-        }
-        const { delta } = window.__deliverMail({
-          threadId: 'history-read',
-          subject: 'Re: Historical read inbox',
-          labelIds: []
-        })
-        window.__pushSync(delta)
-      })
-      await page.waitForTimeout(500)
-      assert(await page.evaluate(() => window.__listCalls === 0),
-        'a sync delta updates triage rows without refetching the groups',
-        'a sync delta refetched triage lists')
-      await page.evaluate(() => {
-        window.__pushSync(window.__deliverMail({
-          subject: 'Re: Historical read inbox', threadId: 'history-read'
-        }).delta)
-      })
-      await thread('Open', 'Historical read inbox').waitFor()
-      await thread('Settled', 'Historical read inbox').waitFor({ state: 'detached' })
-      assert(true, 'a new inbound reply reopens a historical Settled conversation', '')
-      await page.evaluate(() => {
-        window.__pushSync(window.__deliverMail({
-          subject: 'Re: Launch checklist', threadId: 'thread-launch', labelIds: ['INBOX']
-        }).delta)
-      })
-    }
-    await target.waitFor()
     await page.evaluate(() => {
-      for (const [subject, labelIds] of [
-        ['Review request sent', ['INBOX', 'SENT']],
-        ['Launch approval confirmed', ['INBOX']]
-      ]) {
-        const { delta } = window.__deliverMail({ subject, labelIds })
-        window.__pushSync(delta)
+      for (const subject of ['Keyboard first', 'Keyboard second']) {
+        window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
       }
     })
-    await thread('Open', 'Launch approval confirmed').getByRole('button', { name: 'Settle', exact: true }).click()
-    await thread('Settled', 'Launch approval confirmed').waitFor()
-    await thread('Waiting', 'Review request sent').waitFor()
-    await group('Snoozed').getByText('Vendor pricing follow-up', { exact: true }).waitFor()
-    const initialWrites = await page.evaluate(() => window.__mods.length)
-    const readCounts = () => inbox.locator('.triage-section-toggle small').allTextContents()
-    const counts = await readCounts()
+    await thread('Open', 'Keyboard second').waitFor()
+    const openSubjects = (await group('Open').locator('.mail-row-subject').allTextContents()).map(
+      (subject) => subject.trim()
+    )
+    const firstIndex = openSubjects.indexOf(first)
+    assert(
+      firstIndex >= 0 && openSubjects.includes('Keyboard first') && openSubjects.includes('Keyboard second'),
+      'the keyboard fixture adds two read Open rows',
+      `delivered Open rows are missing: ${JSON.stringify(openSubjects)}`
+    )
+    const beforeNavigation = (await mods()).length
+    await page.keyboard.press('k')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(
+      (await selectedSubject()) === openSubjects[firstIndex - 1],
+      `k selects the previous Open row (${openSubjects[firstIndex - 1]})`,
+      `k selected ${await selectedSubject()}`
+    )
+    await page.keyboard.press('k')
+    await heading(openSubjects[firstIndex - 2]).waitFor()
+    await page.keyboard.press('j')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(
+      (await selectedSubject()) === openSubjects[firstIndex - 1],
+      'j moves the selection forward again',
+      `j selected ${await selectedSubject()}`
+    )
+    assert(
+      (await mods()).length === beforeNavigation,
+      'j/k navigation reads no mail and writes nothing',
+      'keyboard navigation wrote to Gmail'
+    )
+    await reader.locator('.reader-card-header').focus()
+    await page.keyboard.press('Enter')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    await page.keyboard.press('o')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(true, 'Enter and o keep the selected conversation open', '')
+
+    await expand('Settled')
+    await thread('Settled', 'Launch checklist').waitFor()
+    await expand('Snoozed')
+    await thread('Snoozed', 'Vendor pricing follow-up').waitFor()
+    await expand('Waiting')
+    await thread('Waiting', 'Historical send 29 days ago').waitFor()
+    await snapshot(page, 'keyboard-sidebar')
+
+    const settleSubject = openSubjects[firstIndex - 1]
+    const settleRow = thread('Open', settleSubject)
+    const settleId = await settleRow.getAttribute('data-thread-id')
+    await page.keyboard.press('e')
+    await thread('Settled', settleSubject).waitFor()
+    await settleRow.waitFor({ state: 'detached' })
+    const settleMod = (await mods()).find(
+      (mod) => mod.id === settleId && mod.removeLabelIds?.includes('INBOX')
+    )
+    assert(
+      settleMod?.settle === true,
+      'e settles the selected Open conversation into Settled',
+      `e did not archive the selected conversation: ${JSON.stringify(settleMod)}`
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+    await heading(settleSubject).waitFor()
+    const unsettleMod = (await mods()).at(-1)
+    assert(
+      unsettleMod.id === settleId && unsettleMod.addLabelIds?.includes('INBOX'),
+      'z restores a settled conversation with the reverse INBOX write',
+      `z did not restore the settled conversation: ${JSON.stringify(unsettleMod)}`
+    )
+    await snapshot(page, 'keyboard-settled')
+
+    const picker = page.getByRole('dialog', { name: 'Snooze until' })
+    const beforeSnooze = (await mods()).length
+    await page.keyboard.press('s')
+    await picker.waitFor()
+    const shortcuts = await picker
+      .locator('button[aria-keyshortcuts]')
+      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-keyshortcuts')))
+    const times = await picker
+      .locator('time')
+      .evaluateAll((items) => items.map((time) => Date.parse(time.dateTime)))
+    assert(
+      JSON.stringify(shortcuts) === JSON.stringify(['1', '2', '3']) &&
+        times.length === 3 &&
+        times[0] < times[1] &&
+        times[1] < times[2],
+      's opens the picker with three numbered presets in time order',
+      `the picker presets were ${JSON.stringify({ shortcuts, times })}`
+    )
+    await page.keyboard.press('Escape')
+    await picker.waitFor({ state: 'detached' })
+    assert(
+      (await schedule()).length === 0 && (await mods()).length === beforeSnooze,
+      'Escape cancels the snooze picker without a write',
+      'cancelling the picker wrote a snooze'
+    )
+    await page.keyboard.press('s')
+    await picker.waitFor()
+    const second = await picker.locator('time').nth(1).getAttribute('datetime')
+    await page.keyboard.press('2')
+    await picker.waitFor({ state: 'detached' })
+    await thread('Snoozed', settleSubject).waitFor()
+    const snoozedAt = await page.evaluate((id) => window.__snoozeSchedule.get(id), settleId)
+    const snoozeMod = (await mods()).at(-1)
+    assert(
+      snoozedAt === Date.parse(second) &&
+        snoozeMod.id === settleId &&
+        snoozeMod.addLabelIds?.includes('Snoozed by Mailsy') &&
+        snoozeMod.removeLabelIds?.includes('INBOX'),
+      'number 2 snoozes at the displayed second preset',
+      `the numbered preset scheduled ${snoozedAt} instead of ${Date.parse(second)}`
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+    await heading(settleSubject).waitFor()
+    const unsnoozeMod = (await mods()).at(-1)
+    assert(
+      (await schedule()).length === 0 &&
+        unsnoozeMod.id === settleId &&
+        unsnoozeMod.addLabelIds?.includes('INBOX') &&
+        unsnoozeMod.removeLabelIds?.includes('Snoozed by Mailsy'),
+      'z undoes a snooze with the reverse label pair and clears the schedule',
+      `z left the snooze behind: ${JSON.stringify(unsnoozeMod)}`
+    )
+    await snapshot(page, 'keyboard-snoozed')
+
+    await page.keyboard.press('b')
+    await picker.waitFor()
+    await page.keyboard.press('1')
+    await picker.waitFor({ state: 'detached' })
+    await thread('Snoozed', settleSubject).waitFor()
+    assert(
+      (await page.evaluate((id) => window.__snoozeSchedule.has(id), settleId)) === true,
+      'b is a snooze alias',
+      'b did not open and apply a snooze preset'
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+
+    const query = page.getByRole('searchbox', { name: 'Search emails' })
+    const beforeTyping = (await mods()).length
+    const headingBeforeTyping = await reader.locator('.reader-card-header h2').textContent()
+    await query.focus()
+    await page.keyboard.press('j')
+    await page.keyboard.press('e')
+    await page.keyboard.press('s')
+    assert(
+      (await query.inputValue()) === 'jes' &&
+        (await mods()).length === beforeTyping &&
+        (await picker.count()) === 0 &&
+        (await reader.locator('.reader-card-header h2').textContent()) === headingBeforeTyping,
+      'triage keys type into the search box instead of firing',
+      'a triage key fired while the search box was focused'
+    )
+    await query.fill('')
+    await page.waitForTimeout(100)
+
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await reader.getByRole('heading', { name: 'New email' }).waitFor()
+    const beforeComposer = (await mods()).length
+    await reader.locator('.body-editor').click()
+    await page.keyboard.press('e')
+    await page.keyboard.press('s')
+    await page.keyboard.press('j')
+    assert(
+      (await mods()).length === beforeComposer && (await picker.count()) === 0,
+      'triage keys do not fire while the composer has focus',
+      'a triage key fired in the composer'
+    )
+    await reader.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await reader.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
+
+    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
+    await heading('Keyboard second').waitFor()
+    for (let i = 0; i < 2; i++) await page.keyboard.press('j')
+    await heading('Historical send 29 days ago').waitFor()
+    assert(
+      (await selectedSubject()) === 'Historical send 29 days ago',
+      'j crosses from Open into the expanded Waiting section',
+      `j stopped on ${await selectedSubject()}`
+    )
+    const waitingRow = thread('Waiting', 'Historical send 29 days ago')
+    const waitingId = await waitingRow.getAttribute('data-thread-id')
+    const beforeLocalSettle = (await mods()).length
+    await page.keyboard.press('e')
+    await thread('Settled', 'Historical send 29 days ago').waitFor()
+    assert(
+      (await mods()).length === beforeLocalSettle,
+      'e settles a sent-only Waiting conversation without a Gmail write',
+      'settling a sent-only conversation wrote to Gmail'
+    )
+    await page.keyboard.press('z')
+    await thread('Waiting', 'Historical send 29 days ago').waitFor()
+    await heading('Historical send 29 days ago').waitFor()
+    assert(
+      (await mods()).length === beforeLocalSettle && waitingId.length > 0,
+      'z restores a locally settled Waiting conversation',
+      'z did not restore the Waiting conversation'
+    )
+
+    await page.evaluate(() => {
+      for (let i = 1; i <= 35; i++)
+        window.__deliverMail({ subject: `Archived keyboard ${i}`, labelIds: [] })
+      window.__pushSync({ kind: 'reset' })
+    })
+    await page.waitForFunction(() => {
+      const count = document.querySelector(
+        '.triage-section[aria-label="Settled"] .triage-section-toggle small'
+      )
+      return count && Number(count.textContent.replace(/\D/g, '')) > 30
+    })
+    const settledLabel = await toggleFor('Settled').textContent()
+    assert(
+      !(settledLabel ?? '').includes('+') &&
+        Number((settledLabel ?? '').replace(/\D/g, '')) > 30,
+      'Settled reports its full count without a truncation marker',
+      `Settled reported a truncated count: ${settledLabel}`
+    )
+    const more = group('Settled').getByRole('button', { name: 'Load more settled' })
+    await more.waitFor()
+    await more.click()
+    await thread('Settled', 'Archived keyboard 35').waitFor()
+    await snapshot(page, 'keyboard-settled-count')
+
     const folders = await openFolders(page)
     const headersCovered = await page.evaluate(() => {
       const panel = document.querySelector('.folder-menu-panel')
       if (!panel) return true
       const panelRect = panel.getBoundingClientRect()
-      return [...document.querySelectorAll('.triage-section h2')].some((heading) => {
-        const rect = heading.getBoundingClientRect()
+      return [...document.querySelectorAll('.triage-section h2')].some((header) => {
+        const rect = header.getBoundingClientRect()
         const x = Math.max(panelRect.left + 6, rect.left + 6)
         const y = Math.max(panelRect.top + 6, rect.top + 4)
         if (
@@ -4836,7 +4472,7 @@ try {
         )
           return false
         const top = document.elementFromPoint(x, y)
-        return top !== null && heading.contains(top)
+        return top !== null && header.contains(top)
       })
     })
     assert(
@@ -4844,322 +4480,157 @@ try {
       'the folder drawer covers the sticky triage headers',
       'a triage header painted over the folder drawer'
     )
-    await snapshot(page, 'v2-folders-open')
+    await snapshot(page, 'keyboard-folders')
     await page.keyboard.press('Escape')
     await folders.waitFor({ state: 'hidden' })
-    const readTargetDate = () => target.locator('.mail-row-date').textContent()
-    const dateAtRest = await readTargetDate()
-    const assertSameCounts = async () => {
-      assert(
-        JSON.stringify(await readCounts()) === JSON.stringify(counts),
-        'the evidence shows the same four counts before any write',
-        'a group count changed during an uncommitted gesture'
-      )
-    }
-    await page.getByRole('region', { name: 'Email content' }).hover()
-    await snapshot(page, 'v2-sidebar')
-    await toggle.click()
-    await target.waitFor({ state: 'hidden' })
-    await assertSameCounts()
-    await snapshot(page, 'v2-collapsed')
-    await toggle.click()
-    await target.waitFor()
-    assert(true, 'Open collapses and expands', '')
-
-    async function pointerSwipe(row, distance, capture) {
-      const button = row.locator('.mail-row-main')
-      await button.scrollIntoViewIfNeeded()
-      const { x, y, width, height } = await button.boundingBox()
-      const startX = x + width / 2
-      const startY = y + height / 2
-      await page.mouse.move(startX, startY)
-      await page.mouse.down()
-      await page.mouse.move(startX + distance, startY, { steps: 6 })
-      if (capture) {
-        const direction = distance > 0 ? 'settle' : 'snooze'
-        const reveal = row.locator(`.swipe-reveal.${direction}.armed`)
-        await reveal.waitFor()
-        const geometry = await row.evaluate((el) => {
-          const surface = el.querySelector('.mail-row-surface').getBoundingClientRect()
-          const background = el.querySelector('.swipe-reveal').getBoundingClientRect()
-          const text = [...el.querySelectorAll('.mail-row-subject, .mail-row-from')].map((line) => {
-            const range = document.createRange()
-            range.selectNodeContents(line)
-            const rect = range.getBoundingClientRect()
-            return rect.left >= background.left && rect.right <= background.right && rect.height > 0
-          })
-          return { offset: surface.left - background.left, fullHeight: surface.height === background.height, text }
-        })
-        assert(
-          geometry.fullHeight && geometry.offset * Math.sign(distance) >= 84,
-          `the ${direction} reveal is full height with the row visibly translated`,
-          `the ${direction} reveal did not expose the full-height background`
-        )
-        if (direction === 'snooze') {
-          assert(geometry.text.length === 2 && geometry.text.every(Boolean), 'snooze leaves both text lines intact as a block', 'the snooze swipe clipped the title or sender')
-        }
-        await assertSameCounts()
-        assert(dateAtRest && (await readTargetDate()) === dateAtRest, `the ${direction} swipe keeps the same conversation date (${dateAtRest})`, 'the row date changed mid-swipe')
-        await snapshot(page, capture)
-      }
-      await page.mouse.up()
-    }
-
-    await pointerSwipe(target, 73)
-    await page.waitForFunction(() => !document.querySelector('.mail-row-surface.following'))
-    assert((await page.evaluate(() => window.__mods.length)) === initialWrites, 'a short drag cancels without a mail write', 'short drag modified a thread')
-
-    const picker = page.getByRole('dialog', { name: 'Snooze until' })
-    await pointerSwipe(target, -132, 'v2-mid-swipe-snooze')
-    await picker.waitFor()
-    const times = await picker.locator('time').evaluateAll((items) =>
-      items.map((time) => ({ resolved: Date.parse(time.dateTime), text: time.textContent.trim() }))
-    )
-    assert(times.length === 3 && times.every(({ resolved, text }) => Number.isFinite(resolved) && text), 'each preset shows a resolved time', 'a preset is missing its resolved time')
-    assert(times[0].resolved < times[1].resolved && times[1].resolved < times[2].resolved, 'Thursday opens three distinct snooze times in order', 'the picker offered duplicate or out-of-order snooze times')
-    await assertSameCounts()
-    await snapshot(page, 'v2-snooze-picker')
-    await page.keyboard.press('Escape')
-    await picker.waitFor({ state: 'detached' })
-    await target.waitFor()
-
-    await pointerSwipe(target, 132, 'v2-mid-swipe-settle')
-    const settled = thread('Settled', 'Launch checklist')
-    await settled.waitFor()
-    await target.waitFor({ state: 'detached' })
-    const mods = await page.evaluate(() => window.__mods)
-    assert(mods.some((entry) => entry.id === 'thread-launch' && entry.removeLabelIds?.includes('INBOX')), 'pointer swipe right archives and moves Open → Settled', 'settling did not archive')
-
-    await settled.locator('.mail-row-main').hover()
-    await page.mouse.wheel(125, 0)
-    await picker.waitFor()
-    await page.keyboard.press('Escape')
-    await picker.waitFor({ state: 'detached' })
-    await settled.locator('.mail-row-main').hover()
-    await page.mouse.wheel(125, 0)
-    await picker.getByRole('button', { name: /^Tomorrow / }).waitFor()
-    await page.keyboard.press('1')
-    const snoozed = thread('Snoozed', 'Launch checklist')
-    await snoozed.waitFor()
-    await settled.waitFor({ state: 'detached' })
-    assert(await page.evaluate((at) => window.__snoozeSchedule.get('thread-launch') === at, times[0].resolved), 'trackpad swipe left opens presets, Escape cancels, and 1 schedules the displayed Tomorrow time', 'the scheduled time does not match the displayed time')
-    await snoozed.getByRole('button', { name: 'unsnooze' }).focus()
-    await page.keyboard.press('Enter')
-    await target.waitFor()
-    await snoozed.waitFor({ state: 'detached' })
-    assert(true, 'keyboard-accessible unsnooze moves Snoozed → Open', '')
-    const snoozedToggle = inbox.getByRole('button', { name: 'Toggle Snoozed', exact: true })
-    assert(await snoozedToggle.evaluate((el) => el === document.activeElement), 'a row removed by a keyboard action returns focus to its group', 'keyboard focus was lost with the row')
-    for (const shortcut of ['2', '3']) {
-      await target.getByRole('button', { name: 'Snooze conversation', exact: true }).click()
-      const choice = picker.locator(`[aria-keyshortcuts="${shortcut}"] time`)
-      const at = Date.parse(await choice.getAttribute('datetime'))
-      await page.keyboard.press(shortcut)
-      await snoozed.waitFor()
-      assert(await page.evaluate((at) => window.__snoozeSchedule.get('thread-launch') === at, at), `key ${shortcut} schedules its displayed time`, 'number key chose the wrong preset')
-      await snoozed.getByRole('button', { name: 'unsnooze' }).click()
-      await target.waitFor()
-      await snoozed.waitFor({ state: 'detached' })
-    }
-
-    await page.evaluate(() => {
-      const { delta } = window.__deliverMail({ subject: 'Re: Launch checklist', threadId: 'thread-launch', labelIds: ['SENT'] })
-      window.__pushSync(delta)
-    })
-    const waitingLaunch = thread('Waiting', 'Launch checklist')
-    await waitingLaunch.waitFor()
-    await target.waitFor({ state: 'detached' })
-    await page.evaluate(() => {
-      const { delta } = window.__deliverMail({ subject: 'Re: Launch checklist', threadId: 'thread-launch' })
-      window.__pushSync(delta)
-    })
-    await target.waitFor()
-    await waitingLaunch.waitFor({ state: 'detached' })
-    assert(true, 'a sent reply moves Open → Waiting and an inbound reply moves Waiting → Open', '')
-
-    await page.evaluate(() => {
-      for (const subject of ['Awaiting a reply', 'Reader awaiting a reply']) {
-        const { delta } = window.__deliverMail({ subject, labelIds: ['SENT'] })
-        window.__pushSync(delta)
-      }
-    })
-    const waiting = group('Waiting').getByRole('listitem').filter({
-      has: page.getByText('Awaiting a reply', { exact: true })
-    })
-    const writesBeforeSentOnly = await page.evaluate(() => window.__mods.length)
-    await waiting.getByRole('button', { name: 'Settle', exact: true }).waitFor()
-    await waiting.locator('.mail-row-main').hover()
-    await page.mouse.wheel(-125, 0)
-    await thread('Settled', 'Awaiting a reply').waitFor()
-    await waiting.waitFor({ state: 'detached' })
-    assert(true, 'trackpad swipe right moves Waiting → Settled', '')
-    const reader = page.getByRole('region', { name: 'Email content' })
-    await thread('Waiting', 'Reader awaiting a reply').locator('.mail-row-main').click()
-    await reader.getByRole('button', { name: 'settle', exact: true }).click()
-    await thread('Settled', 'Reader awaiting a reply').waitFor()
-    assert(await page.evaluate(() => window.__mods.length) === writesBeforeSentOnly,
-      'sent-only Waiting conversations settle from the row or reader without Gmail writes',
-      'settling a sent-only conversation wrote to Gmail')
-    const remotelyMoved = thread('Settled', 'Reader awaiting a reply')
-    await page.evaluate((id) => {
-      window.__pushSync(window.__moveToInboxInGmail(id))
-    }, await remotelyMoved.getAttribute('data-thread-id'))
-    await thread('Open', 'Reader awaiting a reply').waitFor()
-    await remotelyMoved.waitFor({ state: 'detached' })
-    assert(true, 'moving a Settled conversation to Inbox in Gmail reopens it without a new reply', '')
-    await thread('Waiting', 'Review request sent').waitFor()
 
     await page.evaluate(() => {
       const api = window.__packagedFixtureApi ?? window.api
+      window.__listCalls = 0
+      const list = api.listFolder
+      api.listFolder = (...args) => {
+        window.__listCalls++
+        return list(...args)
+      }
+    })
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({
+        threadId: 'history-read',
+        subject: 'Re: Historical read inbox',
+        labelIds: []
+      })
+      window.__pushSync(delta)
+    })
+    await page.waitForTimeout(500)
+    assert(
+      (await page.evaluate(() => window.__listCalls)) === 0,
+      'a sync delta updates triage rows without refetching the groups',
+      'a sync delta refetched triage lists'
+    )
+    await page.evaluate(() => {
+      window.__pushSync(
+        window.__deliverMail({ subject: 'Re: Historical read inbox', threadId: 'history-read' })
+          .delta
+      )
+    })
+    await thread('Open', 'Historical read inbox').waitFor()
+    await thread('Settled', 'Historical read inbox').waitFor({ state: 'detached' })
+    assert(true, 'a new inbound reply reopens a historical Settled conversation', '')
+
+    await page.setViewportSize({ width: 1440, height: 600 })
+    await page.locator('.sidebar-scroll').hover()
+    await page.mouse.wheel(0, 220)
+    await page.waitForFunction(
+      () => document.querySelector('.sidebar-scroll').scrollTop > 0
+    )
+    const beforeListWheel = (await mods()).length
+    await page.mouse.wheel(180, 0)
+    assert(
+      (await mods()).length === beforeListWheel && (await picker.count()) === 0,
+      'wheel input over the list scrolls normally without triage',
+      'a list wheel gesture wrote to Gmail'
+    )
+    await page.setViewportSize({ width: 1440, height: 1240 })
+
+    const wideSubject = 'Keyboard second'
+    await thread('Open', wideSubject).locator('.mail-row-main').click()
+    await heading(wideSubject).waitFor()
+    const frame = reader.frameLocator('iframe').first()
+    const pane = frame.locator('body')
+    await pane.waitFor()
+    await pane.evaluate((body) => {
+      body.insertAdjacentHTML(
+        'afterbegin',
+        '<div id="wide-mail" style="overflow-x:auto"><table><tr><td style="min-width:3000px">Wide email table</td></tr></table></div>'
+      )
+    })
+    const wideMail = frame.locator('#wide-mail')
+    await wideMail.hover()
+    const beforeReaderWheel = (await mods()).length
+    await page.mouse.wheel(165, 0)
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.email-content iframe')?.contentDocument?.querySelector('#wide-mail')
+          ?.scrollLeft > 0
+    )
+    assert(
+      (await mods()).length === beforeReaderWheel && (await picker.count()) === 0,
+      'horizontal wheel input scrolls a wide email instead of triaging it',
+      'a reader wheel gesture wrote to Gmail'
+    )
+    await wideMail.evaluate((element) => element.remove())
+    await snapshot(page, 'keyboard-native-scroll')
+
+    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
+    await heading('Keyboard second').waitFor()
+    const rejectId = await thread('Open', 'Keyboard second').getAttribute('data-thread-id')
+    await page.evaluate((id) => {
+      const api = window.__packagedFixtureApi ?? window.api
+      window.__restoreModifyLabels = api.modifyLabels
       const modify = api.modifyLabels
-      const snooze = api.snoozeThread
-      window.__triageAttempts = { settle: 0, snooze: 0 }
       api.modifyLabels = async (request) => {
-        if (request.id !== 'thread-launch' || !request.removeLabelIds?.includes('INBOX')) return modify(request)
-        window.__triageAttempts.settle++
+        if (request.id !== id || !request.removeLabelIds?.includes('INBOX')) return modify(request)
         return new Promise((_, reject) => {
           window.__rejectTriageWrite = () => reject(new Error('Archive unavailable'))
         })
       }
-      api.snoozeThread = async (id, at) => {
-        if (id !== 'thread-launch') return snooze(id, at)
-        window.__triageAttempts.snooze++
-        throw new Error('Snooze unavailable')
-      }
-    })
-    await target.locator('.mail-row-main').click()
-    const archive = reader.getByRole('button', { name: 'settle', exact: true })
-    await pointerSwipe(target, 132)
-    await archive.click()
+    }, rejectId)
+    await page.keyboard.press('e')
     await page.waitForFunction(() => typeof window.__rejectTriageWrite === 'function')
     await page.evaluate(() => window.__rejectTriageWrite())
     await page.getByRole('alert').filter({ hasText: 'Archive unavailable' }).waitFor()
-    await target.waitFor()
-    await page.waitForFunction(() => !document.querySelector('[data-thread-id="thread-launch"] .mail-row-surface')?.style.getPropertyValue('--swipe-offset'))
+    await thread('Open', 'Keyboard second').waitFor()
     assert(
-      (await page.evaluate(() => window.__triageAttempts.settle)) === 1 &&
-        (await thread('Settled', 'Launch checklist').count()) === 0,
-      'a rapid swipe and reader archive share one write, and rejection leaves the row in Open',
-      'archive raced the swipe or failed to roll back'
+      (await thread('Settled', 'Keyboard second').count()) === 0,
+      'a rejected settle leaves the conversation in Open',
+      'a rejected settle moved the row'
     )
-    await pointerSwipe(target, -132)
+    await page.evaluate((id) => {
+      const api = window.__packagedFixtureApi ?? window.api
+      window.__restoreSnoozeThread = api.snoozeThread
+      const snooze = api.snoozeThread
+      api.snoozeThread = async (threadId, at) => {
+        if (threadId === id) throw new Error('Snooze unavailable')
+        return snooze(threadId, at)
+      }
+    }, rejectId)
+    await page.keyboard.press('s')
     await picker.waitFor()
     await page.keyboard.press('1')
     await page.getByRole('alert').filter({ hasText: 'Snooze unavailable' }).waitFor()
-    await target.waitFor()
     assert(
-      await page.evaluate(() => window.__triageAttempts.snooze === 1 && !window.__snoozeSchedule.has('thread-launch')),
-      'a rejected snooze leaves the row in Open with no schedule',
-      'failed snooze moved the row or left a schedule'
+      (await thread('Snoozed', 'Keyboard second').count()) === 0 &&
+        (await page.evaluate((id) => window.__snoozeSchedule.has(id), rejectId)) === false,
+      'a rejected snooze leaves the conversation in Open with no schedule',
+      'a rejected snooze moved the row or left a schedule'
     )
-    assert((await thread('Snoozed', 'Launch checklist').count()) === 0, 'only a successful snooze moves the row', 'rejected snooze painted a parked row')
-
     await page.evaluate(() => {
       const api = window.__packagedFixtureApi ?? window.api
-      const list = api.listFolder
-      api.listFolder = async (options) => {
-        const result = await list(options)
-        if (options.triageGroup === 'Settled' && !window.__releaseTriageRead) {
-          return new Promise((resolve) => { window.__releaseTriageRead = () => resolve(result) })
-        }
-        return result
-      }
-      window.__deliverMail({ subject: 'A newly archived thread', labelIds: [] })
-      window.__deliverMail({ subject: 'A newly arrived thread' })
-      window.__pushSync({ kind: 'reset' })
+      api.modifyLabels = window.__restoreModifyLabels
+      api.snoozeThread = window.__restoreSnoozeThread
     })
-    await page.waitForFunction(() => typeof window.__releaseTriageRead === 'function')
-    const remaining = thread('Waiting', 'Review request sent')
-    await pointerSwipe(remaining, 132)
-    await inbox.getByRole('button', { name: 'Toggle Waiting', exact: true }).click()
-    await thread('Settled', 'Review request sent').waitFor()
-    await page.evaluate(() => window.__releaseTriageRead())
-    await thread('Settled', 'A newly archived thread').waitFor()
-    await thread('Settled', 'Review request sent').waitFor()
-    assert(true, 'a committed swipe survives collapse and a pending Settled read keeps both changes', '')
 
-    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 600 })
-    await toggle.evaluate((element) => { element.closest('.sidebar-scroll').scrollTop = 80 })
-    const sticky = await toggle.evaluate((element) => {
-      const scroll = element.closest('.sidebar-scroll')
-      return {
-        scrollTop: scroll.scrollTop,
-        offset: element.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
-        padding: parseFloat(getComputedStyle(scroll).paddingTop)
-      }
-    })
-    assert(
-      sticky.scrollTop > 0 && sticky.offset >= 0 && sticky.offset <= sticky.padding,
-      'the Open header pins to the top of the scrolling list',
-      `the Open header scrolled out of view: ${JSON.stringify(sticky)}`
-    )
-
-    const overlapId = 'thread-snoozed-reply'
-    await page.evaluate((threadId) => {
-      const { delta } = window.__deliverMail({ threadId, subject: 'Parked before a reply' })
-      window.__pushSync(delta)
-    }, overlapId)
-    const toPark = thread('Open', 'Parked before a reply')
-    await toPark.getByRole('button', { name: 'Snooze conversation' }).click()
-    await picker.waitFor()
-    await page.keyboard.press('1')
-    const parked = thread('Snoozed', 'Parked before a reply')
-    await parked.waitFor()
-    await page.evaluate((threadId) => {
-      const { delta } = window.__deliverMail({ threadId, subject: 'Re: Parked before a reply' })
-      window.__pushSync(delta)
-    }, overlapId)
-    await group('Snoozed').getByRole('status').waitFor({ state: 'hidden' })
-    await parked.locator('.mail-row-main').click()
-    await reader.getByRole('button', { name: 'unsnooze', exact: true }).click()
-    await toPark.waitFor()
-    assert(await page.evaluate((id) =>
-      !window.__snoozeSchedule.has(id) &&
-      window.__mods.some((mod) => mod.id === id && mod.addLabelIds?.includes('INBOX') &&
-        mod.removeLabelIds?.includes('Snoozed by Mailsy')), overlapId),
-    'reader unsnooze removes the parking label and wake even after an Inbox reply',
-    'reader unsnooze left a Mailsy schedule or label behind')
-
-    await page.evaluate(() => {
-      for (let i = 1; i <= 35; i++) {
-        window.__deliverMail({ subject: `Paged archived ${i}`, labelIds: [] })
-      }
-      for (let i = 1; i <= 35; i++) {
-        window.__deliverMail({ subject: `Paged parked ${i}`, labelIds: ['Snoozed by Mailsy'] })
-      }
-      window.__deliverMail({ subject: 'Start triage paging' })
-      window.__pushSync({ kind: 'reset' })
-    })
-    for (const [name, subject] of [['Snoozed', 'Paged parked 35'], ['Settled', 'Paged archived 35']]) {
-      const older = thread(name, subject)
-      const more = group(name).getByRole('button', { name: `Load more ${name.toLowerCase()}` })
-      await more.waitFor()
-      assert((await older.count()) === 0, `${subject} starts beyond page one`, 'paging precondition failed')
-      await more.click()
-      await older.locator('.mail-row-main').click()
-      const heading = reader.getByRole('heading', { name: subject, exact: true })
-      await heading.waitFor()
-      await page.evaluate((name) => {
-        const labelIds = name === 'Snoozed' ? ['Snoozed by Mailsy'] : []
-        window.__deliverMail({ subject: `New first page: ${name}`, labelIds, prepend: true })
-        window.__deliverMail({ subject: `Refresh while reading ${name}` })
-        window.__pushSync({ kind: 'reset' })
-      }, name)
-      await thread(name, `New first page: ${name}`).waitFor()
-      assert(await older.isVisible() && await heading.isVisible(),
-        `sync refreshes ${name} through page two without closing the reader`,
-        `sync dropped the selected ${name} conversation`)
+    for (let guard = 0; guard < 12; guard++) {
+      const rows = group('Open').getByRole('listitem')
+      if ((await rows.count()) === 0) break
+      const row = rows.first()
+      const rowId = await row.getAttribute('data-thread-id')
+      const subject = (await row.locator('.mail-row-subject').textContent()).trim()
+      await row.locator('.mail-row-main').click()
+      await heading(subject).waitFor()
+      await page.keyboard.press('e')
+      await group('Open').locator(`[data-thread-id="${rowId}"]`).waitFor({ state: 'detached' })
     }
-    const settledLabel = await inbox
-      .getByRole('button', { name: 'Toggle Settled', exact: true })
-      .textContent()
-    const settledCount = Number((settledLabel ?? '').replace(/\D/g, ''))
+    await page.waitForFunction(() => {
+      const section = document.querySelector('.triage-section[aria-label="Open"]')
+      return section?.textContent.includes('No open conversations')
+    })
     assert(
-      !(settledLabel ?? '').includes('+') && settledCount > 30,
-      `Settled reports its full ${settledCount}-thread count without a truncation marker`,
-      `Settled still reports a truncated count: ${settledLabel}`
+      (await group('Open').getByRole('listitem').count()) === 0,
+      'settling every Open conversation leaves an empty Open section',
+      'the Open section still lists conversations'
     )
-    await snapshot(page, 'v2-settled-full-count')
+    await snapshot(page, 'keyboard-caught-up')
     return 'triage-sidebar'
   })
   journeys.set('sidebar', async () => {

@@ -1,6 +1,5 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { AlarmClock, Check, ChevronDown, Circle, Send } from 'lucide-react'
-import { useReaction } from '../hooks/useReaction'
 
 const GROUPS = {
   Open: { Icon: Circle, empty: 'No open conversations' },
@@ -13,26 +12,24 @@ export function TriageSection({
   name,
   count,
   partial,
+  expanded,
+  onToggle,
   children,
   more,
   loading,
-  loadingMore,
-  onExpand
+  loadingMore
 }: {
   name: keyof typeof GROUPS
   count: number
   partial: boolean
+  expanded: boolean
+  onToggle: () => void
   children: ReactNode
   more?: () => void
   loading?: boolean
   loadingMore?: boolean
-  onExpand?: () => void
 }): React.JSX.Element {
   const id = useId()
-  const [expanded, setExpanded] = useState(name === 'Open')
-  useReaction([expanded], () => {
-    if (expanded) onExpand?.()
-  })
   const { Icon, empty } = GROUPS[name]
   return (
     <section className="triage-section" aria-label={name}>
@@ -45,7 +42,7 @@ export function TriageSection({
           aria-controls={id}
           aria-describedby={`${id}-count`}
           data-tooltip={`${expanded ? 'Collapse' : 'Expand'} ${name}`}
-          onClick={() => setExpanded(!expanded)}
+          onClick={onToggle}
         >
           <ChevronDown size={12} className="triage-chevron" aria-hidden="true" />
           <Icon size={15} aria-hidden="true" />

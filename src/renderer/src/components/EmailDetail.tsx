@@ -1,13 +1,4 @@
-import {
-  useMemo,
-  useRef,
-  useState,
-  type ComponentPropsWithoutRef,
-  type CSSProperties,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject
-} from 'react'
+import { useMemo, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent } from 'react'
 import {
   AlarmClock,
   Check,
@@ -28,14 +19,6 @@ import {
 } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
 import { useSubscription } from '../hooks/useSubscription'
-import { ReaderNextCard } from './ReaderNextCard'
-import { ReaderSnoozeMenu } from './ReaderSnoozeMenu'
-import {
-  SWIPE_SHORTCUTS,
-  useThreadSwipe,
-  type SwipeAction,
-  type SwipeMotion
-} from '../hooks/useThreadSwipe'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -44,44 +27,21 @@ import type {
   MailFolder
 } from '../../../shared/types'
 import { errorMessage, readerDateLabel, senderNameOf } from '../lib/format'
-import { resolveSnoozePresets, type SnoozePreset } from '../lib/snooze'
+import { SNOOZE_FOLDERS } from '../lib/folderViews'
 import { ThreadReplyComposer, type ThreadReplyComposerHandle } from './ThreadReplyComposer'
 import { MessageAttachments } from './MessageAttachments'
-import { SwipeReveal } from './SwipeReveal'
 import { sanitizeEmailHtml } from '../lib/emailHtml'
 
 const REPORT_SPAM_FOLDERS: MailFolder[] = ['inbox', 'all', 'starred', 'label']
-type ReaderMenu = { kind: 'labels' | 'more' } | { kind: 'snooze'; presets: SnoozePreset[] }
-
-const SNOOZE_FOLDERS: MailFolder[] = [
-  'inbox',
-  'all',
-  'starred',
-  'label',
-  'important',
-  'social',
-  'promotions',
-  'updates',
-  'forums'
-]
+type ReaderMenu = { kind: 'labels' | 'more' }
 
 type EmailDetailProps = {
   thread: ThreadSummary
-  nextThread?: ThreadSummary
   folder: MailFolder
   labels: MailLabel[]
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
-  readerSwipe?: (
-    action: SwipeAction,
-    afterMs?: number,
-    motion?: SwipeMotion,
-    restoreAt?: number
-  ) => Promise<void>
-  enterFrom?: SwipeAction
-  enterMotion?: SwipeMotion
-  focusReader?: boolean
   preview?: boolean
   waiting?: boolean
   onThreadReadChanged: (threadId: string, unread: boolean) => void
@@ -95,86 +55,6 @@ function fitFrame(frame: HTMLIFrameElement): void {
   frame.style.height = '0px'
   const height = Math.max(doc.body?.scrollHeight ?? 0, doc.documentElement?.scrollHeight ?? 0)
   frame.style.height = `${height}px`
-}
-
-function ReaderSwipeFrame({
-  surface,
-  enabled,
-  view: {
-    offset,
-    offsetY,
-    rotate,
-    following,
-    exiting,
-    armed,
-    direction,
-    exit,
-    snoozeMenu,
-    snoozeOptions
-  },
-  nextThread,
-  enterFrom,
-  enterMotion,
-  onSnoozeSelect,
-  children
-}: {
-  surface: RefObject<HTMLDivElement | null>
-  enabled: boolean
-  view: ReturnType<typeof useThreadSwipe>['view']
-  nextThread?: ThreadSummary
-  enterFrom?: SwipeAction
-  enterMotion?: SwipeMotion
-  onSnoozeSelect: (index: number) => void
-  children: ReactNode
-}): React.JSX.Element {
-  const style =
-    offset || offsetY || rotate || exit
-      ? ({
-          '--swipe-offset': `${offset}px`,
-          '--swipe-offset-y': `${offsetY}px`,
-          '--swipe-rotate': `${rotate}deg`,
-          ...(exit
-            ? {
-                '--exit-x': `${exit.x}px`,
-                '--exit-y': `${exit.y}px`,
-                '--exit-r': `${exit.rotate}deg`
-              }
-            : {})
-        } as CSSProperties)
-      : undefined
-  const enterStyle =
-    enterFrom && enterMotion && enterMotion.dx !== 0
-      ? ({
-          '--enter-x1': 'calc(var(--enter-x0) * 0.35)',
-          '--enter-y0': `calc(var(--enter-x0) * ${enterMotion.dy / enterMotion.dx})`,
-          '--enter-y1': 'calc(var(--enter-y0) * 0.35)',
-          '--enter-r0': `${-enterMotion.rotate}deg`,
-          '--enter-r1': `${-enterMotion.rotate * 0.35}deg`
-        } as CSSProperties)
-      : undefined
-  return (
-    <div ref={surface} className="reader-stage">
-      {nextThread && (offset !== 0 || following || exiting) ? (
-        <ReaderNextCard thread={nextThread} action={direction} />
-      ) : !nextThread && enabled && direction && offset !== 0 ? (
-        <SwipeReveal direction={direction} armed={armed} />
-      ) : null}
-      <div
-        className={`reader-swipe-surface${following ? ' following' : ''}${exiting ? ' exiting' : ''}`}
-        style={style}
-      >
-        <div
-          className={`reader-card${enterFrom ? ` reader-enter ${enterFrom}` : ''}`}
-          style={enterStyle}
-        >
-          {children}
-        </div>
-      </div>
-      {snoozeMenu && snoozeOptions?.length ? (
-        <ReaderSnoozeMenu menu={snoozeMenu} presets={snoozeOptions} onSelect={onSnoozeSelect} />
-      ) : null}
-    </div>
-  )
 }
 
 function ReaderTool({
@@ -326,16 +206,11 @@ function ThreadMessage({
 
 export function EmailDetail({
   thread,
-  nextThread,
   folder,
   labels,
   sessionSignal,
   onThreadRemoved,
   onTriageAction,
-  readerSwipe,
-  enterFrom,
-  enterMotion,
-  focusReader,
   preview,
   waiting,
   onThreadReadChanged,
@@ -373,27 +248,13 @@ export function EmailDetail({
   const [labelError, setLabelError] = useState<string | null>(null)
 
   const autoReadRef = useRef<string | null>(null)
-  const surface = useRef<HTMLDivElement>(null)
-  const swipeHeader = useRef<HTMLElement>(null)
   const canSettle = folder === 'inbox' || Boolean(waiting)
-  const swipe = useThreadSwipe(
-    surface,
-    readerSwipe,
-    canSettle,
-    folder !== 'snoozed',
-    true,
-    resolveSnoozePresets
-  )
   useSubscription(menu !== null, () => {
     function closeOutside(event: PointerEvent): void {
       if (event.target instanceof Node && !toolbar.current?.contains(event.target)) setMenu(null)
     }
     document.addEventListener('pointerdown', closeOutside, true)
     return () => document.removeEventListener('pointerdown', closeOutside, true)
-  })
-  useReaction([enterFrom, focusReader], () => {
-    if (enterFrom) surface.current?.parentElement?.scrollTo(0, 0)
-    if (focusReader) swipeHeader.current?.focus({ preventScroll: true })
   })
 
   useReaction([thread.id, thread.unreadCount, preview], () => {
@@ -557,13 +418,13 @@ export function EmailDetail({
     }
   }
 
-  async function handleSnooze(restoreAt: number): Promise<void> {
+  async function handleSnooze(): Promise<void> {
     if (changingSnooze) return
     setChangingSnooze(true)
     setSnoozeError(null)
     setMenu(null)
     try {
-      await onTriageAction('snooze', restoreAt)
+      await onTriageAction('snooze')
     } catch (error) {
       setSnoozeError(errorMessage(error))
     } finally {
@@ -581,17 +442,10 @@ export function EmailDetail({
   }
 
   function toggleMenu(kind: ReaderMenu['kind']): void {
-    setMenu((current) =>
-      current?.kind === kind
-        ? null
-        : kind === 'snooze'
-          ? { kind, presets: resolveSnoozePresets() }
-          : { kind }
-    )
+    setMenu((current) => (current?.kind === kind ? null : { kind }))
   }
 
   function handleShortcut(event: KeyboardEvent<HTMLElement>): void {
-    swipe.onKeyDown(event)
     if (
       event.defaultPrevented ||
       event.altKey ||
@@ -629,231 +483,206 @@ export function EmailDetail({
   const unread = thread.unreadCount > 0
 
   return (
-    <ReaderSwipeFrame
-      surface={surface}
-      enabled={swipe.enabled}
-      view={swipe.view}
-      nextThread={nextThread}
-      enterFrom={enterFrom}
-      enterMotion={enterMotion}
-      onSnoozeSelect={swipe.selectSnoozeMenu}
-    >
-      <header
-        ref={swipeHeader}
-        className={`reader-card-header${swipe.enabled ? ' reader-swipe-header' : ''}`}
-        tabIndex={0}
-        aria-label={swipe.enabled ? 'Conversation swipe controls' : undefined}
-        aria-keyshortcuts={
-          swipe.enabled
-            ? [canSettle && SWIPE_SHORTCUTS.settle, SWIPE_SHORTCUTS.snooze]
-                .filter(Boolean)
-                .join(' ')
-            : undefined
-        }
-        onKeyDown={handleShortcut}
-      >
-        <h2>{thread.subject}</h2>
-        <div className="reader-tools-wrap" ref={toolbar}>
-          <div className="reader-tools" role="group" aria-label="Conversation actions">
-            <div className="reader-tool-group">
-              <ReaderTool
-                icon={Reply}
-                label="reply"
-                tip="Reply · R"
-                shortcut="R"
-                disabled={!messages.length}
-                onClick={() => replyApi.current?.reply()}
-              />
-              <ReaderTool
-                icon={ReplyAll}
-                label="reply all"
-                tip="Reply all · Shift+R"
-                shortcut="Shift+R"
-                disabled={!messages.length}
-                onClick={() => replyApi.current?.replyAll()}
-              />
-              <ReaderTool
-                icon={Forward}
-                label="forward"
-                tip="Forward · F"
-                shortcut="F"
-                disabled={!messages.length}
-                onClick={() => replyApi.current?.forward()}
-              />
+    <div className="reader-stage">
+      <div className="reader-card">
+        <header className="reader-card-header" tabIndex={0} onKeyDown={handleShortcut}>
+          <h2>{thread.subject}</h2>
+          <div className="reader-tools-wrap" ref={toolbar}>
+            <div className="reader-tools" role="group" aria-label="Conversation actions">
+              <div className="reader-tool-group">
+                <ReaderTool
+                  icon={Reply}
+                  label="reply"
+                  tip="Reply · R"
+                  shortcut="R"
+                  disabled={!messages.length}
+                  onClick={() => replyApi.current?.reply()}
+                />
+                <ReaderTool
+                  icon={ReplyAll}
+                  label="reply all"
+                  tip="Reply all · Shift+R"
+                  shortcut="Shift+R"
+                  disabled={!messages.length}
+                  onClick={() => replyApi.current?.replyAll()}
+                />
+                <ReaderTool
+                  icon={Forward}
+                  label="forward"
+                  tip="Forward · F"
+                  shortcut="F"
+                  disabled={!messages.length}
+                  onClick={() => replyApi.current?.forward()}
+                />
+              </div>
+              <div className="reader-tool-group">
+                <ReaderTool
+                  icon={unread ? MailOpen : Mail}
+                  label={unread ? 'mark as read' : 'mark as unread'}
+                  tip={unread ? 'Mark read · U' : 'Mark unread · U'}
+                  shortcut="U"
+                  disabled={togglingRead}
+                  onClick={handleToggleRead}
+                />
+                <ReaderTool
+                  icon={Star}
+                  label="Star conversation"
+                  tip={thread.starred ? 'Unstar · A' : 'Star · A'}
+                  shortcut="A"
+                  aria-pressed={thread.starred}
+                  disabled={togglingStar}
+                  onClick={handleToggleStar}
+                  className="reader-star"
+                />
+                {canSettle && (
+                  <ReaderTool
+                    icon={Check}
+                    label="settle"
+                    tip="Settle · E"
+                    shortcut="E"
+                    disabled={archiving}
+                    onClick={handleArchive}
+                    className="reader-settle"
+                  />
+                )}
+                {SNOOZE_FOLDERS.includes(folder) && (
+                  <ReaderTool
+                    icon={AlarmClock}
+                    label="snooze"
+                    tip="Snooze · S"
+                    shortcut="S"
+                    disabled={changingSnooze}
+                    onClick={handleSnooze}
+                    className="reader-snooze"
+                  />
+                )}
+                {folder === 'snoozed' && (
+                  <ReaderTool
+                    icon={RotateCcw}
+                    label="unsnooze"
+                    tip="Unsnooze · S"
+                    shortcut="S"
+                    disabled={changingSnooze}
+                    onClick={handleUnsnooze}
+                  />
+                )}
+              </div>
+              <div className="reader-tool-group">
+                <ReaderTool
+                  icon={Tag}
+                  label="Labels"
+                  tip="Labels · L"
+                  shortcut="L"
+                  disabled={threadLoading || Boolean(threadError)}
+                  aria-expanded={menu?.kind === 'labels'}
+                  onClick={() => toggleMenu('labels')}
+                />
+                {(canDelete || canReport || folder === 'spam') && (
+                  <ReaderTool
+                    icon={Ellipsis}
+                    label="More actions"
+                    tip="More actions · M"
+                    shortcut="M"
+                    aria-expanded={menu?.kind === 'more'}
+                    onClick={() => toggleMenu('more')}
+                  />
+                )}
+              </div>
             </div>
-            <div className="reader-tool-group">
-              <ReaderTool
-                icon={unread ? MailOpen : Mail}
-                label={unread ? 'mark as read' : 'mark as unread'}
-                tip={unread ? 'Mark read · U' : 'Mark unread · U'}
-                shortcut="U"
-                disabled={togglingRead}
-                onClick={handleToggleRead}
-              />
-              <ReaderTool
-                icon={Star}
-                label="Star conversation"
-                tip={thread.starred ? 'Unstar · A' : 'Star · A'}
-                shortcut="A"
-                aria-pressed={thread.starred}
-                disabled={togglingStar}
-                onClick={handleToggleStar}
-                className="reader-star"
-              />
-              {canSettle && (
-                <ReaderTool
-                  icon={Check}
-                  label="settle"
-                  tip={swipe.enabled ? 'Settle · E or Shift+→' : 'Settle · E'}
-                  shortcut="E"
-                  disabled={archiving}
-                  onClick={handleArchive}
-                  className="reader-settle"
-                />
-              )}
-              {SNOOZE_FOLDERS.includes(folder) && (
-                <ReaderTool
-                  icon={AlarmClock}
-                  label="snooze"
-                  tip={swipe.enabled ? 'Snooze · S or Shift+←' : 'Snooze · S'}
-                  shortcut="S"
-                  disabled={changingSnooze}
-                  aria-expanded={menu?.kind === 'snooze'}
-                  onClick={() => toggleMenu('snooze')}
-                  className="reader-snooze"
-                />
-              )}
-              {folder === 'snoozed' && (
-                <ReaderTool
-                  icon={RotateCcw}
-                  label="unsnooze"
-                  tip="Unsnooze · S"
-                  shortcut="S"
-                  disabled={changingSnooze}
-                  onClick={handleUnsnooze}
-                />
-              )}
-            </div>
-            <div className="reader-tool-group">
-              <ReaderTool
-                icon={Tag}
-                label="Labels"
-                tip="Labels · L"
-                shortcut="L"
-                disabled={threadLoading || Boolean(threadError)}
-                aria-expanded={menu?.kind === 'labels'}
-                onClick={() => toggleMenu('labels')}
-              />
-              {(canDelete || canReport || folder === 'spam') && (
-                <ReaderTool
-                  icon={Ellipsis}
-                  label="More actions"
-                  tip="More actions · M"
-                  shortcut="M"
-                  aria-expanded={menu?.kind === 'more'}
-                  onClick={() => toggleMenu('more')}
-                />
-              )}
-            </div>
+            {menu?.kind === 'labels' && (
+              <div className="reader-popover" role="group" aria-label="Apply labels">
+                {!threadData ? (
+                  <p role="status">Loading labels…</p>
+                ) : labels.length === 0 ? (
+                  <p>No user labels yet.</p>
+                ) : (
+                  labels.map((label) => (
+                    <label key={label.id} className="labels-menu-item">
+                      <input
+                        type="checkbox"
+                        checked={threadData.labelIds.includes(label.id)}
+                        disabled={togglingLabel === label.id}
+                        onChange={() => handleLabelToggle(label)}
+                      />
+                      <span
+                        className="labels-menu-dot"
+                        style={{ background: label.color?.background ?? '#d9d9d9' }}
+                      />
+                      {label.name}
+                    </label>
+                  ))
+                )}
+              </div>
+            )}
+            {menu?.kind === 'more' && (
+              <div className="reader-popover" role="group" aria-label="More conversation actions">
+                {canDelete && (
+                  <button type="button" disabled={deleting} onClick={handleDelete}>
+                    <Trash2 size={15} aria-hidden="true" /> delete
+                  </button>
+                )}
+                {canReport && (
+                  <button type="button" disabled={changingSpam} onClick={() => handleSetSpam(true)}>
+                    <Flag size={15} aria-hidden="true" /> report spam
+                  </button>
+                )}
+                {folder === 'spam' && (
+                  <button
+                    type="button"
+                    disabled={changingSpam}
+                    onClick={() => handleSetSpam(false)}
+                  >
+                    <ShieldCheck size={15} aria-hidden="true" /> not spam
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-          {menu?.kind === 'labels' && (
-            <div className="reader-popover" role="group" aria-label="Apply labels">
-              {!threadData ? (
-                <p role="status">Loading labels…</p>
-              ) : labels.length === 0 ? (
-                <p>No user labels yet.</p>
-              ) : (
-                labels.map((label) => (
-                  <label key={label.id} className="labels-menu-item">
-                    <input
-                      type="checkbox"
-                      checked={threadData.labelIds.includes(label.id)}
-                      disabled={togglingLabel === label.id}
-                      onChange={() => handleLabelToggle(label)}
-                    />
-                    <span
-                      className="labels-menu-dot"
-                      style={{ background: label.color?.background ?? '#d9d9d9' }}
-                    />
-                    {label.name}
-                  </label>
-                ))
-              )}
-            </div>
-          )}
-          {menu?.kind === 'snooze' && (
-            <div className="reader-popover" role="group" aria-label="Snooze until">
-              {menu.presets.map((preset) => (
-                <button key={preset.key} type="button" onClick={() => void handleSnooze(preset.at)}>
-                  <AlarmClock size={15} aria-hidden="true" /> {preset.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {menu?.kind === 'more' && (
-            <div className="reader-popover" role="group" aria-label="More conversation actions">
-              {canDelete && (
-                <button type="button" disabled={deleting} onClick={handleDelete}>
-                  <Trash2 size={15} aria-hidden="true" /> delete
-                </button>
-              )}
-              {canReport && (
-                <button type="button" disabled={changingSpam} onClick={() => handleSetSpam(true)}>
-                  <Flag size={15} aria-hidden="true" /> report spam
-                </button>
-              )}
-              {folder === 'spam' && (
-                <button type="button" disabled={changingSpam} onClick={() => handleSetSpam(false)}>
-                  <ShieldCheck size={15} aria-hidden="true" /> not spam
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
+        </header>
 
-      {threadLoading ? (
-        <p className="reader-status" role="status">
-          Loading email...
-        </p>
-      ) : threadError ? (
-        <p role="alert">{threadError}</p>
-      ) : messages.length > 0 ? (
-        <div className="reader-messages">
-          {messages.length > 1 && (
-            <p className="reader-thread-count">{messages.length} messages in conversation</p>
-          )}
-          {messages.map((message, index) => (
-            <ThreadMessage
-              key={message.id}
-              message={message}
-              expanded={expandedIds.has(message.id)}
-              latest={index === messages.length - 1}
-              onToggle={() => toggleMessage(message.id)}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="snippet">{thread.snippet}</div>
-      )}
+        {threadLoading ? (
+          <p className="reader-status" role="status">
+            Loading email...
+          </p>
+        ) : threadError ? (
+          <p role="alert">{threadError}</p>
+        ) : messages.length > 0 ? (
+          <div className="reader-messages">
+            {messages.length > 1 && (
+              <p className="reader-thread-count">{messages.length} messages in conversation</p>
+            )}
+            {messages.map((message, index) => (
+              <ThreadMessage
+                key={message.id}
+                message={message}
+                expanded={expandedIds.has(message.id)}
+                latest={index === messages.length - 1}
+                onToggle={() => toggleMessage(message.id)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="snippet">{thread.snippet}</div>
+        )}
 
-      {labelError && <p role="alert">{labelError}</p>}
-      {archiveError && <p role="alert">{archiveError}</p>}
-      {deleteError && <p role="alert">{deleteError}</p>}
-      {spamError && <p role="alert">{spamError}</p>}
-      {snoozeError && <p role="alert">{snoozeError}</p>}
-      {readError && <p role="alert">{readError}</p>}
-      {starError && <p role="alert">{starError}</p>}
-      <ThreadReplyComposer
-        ref={replyApi}
-        thread={thread}
-        messages={messages}
-        userEmail={threadData?.userEmail ?? ''}
-        sessionSignal={sessionSignal}
-        onSent={(threadId) => {
-          if (threadId) void loadThread(threadId, true)
-        }}
-      />
-    </ReaderSwipeFrame>
+        {labelError && <p role="alert">{labelError}</p>}
+        {archiveError && <p role="alert">{archiveError}</p>}
+        {deleteError && <p role="alert">{deleteError}</p>}
+        {spamError && <p role="alert">{spamError}</p>}
+        {snoozeError && <p role="alert">{snoozeError}</p>}
+        {readError && <p role="alert">{readError}</p>}
+        {starError && <p role="alert">{starError}</p>}
+        <ThreadReplyComposer
+          ref={replyApi}
+          thread={thread}
+          messages={messages}
+          userEmail={threadData?.userEmail ?? ''}
+          sessionSignal={sessionSignal}
+          onSent={(threadId) => {
+            if (threadId) void loadThread(threadId, true)
+          }}
+        />
+      </div>
+    </div>
   )
 }

@@ -1299,12 +1299,7 @@ button {
 
 .triage-section .mail-row-surface {
   box-sizing: border-box;
-  padding-inline-start: clamp(0px, calc(-1 * var(--swipe-offset, 0px) - 5px), 42%);
   background: var(--sidebar-bg);
-  transform: translateX(var(--swipe-offset, 0px));
-  transition:
-    transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
-    padding-inline-start 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .triage-section .mail-row:hover .mail-row-surface,
@@ -1316,10 +1311,6 @@ button {
   background: var(--sidebar-active);
 }
 
-.triage-section .mail-row-surface.following {
-  transition: none;
-}
-
 .triage-section .mail-row-main {
   align-items: center;
   gap: 7px;
@@ -1327,15 +1318,10 @@ button {
   padding: 4px 9px 4px 13px;
 }
 
-.swipeable .mail-row-main {
-  touch-action: pan-y;
-  user-select: none;
-}
-
 .triage-section .mail-row.unread .mail-row-main::before {
   position: absolute;
   top: 11px;
-  left: calc(5px + clamp(0px, calc(-1 * var(--swipe-offset, 0px) - 5px), 42%));
+  left: 5px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -1366,59 +1352,9 @@ button {
   opacity: 1;
 }
 
-.triage-section .mail-row-surface.following .mail-row-actions {
-  opacity: 0;
-}
-
 .triage-section .mail-row-action {
   width: 23px;
   height: 24px;
-}
-
-.swipe-reveal {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  overflow: hidden;
-  color: white;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.swipe-reveal svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-  scale: 0.78;
-  opacity: 0.8;
-  transition:
-    scale 160ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms linear;
-}
-
-.swipe-reveal.armed svg {
-  scale: 1.15;
-  opacity: 1;
-}
-
-.swipe-reveal.settle {
-  background: #236348;
-}
-
-.swipe-reveal.settle.armed {
-  background: #277f57;
-}
-
-.swipe-reveal.snooze {
-  justify-content: flex-end;
-  background: #8d591c;
-}
-
-.swipe-reveal.snooze.armed {
-  background: #996019;
 }
 
 .email-content:has(.reader-stage),
@@ -1435,90 +1371,6 @@ button {
   margin: clamp(0px, calc(7vh - 24px), 64px) auto 24px;
 }
 
-.reader-next-card {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  box-sizing: border-box;
-  padding: clamp(20px, 3vw, 36px);
-  overflow: hidden;
-  border: 1px solid var(--sidebar-line);
-  border-radius: 22px;
-  background: var(--sidebar-surface);
-  color: var(--sidebar-ink);
-  box-shadow:
-    0 2px 4px #252c1c08,
-    0 16px 44px #252c1c0c;
-  pointer-events: none;
-}
-
-.reader-next-card.settle {
-  border-color: #277f57;
-}
-
-.reader-next-card.snooze {
-  border-color: #996019;
-}
-
-.reader-next-card h2 {
-  margin: 0 0 10px;
-  font-size: clamp(22px, 2.2vw, 30px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-.reader-next-card-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 12px;
-  color: var(--sidebar-muted);
-  font-size: 12px;
-}
-
-.reader-next-card-snippet {
-  margin: 0;
-  color: var(--sidebar-ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.reader-swipe-surface {
-  position: relative;
-  z-index: 1;
-  transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0)
-    rotate(var(--swipe-rotate, 0deg));
-  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.reader-swipe-surface.following {
-  transition: none;
-  pointer-events: none;
-}
-
-.reader-swipe-surface.exiting {
-  animation: reader-swipe-exit 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
-  transition: none;
-  pointer-events: none;
-}
-
-@keyframes reader-swipe-exit {
-  0% {
-    transform: translate3d(var(--swipe-offset, 0px), var(--swipe-offset-y, 0px), 0)
-      rotate(var(--swipe-rotate, 0deg));
-  }
-  100% {
-    transform: translate3d(var(--exit-x, 0px), var(--exit-y, 0px), 0) rotate(var(--exit-r, 0deg));
-  }
-}
-
-/* A diagonal exit would otherwise grow the reader's scroll area and flash
-   a scrollbar; while the card is moving, the pane clips it instead. */
-.email-content:has(.reader-swipe-surface.following),
-.email-content:has(.reader-swipe-surface.exiting) {
-  overflow: hidden;
-}
-
 .reader-card {
   box-sizing: border-box;
   min-height: clamp(330px, 55vh, 540px);
@@ -1530,35 +1382,6 @@ button {
     0 2px 4px #252c1c08,
     0 16px 44px #252c1c0c;
   color: var(--sidebar-ink);
-  touch-action: pan-y;
-}
-
-/* Selection stays native until a firm flick engages the swipe; once it
-   does, the card owns the pointer and the text stops selecting. */
-.reader-stage:has(.reader-swipe-surface.following),
-.reader-stage:has(.reader-swipe-surface.exiting) {
-  user-select: none;
-}
-
-.reader-stage:has(.reader-swipe-surface.following) .reader-card {
-  cursor: grabbing;
-}
-
-.reader-stage > .swipe-reveal {
-  align-items: center;
-  padding-inline: clamp(12px, 2vw, 26px);
-  gap: 10px;
-  border-radius: 22px;
-  font-size: 14px;
-}
-
-.reader-stage > .swipe-reveal svg {
-  box-sizing: content-box;
-  width: 21px;
-  height: 21px;
-  padding: 7px;
-  border-radius: 50%;
-  background: #ffffff29;
 }
 
 .reader-card-header {
@@ -1580,15 +1403,6 @@ button {
   line-height: 1.13;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
-}
-
-.reader-swipe-header {
-  cursor: grab;
-  touch-action: pan-y;
-}
-
-.reader-swipe-header:active {
-  cursor: grabbing;
 }
 
 .reader-tools-wrap {
@@ -1700,60 +1514,6 @@ button {
 .reader-popover button:hover,
 .reader-popover label:hover {
   background: var(--sidebar-hover);
-}
-
-.reader-snooze-menu {
-  position: fixed;
-  z-index: 1000;
-  box-sizing: border-box;
-  width: min(260px, calc(100vw - 20px));
-  padding: 6px;
-  border: 1px solid #e4e6e0;
-  border-radius: 12px;
-  background: #fff;
-  color: #242722;
-  box-shadow: 0 16px 56px #0005;
-  font-size: 13px;
-}
-
-.reader-snooze-menu-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px 6px;
-  color: #666b63;
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.reader-snooze-menu [role='option'] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 7px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.reader-snooze-menu [role='option']:hover,
-.reader-snooze-menu [role='option'][aria-selected='true'] {
-  background: #eeefeb;
-}
-
-.reader-snooze-menu time {
-  color: #666b63;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .reader-status,
@@ -1893,38 +1653,6 @@ button {
   opacity: 0.5;
 }
 
-.reader-enter {
-  animation: reader-enter 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
-  --enter-x0: clamp(-320px, -26vw, -120px);
-  --enter-y0: -110px;
-  --enter-r0: -9deg;
-  --enter-x1: -70px;
-  --enter-y1: -34px;
-  --enter-r1: -3deg;
-}
-
-.reader-enter.snooze {
-  --enter-x0: clamp(120px, 26vw, 320px);
-  --enter-r0: 9deg;
-  --enter-x1: 70px;
-  --enter-r1: 3deg;
-}
-
-@keyframes reader-enter {
-  0% {
-    transform: translate3d(var(--enter-x0), var(--enter-y0), 0) rotate(var(--enter-r0));
-    opacity: 0;
-  }
-  55% {
-    transform: translate3d(var(--enter-x1), var(--enter-y1), 0) rotate(var(--enter-r1));
-    opacity: 0.65;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-    opacity: 1;
-  }
-}
-
 .app-tooltip {
   position: fixed;
   inset: auto;
@@ -1954,14 +1682,6 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reader-swipe-surface {
-    transition: none;
-  }
-  .reader-swipe-surface.exiting {
-    animation: none;
-    transform: translate3d(var(--exit-x, 0px), var(--exit-y, 0px), 0) rotate(var(--exit-r, 0deg));
-  }
-  .reader-enter,
   .app-tooltip {
     animation: none;
   }
@@ -2048,9 +1768,7 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .triage-chevron,
-  .swipe-reveal svg,
-  .triage-section .mail-row-surface {
+  .triage-chevron {
     transition: none;
   }
 }

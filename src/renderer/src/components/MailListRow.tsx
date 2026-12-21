@@ -1,11 +1,8 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { StarIcon } from '@hugeicons/core-free-icons'
 import { AlarmClock, Check, Mail, MailOpen, Trash2, Undo2 } from 'lucide-react'
-import { useRef, type CSSProperties } from 'react'
 import type { MailFolder, ThreadSummary } from '../../../shared/types'
 import { listDateLabel, senderNameOf } from '../lib/format'
-import { SWIPE_SHORTCUTS, useThreadSwipe, type SwipeAction } from '../hooks/useThreadSwipe'
-import { SwipeReveal } from './SwipeReveal'
 
 type MailListRowProps = {
   row: ThreadSummary
@@ -17,7 +14,7 @@ type MailListRowProps = {
   onNotSpam: (row: ThreadSummary) => void
   onUnsnooze: (row: ThreadSummary) => void
   onDeleteDraft: (row: ThreadSummary) => void
-  onSwipe?: (action: SwipeAction, afterMs?: number) => Promise<void>
+  onTriageAction?: (action: 'settle' | 'snooze') => void
   waiting?: boolean
 }
 
@@ -31,45 +28,23 @@ export function MailListRow({
   onNotSpam,
   onUnsnooze,
   onDeleteDraft,
-  onSwipe,
+  onTriageAction,
   waiting
 }: MailListRowProps): React.JSX.Element {
   const unread = row.unreadCount > 0
   const participants = row.participants.map(senderNameOf).join(', ')
   const canSettle = waiting || (folder !== 'all' && folder !== 'snoozed')
   const canSnooze = folder !== 'snoozed'
-  const rowRef = useRef<HTMLLIElement>(null)
-  const swipe = useThreadSwipe(rowRef, onSwipe, canSettle, canSnooze)
-  const { offset, following, armed, direction: reveal } = swipe.view
   return (
     <li
-      ref={rowRef}
       data-thread-id={row.id}
-      className={`mail-row${unread ? ' unread' : ''}${selected ? ' selected' : ''}${swipe.enabled ? ' swipeable' : ''}`}
+      className={`mail-row${unread ? ' unread' : ''}${selected ? ' selected' : ''}`}
     >
-      {reveal && <SwipeReveal direction={reveal} armed={armed} />}
-      <div
-        className={`mail-row-surface${following ? ' following' : ''}`}
-        style={offset ? ({ '--swipe-offset': `${offset}px` } as CSSProperties) : undefined}
-      >
+      <div className="mail-row-surface">
         <button
           type="button"
           className="mail-row-main"
-          onClick={(event) => {
-            if (swipe.canOpen(event.detail > 0)) onOpen(row)
-          }}
-          onPointerDown={swipe.onPointerDown}
-          onPointerMove={swipe.onPointerMove}
-          onPointerUp={swipe.onPointerUp}
-          onPointerCancel={swipe.onPointerCancel}
-          onLostPointerCapture={swipe.onPointerCancel}
-          onKeyDown={swipe.onKeyDown}
-          aria-keyshortcuts={
-            onSwipe &&
-            [canSettle && SWIPE_SHORTCUTS.settle, canSnooze && SWIPE_SHORTCUTS.snooze]
-              .filter(Boolean)
-              .join(' ')
-          }
+          onClick={() => onOpen(row)}
           aria-current={selected ? 'true' : undefined}
           title={row.snippet || undefined}
         >
@@ -94,24 +69,24 @@ export function MailListRow({
           </span>
         </button>
         <div className="mail-row-actions">
-          {onSwipe && canSettle && (
+          {onTriageAction && canSettle && (
             <button
               type="button"
               className="mail-row-action"
-              onClick={() => void onSwipe('settle')}
+              onClick={() => onTriageAction('settle')}
               aria-label="Settle"
-              data-tooltip="Settle · Swipe right or Shift+→ on the conversation"
+              data-tooltip="Settle · E"
             >
               <Check size={14} aria-hidden="true" />
             </button>
           )}
-          {onSwipe && canSnooze && (
+          {onTriageAction && canSnooze && (
             <button
               type="button"
               className="mail-row-action"
-              onClick={() => void onSwipe('snooze')}
+              onClick={() => onTriageAction('snooze')}
               aria-label="Snooze conversation"
-              data-tooltip="Snooze · Swipe left or Shift+← on the conversation"
+              data-tooltip="Snooze · S"
             >
               <AlarmClock size={14} aria-hidden="true" />
             </button>
