@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ThreadSummary, TriageGroup } from '../../../shared/types'
 import type { MailSyncDelta, ThreadSynced } from '../../../shared/sync'
+import { cacheNow, isListCacheFresh } from '../lib/listCache'
 import { useInterval } from './useInterval'
 import { useReaction } from './useReaction'
 
@@ -17,11 +18,12 @@ type Request = { updates: RowTransform[]; depth: number }
 interface TriageLists {
   groups: Record<Group, GroupPage>
   failure: { error: unknown } | null
-  load: (group: Group, pageToken?: string) => void
-  refresh: () => void
+  load: (group: Group, pageToken?: string, countOnly?: boolean, quiet?: boolean) => void
+  refresh: (silent?: boolean) => void
   apply: (delta: MailSyncDelta) => void
   update: (transform: (rows: ThreadSummary[], group: Group) => ThreadSummary[]) => void
   move: (id: string, destination?: Group, row?: ThreadSummary) => void
+  reset: () => void
 }
 function empty(): GroupPage {
   return { rows: [], nextPageToken: null, loading: false }
@@ -57,9 +59,15 @@ export function useTriageLists(active: boolean): TriageLists {
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const requests = useRef<Partial<Record<Group, Request>>>({})
   const loadedDepth = useRef<Partial<Record<Group, number>>>({})
+  const loadedAt = useRef<Partial<Record<Group, number>>>({})
+  const pendingRefresh = useRef(false)
+  const settledRowsWanted = useRef(false)
+  const settledRowsLoaded = useRef(false)
 
-  function load(group: Group, pageToken?: string, countOnly = false): void {
+  function load(group: Group, pageToken?: string, countOnly = false, quiet = false): void {
     if (!active) return
+    if (group === 'Settled' && !countOnly) settledRowsWanted.current = true
+    if (group === 'Settled' && countOnly && settledRowsWanted.current) return
     if (pageToken && requests.current[group]) return
     const previousDepth = loadedDepth.current[group] ?? 0
     const request: Request = {
@@ -69,7 +77,7 @@ export function useTriageLists(active: boolean): TriageLists {
         : (requests.current[group]?.depth ?? Math.max(1, previousDepth))
     }
     requests.current[group] = request
-    setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: true } }))
+    if (!quiet) setGroups((prev) => ({ ...prev, [group]: { ...prev[group], loading: true } }))
     async function read(): Promise<void> {
       const incoming = new Map<string, ThreadSummary>()
       let token: string | null | undefined = pageToken
@@ -89,6 +97,8 @@ export function useTriageLists(active: boolean): TriageLists {
       } while (token !== null && depth < request.depth)
       delete requests.current[group]
       loadedDepth.current[group] = depth
+      loadedAt.current[group] = cacheNow()
+      if (group === 'Settled' && !countOnly) settledRowsLoaded.current = true
       const nextPageToken = token
       setGroups((prev) => {
         const merged = new Map((pageToken ? prev[group].rows : []).map((row) => [row.id, row]))
@@ -96,10 +106,9 @@ export function useTriageLists(active: boolean): TriageLists {
         return {
           ...prev,
           [group]: {
-            rows: request.updates.reduce(
-              (rows, transform) => transform(rows),
-              [...merged.values()]
-            ),
+            rows: countOnly
+              ? prev[group].rows
+              : request.updates.reduce((rows, transform) => transform(rows), [...merged.values()]),
             nextPageToken,
             total: total ?? prev[group].total,
             loading: false
@@ -115,12 +124,20 @@ export function useTriageLists(active: boolean): TriageLists {
     })
   }
 
-  function refresh(): void {
-    for (const group of GROUPS) load(group, undefined, group === 'Settled')
+  function refresh(silent = false): void {
+    if (!active) {
+      pendingRefresh.current = true
+      return
+    }
+    for (const group of GROUPS)
+      load(group, undefined, group === 'Settled' && !settledRowsWanted.current, silent)
   }
 
   function apply(delta: MailSyncDelta): void {
-    if (!active) return
+    if (!active) {
+      pendingRefresh.current = true
+      return
+    }
     const changed = new Map(delta.threads.map((row) => [row.id, row]))
     const deleted = new Set(delta.deletedThreadIds)
     for (const group of GROUPS) {
@@ -139,11 +156,33 @@ export function useTriageLists(active: boolean): TriageLists {
   }
 
   useReaction([active], () => {
-    if (active) refresh()
-    else {
+    if (!active) {
       requests.current = {}
-      loadedDepth.current = {}
-      setGroups(emptyGroups())
+      setGroups((prev) => {
+        let changed = false
+        const next = { ...prev }
+        for (const group of GROUPS) {
+          if (prev[group].loading) {
+            next[group] = { ...prev[group], loading: false }
+            changed = true
+          }
+        }
+        return changed ? next : prev
+      })
+      return
+    }
+    if (pendingRefresh.current) {
+      pendingRefresh.current = false
+      refresh(true)
+      return
+    }
+    for (const group of GROUPS) {
+      const at = loadedAt.current[group]
+      const countOnly = group === 'Settled' && !settledRowsWanted.current
+      const needsSettledRows =
+        group === 'Settled' && settledRowsWanted.current && !settledRowsLoaded.current
+      if (at === undefined || needsSettledRows) load(group, undefined, countOnly)
+      else if (!isListCacheFresh(at)) load(group, undefined, countOnly, true)
     }
   })
 
@@ -178,5 +217,16 @@ export function useTriageLists(active: boolean): TriageLists {
     })
   }
 
-  return { groups, failure, load, refresh, apply, update, move }
+  function reset(): void {
+    requests.current = {}
+    loadedDepth.current = {}
+    loadedAt.current = {}
+    pendingRefresh.current = false
+    settledRowsWanted.current = false
+    settledRowsLoaded.current = false
+    setGroups(emptyGroups())
+    setFailure(null)
+  }
+
+  return { groups, failure, load, refresh, apply, update, move, reset }
 }

@@ -5148,6 +5148,92 @@ try {
       await folders.waitFor({ state: 'hidden' })
     }
     assert(true, 'folder selection opens the destination and closes the menu', '')
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      const list = api.listFolder
+      window.__folderListCalls = []
+      api.listFolder = async (options = {}) => {
+        window.__folderListCalls.push({
+          folder: options.folder,
+          triageGroup: options.triageGroup,
+          pageToken: options.pageToken
+        })
+        const result = await list(options)
+        if (
+          window.__holdInboxRefresh &&
+          options.folder === 'inbox' &&
+          options.triageGroup === 'Open' &&
+          !options.pageToken
+        ) {
+          return new Promise((resolve) => {
+            window.__releaseInboxRefresh = () => resolve(result)
+          })
+        }
+        return result
+      }
+    })
+
+    await selectFolder(page, 'Starred')
+    await page.getByRole('complementary', { name: 'Starred', exact: true }).waitFor()
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+    })
+    await selectFolder(page, 'Inbox')
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    assert(
+      (await page.evaluate(() => window.__folderListCalls.length)) === 0,
+      'returning from Starred within the TTL reuses the inbox cache without listFolder calls',
+      `returning from Starred refetched: ${JSON.stringify(await page.evaluate(() => window.__folderListCalls))}`
+    )
+
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+    })
+    await selectFolder(page, 'All Mail')
+    await page.getByRole('complementary', { name: 'All Mail', exact: true }).waitFor()
+    await selectFolder(page, 'Inbox')
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    assert(
+      (await page.evaluate(() => window.__folderListCalls.length)) === 0,
+      'a cached folder round trip makes no listFolder calls in either direction',
+      `the cached folder round trip refetched: ${JSON.stringify(await page.evaluate(() => window.__folderListCalls))}`
+    )
+
+    await selectFolder(page, 'Starred')
+    await page.getByRole('complementary', { name: 'Starred', exact: true }).waitFor()
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+      window.__holdInboxRefresh = true
+      const { delta } = window.__deliverMail({ subject: 'Cache busted while away' })
+      window.__pushSync(delta)
+    })
+    await selectFolder(page, 'Inbox')
+    await page.waitForFunction(() => typeof window.__releaseInboxRefresh === 'function', undefined, {
+      timeout: 10000
+    })
+    assert(
+      await inbox.getByText('Launch checklist', { exact: true }).first().isVisible() &&
+        (await page.getByText('Loading…', { exact: true }).count()) === 0,
+      'the cached inbox paints immediately while its dirty first page refreshes silently',
+      'the dirty inbox blanked or showed a loading state while refreshing'
+    )
+    await page.evaluate(() => {
+      window.__holdInboxRefresh = false
+      window.__releaseInboxRefresh()
+    })
+    await inbox.getByText('Cache busted while away', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    const refreshCalls = await page.evaluate(() => window.__folderListCalls)
+    assert(
+      refreshCalls.some((call) => call.folder === 'inbox' && call.triageGroup === 'Open') &&
+        refreshCalls.some((call) => call.triageGroup && call.triageGroup !== 'Open'),
+      'a delta while away refreshes the Open page and triage groups silently',
+      `the away delta did not refresh both layers: ${JSON.stringify(refreshCalls)}`
+    )
     await snapshot(page, 'sidebar')
     return 'sidebar'
   })
@@ -6325,10 +6411,15 @@ try {
 
     const before = await rows.count()
     await page.evaluate(() => {
-      for (let n = 1; n <= 45; n++) window.__deliverMail({ subject: `Backlog mail ${n}` })
+      window.__backlogDelta = null
+      for (let n = 1; n <= 45; n++) {
+        const { delta } = window.__deliverMail({ subject: `Backlog mail ${n}` })
+        if (n === 1) window.__backlogDelta = delta
+      }
     })
     await selectFolder(page, 'Starred')
     await page.getByRole('complementary', { name: 'Starred' }).waitFor({ timeout: 10000 })
+    await page.evaluate(() => window.__pushSync(window.__backlogDelta))
     await selectFolder(page, 'Inbox')
     await page.waitForFunction(
       ({ selector, count }) => document.querySelectorAll(selector).length > count,

@@ -11,10 +11,11 @@ import type {
 } from '../../shared/types'
 import { EmailDetail } from './components/EmailDetail'
 import { applyMailDelta, listRowKey, mergeIncoming, viewLabelOf } from './lib/syncApply'
+import { cacheNow, isListCacheFresh } from './lib/listCache'
 import { hasGmailOperator, previewMatches, rerankByFuse } from './lib/search'
 import { FOLDER_CONFIG } from './lib/folderViews'
 import { leftSends } from './lib/pendingSend'
-import type { SyncResult } from '../../shared/sync'
+import type { MailSyncDelta, SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
 import { FolderMenu } from './components/FolderMenu'
@@ -102,6 +103,8 @@ function App(): React.JSX.Element {
   const [searchPageCache, setSearchPageCache] = useState(
     () => new Map<string, Map<string, ThreadPage>>()
   )
+  const firstPageCache = useRef(new Map<string, { page: ThreadPage; at: number }>())
+  const dirtyViews = useRef(new Set<string>())
   const [unfilteredByFolder, setUnfilteredByFolder] = useState(
     new Map<MailFolder, ThreadSummary[]>()
   )
@@ -149,6 +152,8 @@ function App(): React.JSX.Element {
   function storeFirstPage(page: ThreadPage, query: string): void {
     lastFetchedRef.current = { folder: activeFolder, labelId: activeLabel?.id ?? null, q: query }
     if (!query) {
+      firstPageCache.current.set(viewKey, { page, at: cacheNow() })
+      dirtyViews.current.delete(viewKey)
       if (!activeLabel)
         setUnfilteredByFolder((prev) => new Map(prev).set(activeFolder, page.threads))
       return
@@ -169,8 +174,13 @@ function App(): React.JSX.Element {
   const selectedKey = opened ? listRowKey(opened.row) : null
   function openCompose(): void {
     if (composing) return
+    invalidateDraftCache()
     closeEmail()
     setComposing(true)
+  }
+  function invalidateDraftCache(): void {
+    firstPageCache.current.delete('drafts')
+    dirtyViews.current.delete('drafts')
   }
   function closeEmail(): void {
     selectionRef.current = null
@@ -249,6 +259,7 @@ function App(): React.JSX.Element {
     const draftHere = draftsFolder || (activeFolder === 'all' && row.hasDraft === true)
     setSelectedIsDraft(draftHere)
     if (!draftHere) return
+    invalidateDraftCache()
     const draft = row.draftId ? { key: rowKey, id: row.draftId, threadId: row.id } : null
     selectedDraftRef.current = draft
     const stillSelected = (): boolean =>
@@ -314,6 +325,9 @@ function App(): React.JSX.Element {
     setActiveLabel(null)
     setLabels([])
     setSearchPageCache(new Map())
+    firstPageCache.current.clear()
+    dirtyViews.current.clear()
+    triage.reset()
     draftPruneTimers.cancelAll()
     setUnfilteredByFolder(new Map<MailFolder, ThreadSummary[]>())
     setPageToken(null)
@@ -363,6 +377,15 @@ function App(): React.JSX.Element {
   }
   function removeListRow(rowKey: string): void {
     setThreads((prev) => prev.filter((e) => listRowKey(e) !== rowKey))
+    const cached = firstPageCache.current.get(viewKey)
+    if (cached) {
+      const threads = cached.page.threads.filter((row) => listRowKey(row) !== rowKey)
+      if (threads.length !== cached.page.threads.length)
+        firstPageCache.current.set(viewKey, {
+          ...cached,
+          page: { ...cached.page, threads }
+        })
+    }
     if (selectionRef.current === rowKey) closeEmail()
   }
   function handleThreadRemoved(
@@ -372,6 +395,10 @@ function App(): React.JSX.Element {
   ): void {
     const row = source ?? selectionRows.find((row) => row.id === threadId)
     invalidatePageCursor()
+    if (activeFolder !== 'inbox') {
+      firstPageCache.current.delete('inbox')
+      dirtyViews.current.delete('inbox')
+    }
     removeListRow(listRowKey({ id: threadId }))
     if (activeFolder !== 'inbox' || isSearchActive || !row) return
     if (action === 'settle') {
@@ -379,6 +406,8 @@ function App(): React.JSX.Element {
     } else if (action === 'snooze') {
       triage.move(threadId, 'Snoozed', { ...row, inInbox: false, snoozedByMailsy: true })
     } else if (action === 'unsnooze') {
+      firstPageCache.current.delete('inbox')
+      dirtyViews.current.delete('inbox')
       const restored = { ...row, inInbox: true, snoozedByMailsy: false }
       triage.move(threadId)
       setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== threadId)])
@@ -479,6 +508,8 @@ function App(): React.JSX.Element {
       setError(null)
       setSearchPageCache(new Map())
       setUnfilteredByFolder(new Map())
+      firstPageCache.current.clear()
+      dirtyViews.current.clear()
       const current = threadActionContext.current
       if (
         current.showTriage ||
@@ -543,6 +574,15 @@ function App(): React.JSX.Element {
   ): void {
     setThreads((prev) => update(prev, committedQuery, viewKey))
     triage.update((rows) => update(rows, '', 'inbox'))
+    firstPageCache.current = new Map(
+      [...firstPageCache.current].map(([key, entry]) => [
+        key,
+        {
+          ...entry,
+          page: { ...entry.page, threads: update(entry.page.threads, '', key) }
+        }
+      ])
+    )
     setSearchPageCache((prev) => {
       const next = new Map<string, Map<string, ThreadPage>>()
       for (const [view, pages] of prev) {
@@ -596,6 +636,10 @@ function App(): React.JSX.Element {
     void handleSwipe(row, 'unsnooze')
   }
   function handleThreadStarChanged(threadId: string, starred: boolean): void {
+    if (starred) {
+      firstPageCache.current.delete('starred')
+      dirtyViews.current.delete('starred')
+    }
     if (
       !starred &&
       (activeFolder === 'starred' || committedQuery.trim().toLowerCase() === 'is:starred')
@@ -645,7 +689,9 @@ function App(): React.JSX.Element {
   })
   function handleLabelSelect(label: MailLabel): void {
     if (activeLabel?.id === label.id) return
+    if (activeFolder === 'drafts') invalidateDraftCache()
     replaceListRequest()
+    pendingSyncRef.current = null
     setActiveLabel(label)
     setActiveFolder('label')
     setSearchInput('')
@@ -680,6 +726,8 @@ function App(): React.JSX.Element {
           next.delete(`label:${label.id}`)
           return next
         })
+        firstPageCache.current.delete(`label:${label.id}`)
+        dirtyViews.current.delete(`label:${label.id}`)
         refreshLabels()
         if (activeLabel?.id === label.id) handleFolderSelect('inbox')
       })
@@ -687,6 +735,9 @@ function App(): React.JSX.Element {
   }
   function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
     refreshLabels()
+    const key = `label:${labelId}`
+    firstPageCache.current.delete(key)
+    dirtyViews.current.delete(key)
     if (activeLabel && !applied && activeLabel.id === labelId) {
       invalidatePageCursor()
       setThreads((prev) => prev.filter((row) => row.id !== threadId))
@@ -694,7 +745,9 @@ function App(): React.JSX.Element {
   }
   function handleFolderSelect(folder: MailFolder): void {
     if (folder === activeFolder && activeLabel === null) return
+    if (activeFolder === 'drafts') invalidateDraftCache()
     replaceListRequest()
+    pendingSyncRef.current = null
     setActiveFolder(folder)
     setActiveLabel(null)
     setSearchInput('')
@@ -975,15 +1028,55 @@ function App(): React.JSX.Element {
   useReaction([loadFirstPage], () => {
     firstPageLoaderRef.current = loadFirstPage
   })
+  function markCachedViewsDirty(result: MailSyncDelta): void {
+    if (result.threads.length === 0 && result.deletedThreadIds.length === 0) return
+    const changedIds = new Set([...result.threads.map((row) => row.id), ...result.deletedThreadIds])
+    for (const [key, entry] of firstPageCache.current) {
+      if (key === viewKey && !committedQuery) continue
+      if (result.deletedThreadIds.length > 0) {
+        dirtyViews.current.add(key)
+        continue
+      }
+      const label = key.startsWith('label:')
+        ? key.slice('label:'.length)
+        : viewLabelOf(key as MailFolder, null)
+      if (label === null) {
+        dirtyViews.current.add(key)
+        continue
+      }
+      if (
+        entry.page.threads.some((row) => changedIds.has(row.id)) ||
+        result.threads.some((row) => row.labelIds.includes(label))
+      ) {
+        dirtyViews.current.add(key)
+      }
+    }
+  }
+  function updateCachedFirstPage(result: MailSyncDelta, labelId: string): void {
+    const entry = firstPageCache.current.get(viewKey)
+    if (!entry) return
+    const rows = applyMailDelta(entry.page.threads, result, {
+      labelId,
+      isSearchActive: false,
+      sortByDate: activeFolder === 'inbox'
+    })
+    if (rows)
+      firstPageCache.current.set(viewKey, {
+        page: { ...entry.page, threads: rows },
+        at: cacheNow()
+      })
+  }
   function handleSyncResult(result: SyncResult): void {
     if (signedInRef.current !== true) return
     if (result.kind === 'reset') {
       triage.refresh()
+      for (const key of firstPageCache.current.keys()) dirtyViews.current.add(key)
       loadFirstPage('reset')
       return
     }
     if (result.threads.length > 0 || result.deletedThreadIds.length > 0) {
       triage.apply(result)
+      markCachedViewsDirty(result)
     }
     const viewLabel = viewLabelOf(activeFolder, activeLabel?.id ?? null)
     if (committedQuery) {
@@ -1048,6 +1141,7 @@ function App(): React.JSX.Element {
           sortByDate: activeFolder === 'inbox'
         }) ?? prev
     )
+    updateCachedFirstPage(delta, viewLabel)
   }
   useSubscription(signedIn === true, () =>
     window.api.onSyncResult((result) => syncResultHandlerRef.current(result))
@@ -1063,7 +1157,14 @@ function App(): React.JSX.Element {
     window.api
       .syncMail('button')
       .then((result) => {
-        if (refreshRequestRef.current === request) syncResultHandlerRef.current(result)
+        if (refreshRequestRef.current !== request) return
+        if (
+          result.kind === 'delta' &&
+          result.threads.length === 0 &&
+          result.deletedThreadIds.length === 0
+        )
+          loadFirstPage(committedQuery ? 'recheck' : 'sync')
+        syncResultHandlerRef.current(result)
       })
       .catch((e: unknown) => {
         if (refreshRequestRef.current === request) recordError(e)
@@ -1104,13 +1205,17 @@ function App(): React.JSX.Element {
   })
   useReaction([committedQuery, signedIn, activeFolder, activeLabel], () => {
     if (signedIn !== true) return
-    if (
-      lastFetchedRef.current &&
+    const cachedFirstPage = !isSearchActive ? firstPageCache.current.get(viewKey) : undefined
+    const fetchedCurrent =
+      lastFetchedRef.current !== null &&
       lastFetchedRef.current.folder === activeFolder &&
       lastFetchedRef.current.labelId === (activeLabel?.id ?? null) &&
-      lastFetchedRef.current.q === committedQuery &&
-      threads.length > 0
-    ) {
+      lastFetchedRef.current.q === committedQuery
+    const cacheFresh =
+      cachedFirstPage !== undefined &&
+      isListCacheFresh(cachedFirstPage.at) &&
+      !dirtyViews.current.has(viewKey)
+    if (fetchedCurrent && threads.length > 0 && (cachedFirstPage === undefined || cacheFresh)) {
       return
     }
     const cached = cachedSearchPage
@@ -1129,6 +1234,30 @@ function App(): React.JSX.Element {
         folder: activeFolder,
         labelId: activeLabel?.id ?? null,
         q: committedQuery
+      }
+      return
+    }
+    if (cachedFirstPage) {
+      if (selectionRef.current !== null) {
+        const row = cachedFirstPage.page.threads.find(
+          (thread) => listRowKey(thread) === selectionRef.current
+        )
+        if (row) setOpened({ row, query: committedQuery })
+        else closeEmail()
+      }
+      setThreads(cachedFirstPage.page.threads)
+      replaceListRequest()
+      setPageToken(cachedFirstPage.page.nextPageToken, 1)
+      setActiveSearching(false)
+      lastFetchedRef.current = {
+        folder: activeFolder,
+        labelId: activeLabel?.id ?? null,
+        q: committedQuery
+      }
+      if (dirtyViews.current.has(viewKey) || !isListCacheFresh(cachedFirstPage.at)) {
+        loadFirstPage('sync')
+      } else {
+        flushPendingSync()
       }
       return
     }
@@ -1312,7 +1441,7 @@ function App(): React.JSX.Element {
                   name="Open"
                   count={open.length}
                   partial={typeof nextPageToken === 'string'}
-                  loading={searching || loadingMore}
+                  loading={loadingMore || (searching && open.length === 0)}
                   loadingMore={loadingMore}
                   more={typeof nextPageToken === 'string' ? loadMore : undefined}
                 >
