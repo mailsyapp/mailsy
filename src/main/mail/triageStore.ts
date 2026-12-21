@@ -53,7 +53,8 @@ export async function getTriageState(gmail: GmailClient, session: symbol): Promi
             maxResults: 500,
             pageToken
           }),
-        session
+        session,
+        { method: 'threads.list', cost: 100, site: 'triageState:initialUnread' }
       )
       for (const thread of data.threads ?? []) {
         if (thread.id) initialUnread.push(thread.id)

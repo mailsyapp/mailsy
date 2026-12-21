@@ -56,7 +56,11 @@ function warmPeople(people: PeopleClient, source: ContactSuggestion['source']): 
   if (!warmups || warmups.session !== session) warmups = { session, promises: {} }
   const existing = warmups.promises[source]
   if (existing) return existing
-  const promise = withQuotaRetry(() => searchPeopleRequest(people, '', source, 1))
+  const promise = withQuotaRetry(() => searchPeopleRequest(people, '', source, 1), undefined, {
+    method: 'people.search',
+    cost: 1,
+    site: 'warmContactSearch'
+  })
     .then(() => sleep(WARMUP_SETTLE_MS))
     .catch((error) => {
       if (warmups?.session === session && warmups.promises[source] === promise) {
@@ -75,7 +79,11 @@ async function searchPeople(
 ): Promise<ContactSuggestion[]> {
   try {
     await warmPeople(people, source)
-    const response = await withQuotaRetry(() => searchPeopleRequest(people, query, source, 10))
+    const response = await withQuotaRetry(
+      () => searchPeopleRequest(people, query, source, 10),
+      undefined,
+      { method: 'people.search', cost: 1, site: 'searchContacts' }
+    )
     return personSuggestions(response.data, source)
   } catch (error) {
     warnOnce(`contact ${source} search failed`, error)

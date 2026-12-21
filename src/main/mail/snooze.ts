@@ -213,7 +213,8 @@ async function sweepSchedule(): Promise<number> {
             ? async () => {
                 const { data } = await withQuotaRetry(
                   () => gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' }),
-                  session
+                  session,
+                  { method: 'threads.get', cost: 20, site: 'snoozeWake' }
                 )
                 if (session !== getMailSession()) throw new Error('Mail session changed')
                 return (

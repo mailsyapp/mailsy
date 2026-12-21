@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { AlarmClock, Check, ChevronDown, Circle, Send } from 'lucide-react'
+import { useReaction } from '../hooks/useReaction'
 
 const GROUPS = {
   Open: { Icon: Circle, empty: 'No open conversations' },
@@ -15,7 +16,8 @@ export function TriageSection({
   children,
   more,
   loading,
-  loadingMore
+  loadingMore,
+  onExpand
 }: {
   name: keyof typeof GROUPS
   count: number
@@ -24,6 +26,7 @@ export function TriageSection({
   more?: () => void
   loading?: boolean
   loadingMore?: boolean
+  onExpand?: () => void
 }): React.JSX.Element {
   const id = useId()
   const [expanded, setExpanded] = useState(() => {
@@ -33,6 +36,9 @@ export function TriageSection({
     } catch {
       return false
     }
+  })
+  useReaction([expanded], () => {
+    if (expanded) onExpand?.()
   })
   const { Icon, empty } = GROUPS[name]
   return (

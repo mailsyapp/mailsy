@@ -77,6 +77,7 @@ export interface ListFolderOptions {
   folder?: MailFolder
   userLabelId?: string
   triageGroup?: TriageGroup
+  countOnly?: boolean
 }
 export interface ThreadPage {
   threads: ThreadSummary[]

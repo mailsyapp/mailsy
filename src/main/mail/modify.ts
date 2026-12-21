@@ -47,7 +47,8 @@ export async function modifyLabels(request: ModifyLabelsRequest): Promise<void> 
         request.kind === 'message'
           ? gmail.users.messages.modify({ userId: 'me', id: request.id, requestBody })
           : gmail.users.threads.modify({ userId: 'me', id: request.id, requestBody }),
-      session
+      session,
+      { method: 'labels.modify', cost: 10, site: 'modifyLabels' }
     )
   }
   if (triageMove === 'Settled') await recordTriageMove(request.id, triageMove, at, gmail, session)

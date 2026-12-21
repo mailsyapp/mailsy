@@ -1336,6 +1336,7 @@ function App(): React.JSX.Element {
                       }
                       loading={loading}
                       more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
+                      onExpand={name === 'Settled' ? () => triage.load('Settled') : undefined}
                     >
                       {rows.map((row) =>
                         renderMailRow(

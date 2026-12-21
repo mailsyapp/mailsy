@@ -28,14 +28,22 @@ function toLabel(label: gmail_v1.Schema$Label): MailLabel {
 
 export async function listLabels(): Promise<MailLabel[]> {
   const gmail: GmailClient = getGmailClient()
-  const list = await withQuotaRetry(() => gmail.users.labels.list({ userId: 'me' }))
+  const list = await withQuotaRetry(() => gmail.users.labels.list({ userId: 'me' }), undefined, {
+    method: 'labels.list',
+    cost: 1,
+    site: 'listLabels'
+  })
   return (list.data.labels ?? []).flatMap((label) =>
     label.id && label.name ? [toLabel(label)] : []
   )
 }
 
 async function listUserLabels(gmail: GmailClient): Promise<gmail_v1.Schema$Label[]> {
-  const list = await withQuotaRetry(() => gmail.users.labels.list({ userId: 'me' }))
+  const list = await withQuotaRetry(() => gmail.users.labels.list({ userId: 'me' }), undefined, {
+    method: 'labels.list',
+    cost: 1,
+    site: 'listUserLabels'
+  })
   return (list.data.labels ?? []).filter((label) => (label.type ?? 'user') !== 'system')
 }
 
@@ -59,8 +67,10 @@ export function createUserLabelByName(
   const pending = pendingCreates.get(key)
   if (pending) return pending
   const run = (async (): Promise<gmail_v1.Schema$Label> => {
-    const created = await withQuotaRetry(() =>
-      gmail.users.labels.create({ userId: 'me', requestBody: { name } })
+    const created = await withQuotaRetry(
+      () => gmail.users.labels.create({ userId: 'me', requestBody: { name } }),
+      undefined,
+      { method: 'labels.create', cost: 5, site: 'createUserLabel' }
     )
     if (!created.data.id) throw new Error('Gmail did not return an id for the created label')
     return created.data
@@ -102,8 +112,16 @@ export async function createUserLabel(name: string): Promise<MailLabel> {
 export async function deleteUserLabel(id: string): Promise<string> {
   if (!id.trim()) throw new Error('Label ID is required')
   const gmail: GmailClient = getGmailClient()
-  const label = await withQuotaRetry(() => gmail.users.labels.get({ userId: 'me', id }))
+  const label = await withQuotaRetry(
+    () => gmail.users.labels.get({ userId: 'me', id }),
+    undefined,
+    { method: 'labels.get', cost: 1, site: 'deleteUserLabel:get' }
+  )
   if (label.data.type === 'system') throw new Error('System labels cannot be deleted')
-  await withQuotaRetry(() => gmail.users.labels.delete({ userId: 'me', id }))
+  await withQuotaRetry(() => gmail.users.labels.delete({ userId: 'me', id }), undefined, {
+    method: 'labels.delete',
+    cost: 5,
+    site: 'deleteUserLabel'
+  })
   return label.data.name ?? ''
 }

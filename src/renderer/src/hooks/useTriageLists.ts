@@ -58,7 +58,7 @@ export function useTriageLists(active: boolean): TriageLists {
   const requests = useRef<Partial<Record<Group, Request>>>({})
   const loadedDepth = useRef<Partial<Record<Group, number>>>({})
 
-  function load(group: Group, pageToken?: string): void {
+  function load(group: Group, pageToken?: string, countOnly = false): void {
     if (!active) return
     if (pageToken && requests.current[group]) return
     const previousDepth = loadedDepth.current[group] ?? 0
@@ -76,7 +76,11 @@ export function useTriageLists(active: boolean): TriageLists {
       let depth = pageToken ? previousDepth : 0
       let total: number | undefined
       do {
-        const page = await window.api.listFolder({ triageGroup: group, pageToken: token })
+        const page = await window.api.listFolder({
+          triageGroup: group,
+          pageToken: token,
+          ...(countOnly ? { countOnly: true } : {})
+        })
         if (requests.current[group] !== request) return
         if (page.total !== undefined) total = page.total
         for (const row of page.threads) incoming.set(row.id, row)
@@ -112,7 +116,7 @@ export function useTriageLists(active: boolean): TriageLists {
   }
 
   function refresh(): void {
-    for (const group of GROUPS) load(group)
+    for (const group of GROUPS) load(group, undefined, group === 'Settled')
   }
 
   function apply(delta: MailSyncDelta): void {
