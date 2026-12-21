@@ -390,7 +390,7 @@ async function switchDuringPagination(page) {
 
   for (const [index, name, lastSubject] of [[0, 'Drafts', 'Later draft 30'], [2, 'Receipts', 'Label paging 35']]) {
     await selectFolder(page, 'Inbox')
-    await inbox.getByRole('listitem').nth(29).waitFor({ timeout: 5000 })
+    await inbox.getByRole('button', { name: 'Load more', exact: true }).waitFor({ timeout: 5000 })
     await startOrObserveLoadMore(page, inbox, index + 1)
 
     await selectFolder(page, name)
@@ -4179,6 +4179,12 @@ try {
     const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
     const toggle = inbox.getByRole('button', { name: 'Toggle Open', exact: true })
     const settledToggle = inbox.getByRole('button', { name: 'Toggle Settled', exact: true })
+    const toggleFor = (name) =>
+      inbox.getByRole('button', { name: `Toggle ${name}`, exact: true })
+    const expand = async (name) => {
+      const button = toggleFor(name)
+      if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+    }
     const target = thread('Open', 'Launch checklist')
     if (!EXECUTABLE) {
       const reader = page.getByRole('region', { name: 'Email content' })
@@ -4186,10 +4192,33 @@ try {
       const next = 'Next reader conversation'
       const firstHeading = reader.getByRole('heading', { name: first, exact: true })
       await firstHeading.waitFor()
-      assert(await settledToggle.getAttribute('aria-expanded') === 'false' &&
-        (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) === 'Toggle Settled',
-        'Settled is last and starts collapsed; the first Open conversation is already selected',
-        'incorrect initial section order, collapse or selection')
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('.triage-section-toggle small')]
+          .slice(1)
+          .every((count) => Number(count.textContent.replace(/\D/g, '')) > 0)
+      )
+      const closed = await Promise.all(
+        ['Waiting', 'Snoozed', 'Settled'].map(async (name) => ({
+          name,
+          expanded: await toggleFor(name).getAttribute('aria-expanded'),
+          count: await toggleFor(name).locator('small').textContent(),
+          rows: await group(name).getByRole('listitem').count()
+        }))
+      )
+      assert(
+        (await toggle.getAttribute('aria-expanded')) === 'true' &&
+          closed.every(
+            ({ expanded, count, rows }) =>
+              expanded === 'false' && Number((count ?? '').replace(/\D/g, '')) > 0 && rows === 0
+          ) &&
+          (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) ===
+            'Toggle Settled',
+        'Open is expanded while Waiting, Snoozed, and Settled start collapsed with their counts and no rows; the first Open conversation is already selected',
+        `incorrect initial section state: ${JSON.stringify({
+          open: await toggle.getAttribute('aria-expanded'),
+          closed
+        })}`
+      )
       assert(await page.evaluate(() => window.__mods.length === 0),
         'startup selects Open mail after two empty pages without marking it read',
         'startup selection wrote to Gmail')
@@ -4701,6 +4730,7 @@ try {
       await snapshot(page, 'v9-snooze-commit')
       await page.mouse.up()
       await reader.getByRole('heading', { name: 'All caught up' }).waitFor()
+      await expand('Snoozed')
       await thread('Snoozed', next).waitFor()
       assert(await page.evaluate(([id, at]) => window.__snoozeSchedule.get(id) === at,
         [nextId, Date.parse(pickedAt)]),
@@ -4709,13 +4739,19 @@ try {
       await snapshot(page, 'v4-caught-up')
       assert(true, 'the reader supports the 190px frozen snooze menu, body wheel and keyboard snooze, cancel, and a caught-up state', '')
       await settledToggle.click()
+      await thread('Settled', 'Launch checklist').waitFor()
+      assert(await settledToggle.getAttribute('aria-expanded') === 'true',
+        'Settled expands on demand', 'Settled did not expand')
       await page.reload({ waitUntil: 'domcontentloaded' })
       await page.setViewportSize({ width: 1440, height: 1240 })
-      assert(await settledToggle.getAttribute('aria-expanded') === 'true',
-        'Settled remembers an explicit expansion across launches', 'the Settled expansion was not saved')
-    } else if (await settledToggle.getAttribute('aria-expanded') !== 'true') {
-      await settledToggle.click()
+      const reset = await Promise.all(
+        ['Waiting', 'Snoozed', 'Settled'].map((name) => toggleFor(name).getAttribute('aria-expanded'))
+      )
+      assert(reset.every((expanded) => expanded === 'false'),
+        'section expansion is presentation state and resets to the Open-only default on app start',
+        `an expansion survived the reload: ${JSON.stringify(reset)}`)
     }
+    for (const name of ['Settled', 'Waiting', 'Snoozed']) await expand(name)
     if (!EXECUTABLE) {
       for (const [name, subject] of [
         ['Open', 'Historical unread inbox'],

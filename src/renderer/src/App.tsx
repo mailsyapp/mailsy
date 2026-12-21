@@ -400,17 +400,21 @@ function App(): React.JSX.Element {
       dirtyViews.current.delete('inbox')
     }
     removeListRow(listRowKey({ id: threadId }))
+    if (action === 'unsnooze') {
+      firstPageCache.current.delete('inbox')
+      dirtyViews.current.delete('inbox')
+      triage.move(threadId)
+      if (activeFolder === 'inbox' && !isSearchActive && row) {
+        const restored = { ...row, inInbox: true, snoozedByMailsy: false }
+        setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== threadId)])
+      }
+      return
+    }
     if (activeFolder !== 'inbox' || isSearchActive || !row) return
     if (action === 'settle') {
       triage.move(threadId, 'Settled', { ...row, inInbox: false, snoozedByMailsy: false })
     } else if (action === 'snooze') {
       triage.move(threadId, 'Snoozed', { ...row, inInbox: false, snoozedByMailsy: true })
-    } else if (action === 'unsnooze') {
-      firstPageCache.current.delete('inbox')
-      dirtyViews.current.delete('inbox')
-      const restored = { ...row, inInbox: true, snoozedByMailsy: false }
-      triage.move(threadId)
-      setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== threadId)])
     } else {
       triage.move(threadId)
     }
