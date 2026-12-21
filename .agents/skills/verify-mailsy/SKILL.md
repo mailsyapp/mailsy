@@ -22,6 +22,18 @@ All paths below are relative to the skill directory `.agents/skills/verify-mails
 - Feature map: `features/` (the maintained verification source — read it before driving)
 - Evidence: `artifacts/<run-id>/` (survives cleanup; never delete; gitignored — evidence lives on the machine, not in git)
 
+## Trying it by hand in a browser
+
+To click around the real renderer with the fixture mailbox (no Google account, no Playwright), start the scaffold server with the mock injected into the page:
+
+```bash
+VERIFY_MAILSY_MOCK=1 VERIFY_MAILSY_PORT=4317 .agents/skills/verify-mailsy/scripts/serve.sh start
+# open http://127.0.0.1:4317/ — signed in, showing the seed mailbox
+.agents/skills/verify-mailsy/scripts/serve.sh stop
+```
+
+`VERIFY_MAILSY_MOCK=1` makes the scaffold config prepend an import of `fixtures/api-mock.js` to the app entry, so the mock runs before the app reads `window.api`. Without it, `serve.sh` serves the page with no `window.api`, which is only useful for `drive.mjs`, since the driver injects the mock itself. All state is in memory, so reloading the page resets the mailbox.
+
 ## Launch
 
 Each run gets an ID and an isolated server. Do not reuse another run's port or PID file, and never drive an instance you did not start.
