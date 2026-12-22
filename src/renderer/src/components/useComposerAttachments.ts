@@ -98,40 +98,32 @@ export function useComposerAttachments(
         refs.map(async (ref) => {
           try {
             const data = await window.api.getAttachment(messageId, ref.attachmentId)
-            return {
-              ref,
-              attachment: { filename: ref.filename, size: ref.size, data },
-              failed: null
-            }
+            return { ref, attachment: { filename: ref.filename, size: ref.size, data } }
           } catch {
-            return { ref, attachment: null, failed: ref }
+            return { ref, attachment: null }
           }
         })
       )
       if (!isAlive()) return
+      const attempted = new Set<string>()
+      const resolved = new Set<string>()
+      const loaded: ComposeAttachment[] = []
+      const failedRefs: MessageAttachmentRef[] = []
       for (const result of results) {
-        result.ref =
+        const ref =
           aliasesRef.current.get(`${messageId}~${result.ref.attachmentId}`)?.ref ?? result.ref
-        if (result.failed) result.failed = result.ref
+        attempted.add(ref.attachmentId)
+        if (result.attachment) {
+          loaded.push(result.attachment)
+          resolved.add(ref.attachmentId)
+        } else failedRefs.push(ref)
       }
-      replaceAttachments([
-        ...attachmentsRef.current,
-        ...results.flatMap((result) => (result.attachment ? [result.attachment] : []))
-      ])
+      replaceAttachments([...attachmentsRef.current, ...loaded])
       setFailed((prev) => [
-        ...prev.filter(
-          (ref) => !results.some((attempt) => attempt.ref.attachmentId === ref.attachmentId)
-        ),
-        ...results.flatMap((result) => (result.failed ? [result.failed] : []))
+        ...prev.filter((ref) => !attempted.has(ref.attachmentId)),
+        ...failedRefs
       ])
-      setUnresolved((prev) =>
-        prev.filter(
-          (ref) =>
-            !results.some(
-              (result) => result.attachment && result.ref.attachmentId === ref.attachmentId
-            )
-        )
-      )
+      setUnresolved((prev) => prev.filter((ref) => !resolved.has(ref.attachmentId)))
       setError(null)
       setLoading(false)
     },

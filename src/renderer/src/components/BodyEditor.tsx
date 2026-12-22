@@ -428,9 +428,17 @@ export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function
     editor.toggleAttribute('data-empty', isVisuallyEmpty(editor))
     onChange(readContent(editor), 'prefill')
   })
-  useImperativeHandle(
-    ref,
-    () => ({
+  useImperativeHandle(ref, () => {
+    const changeLink = (mutate: (editor: HTMLDivElement) => void): void => {
+      const editor = editorRef.current
+      if (!editor) return
+      history.record(editor, null, linkRangeRef.current)
+      mutate(editor)
+      linkRangeRef.current = null
+      reportNow(editor, onChangeRef.current)
+      reportFormatState(editor, onFormatStateRef.current)
+    }
+    return {
       insertImages: async (files: File[]) => {
         const editor = editorRef.current
         if (!editor) return
@@ -479,33 +487,17 @@ export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function
         linkRangeRef.current = range ? range.cloneRange() : null
         return readLinkSelection(editor, linkRangeRef.current)
       },
-      applyLink: (href: string, text: string) => {
-        const editor = editorRef.current
-        if (!editor) return
-        history.record(editor, null, linkRangeRef.current)
-        applyLink(editor, linkRangeRef.current, href, text)
-        linkRangeRef.current = null
-        reportNow(editor, onChangeRef.current)
-        reportFormatState(editor, onFormatStateRef.current)
-      },
-      removeLink: () => {
-        const editor = editorRef.current
-        if (!editor) return
-        history.record(editor, null, linkRangeRef.current)
-        removeLink(editor, linkRangeRef.current)
-        linkRangeRef.current = null
-        reportNow(editor, onChangeRef.current)
-        reportFormatState(editor, onFormatStateRef.current)
-      },
+      applyLink: (href: string, text: string) =>
+        changeLink((editor) => applyLink(editor, linkRangeRef.current, href, text)),
+      removeLink: () => changeLink((editor) => removeLink(editor, linkRangeRef.current)),
       cancelLink: () => {
         const editor = editorRef.current
         if (!editor) return
         restoreRange(editor, linkRangeRef.current)
         linkRangeRef.current = null
       }
-    }),
-    [history, onChangeRef, onFormatStateRef]
-  )
+    }
+  }, [history, onChangeRef, onFormatStateRef])
   async function handleDrop(event: React.DragEvent<HTMLDivElement>): Promise<void> {
     if (event.dataTransfer.types.includes('Files')) event.preventDefault()
     event.stopPropagation()
