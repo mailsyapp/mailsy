@@ -122,7 +122,7 @@ function App(): React.JSX.Element {
   const pageRequestRef = useRef<number | null>(null)
   const searchingRef = useRef(false)
   const pendingSyncRef = useRef<QuietFold | null>(null)
-  const firstPageLoaderRef = useRef<((mode: FirstPageMode) => void) | null>(null)
+  const firstPageLoaderRef = useLatest(loadFirstPage)
   const signedInRef = useLatest(signedIn)
   const nextPageTokenRef = useRef<string | null | undefined>(undefined)
   const loadedPagesRef = useRef(0)
@@ -193,9 +193,12 @@ function App(): React.JSX.Element {
     closeEmail()
     setComposing(true)
   }
+  function invalidateViews(key: string): void {
+    firstPageCache.current.delete(key)
+    dirtyViews.current.delete(key)
+  }
   function invalidateDraftCache(): void {
-    firstPageCache.current.delete('drafts')
-    dirtyViews.current.delete('drafts')
+    invalidateViews('drafts')
   }
   function closeEmail(): void {
     selectionRef.current = null
@@ -434,17 +437,14 @@ function App(): React.JSX.Element {
     const row = source ?? selectionRows.find((row) => row.id === threadId)
     invalidatePageCursor()
     if (activeFolder !== 'inbox') {
-      firstPageCache.current.delete('inbox')
-      dirtyViews.current.delete('inbox')
+      invalidateViews('inbox')
     }
     if (action === 'restore') {
-      firstPageCache.current.delete('all')
-      dirtyViews.current.delete('all')
+      invalidateViews('all')
     }
     removeListRow(listRowKey({ id: threadId }))
     if (action === 'unsnooze') {
-      firstPageCache.current.delete('inbox')
-      dirtyViews.current.delete('inbox')
+      invalidateViews('inbox')
       triage.move(threadId)
       if (activeFolder === 'inbox' && !isSearchActive && row) {
         const restored = { ...row, inInbox: true, snoozedByMailsy: false }
@@ -675,8 +675,7 @@ function App(): React.JSX.Element {
         if (session.aborted) return
         const restored = { ...last.row, inInbox: true, snoozedByMailsy: false }
         triage.move(last.row.id)
-        firstPageCache.current.delete('inbox')
-        dirtyViews.current.delete('inbox')
+        invalidateViews('inbox')
         if (activeFolder === 'inbox' && !isSearchActive) {
           setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== last.row.id)])
           handleSelect(restored)
@@ -701,8 +700,7 @@ function App(): React.JSX.Element {
         if (activeFolder === 'inbox' && !isSearchActive)
           setThreads((prev) => [restored, ...prev.filter((entry) => entry.id !== last.row.id)])
       }
-      firstPageCache.current.delete('inbox')
-      dirtyViews.current.delete('inbox')
+      invalidateViews('inbox')
       if (activeFolder === 'inbox' && !isSearchActive) handleSelect(restored)
     } catch (error) {
       if (!session.aborted) recordError(error)
@@ -826,16 +824,18 @@ function App(): React.JSX.Element {
       target.closest('button, a, summary, label, [role="button"], [role="link"]')
     )
       return
-    if (helpKey) {
+    const claim = (): void => {
       event.preventDefault()
       event.stopPropagation()
+    }
+    if (helpKey) {
+      claim()
       setShortcutsOpen(true)
       return
     }
     if (event.key === 'j' || event.key === 'k') {
       if (visibleRows.length === 0) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       const current = selectedThread
         ? visibleRows.findIndex((row) => listRowKey(row) === listRowKey(selectedThread))
         : -1
@@ -853,57 +853,49 @@ function App(): React.JSX.Element {
     if (event.key === 'Enter' || event.key === 'o') {
       const row = selectedThread ?? visibleRows[0]
       if (!row) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       handleSelect(row)
       return
     }
     if (event.key === 'e') {
       if (!selectedThread || !canSettleSelected) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       void handleThreadAction(selectedThread, 'settle', undefined, true)
       return
     }
     if (event.key === 's' || event.key === 'b') {
       if (!selectedThread || !canSnoozeSelected) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       void handleThreadAction(selectedThread, 'snooze', undefined, true)
       return
     }
     if (event.key === 'z') {
       if (!lastTriageAction.current) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       void undoLastTriage()
       return
     }
     if (markUnreadKey) {
       if (!selectedThread || selectedIsDraft || selectedThread.unreadCount > 0) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       void markSelectedUnread()
       return
     }
     if (deleteKey) {
       if (!selectedThread) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       trashSelected()
       return
     }
     if (restoreKey) {
       if (!selectedThread || selectedFolder !== 'trash') return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       restoreSelected()
       return
     }
     if (event.key === 'r' || event.key === 'a' || event.key === 'f') {
       if (!selectedThread) return
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       if (selectedIsDraft) {
         if (event.key === 'r') focusDraftEditor()
         return
@@ -912,8 +904,7 @@ function App(): React.JSX.Element {
       return
     }
     if (event.key === 'c') {
-      event.preventDefault()
-      event.stopPropagation()
+      claim()
       openCompose()
     }
   })
@@ -952,8 +943,7 @@ function App(): React.JSX.Element {
   }
   function handleThreadStarChanged(threadId: string, starred: boolean): void {
     if (starred) {
-      firstPageCache.current.delete('starred')
-      dirtyViews.current.delete('starred')
+      invalidateViews('starred')
     }
     if (
       !starred &&
@@ -1002,13 +992,12 @@ function App(): React.JSX.Element {
     if (signedIn !== true) return
     refreshLabels()
   })
-  function handleLabelSelect(label: MailLabel): void {
-    if (activeLabel?.id === label.id) return
+  function showView(folder: MailFolder, label: MailLabel | null): void {
     if (activeFolder === 'drafts') invalidateDraftCache()
     replaceListRequest()
     pendingSyncRef.current = null
+    setActiveFolder(folder)
     setActiveLabel(label)
-    setActiveFolder('label')
     setSearchInput('')
     setCommittedQuery('')
     closeEmail()
@@ -1017,6 +1006,10 @@ function App(): React.JSX.Element {
     setPageToken(undefined)
     setActiveSearching(false)
     lastFetchedRef.current = null
+  }
+  function handleLabelSelect(label: MailLabel): void {
+    if (activeLabel?.id === label.id) return
+    showView('label', label)
   }
   function handleCreateLabel(name: string): void {
     window.api
@@ -1041,8 +1034,7 @@ function App(): React.JSX.Element {
           next.delete(`label:${label.id}`)
           return next
         })
-        firstPageCache.current.delete(`label:${label.id}`)
-        dirtyViews.current.delete(`label:${label.id}`)
+        invalidateViews(`label:${label.id}`)
         refreshLabels()
         if (activeLabel?.id === label.id) handleFolderSelect('inbox')
       })
@@ -1051,8 +1043,7 @@ function App(): React.JSX.Element {
   function handleThreadLabelChanged(threadId: string, labelId: string, applied: boolean): void {
     refreshLabels()
     const key = `label:${labelId}`
-    firstPageCache.current.delete(key)
-    dirtyViews.current.delete(key)
+    invalidateViews(key)
     if (activeLabel && !applied && activeLabel.id === labelId) {
       invalidatePageCursor()
       setThreads((prev) => prev.filter((row) => row.id !== threadId))
@@ -1060,25 +1051,22 @@ function App(): React.JSX.Element {
   }
   function handleFolderSelect(folder: MailFolder): void {
     if (folder === activeFolder && activeLabel === null) return
-    if (activeFolder === 'drafts') invalidateDraftCache()
-    replaceListRequest()
-    pendingSyncRef.current = null
-    setActiveFolder(folder)
-    setActiveLabel(null)
-    setSearchInput('')
-    setCommittedQuery('')
-    closeEmail()
-    setError(null)
-    setThreads([])
-    setPageToken(undefined)
-    setActiveSearching(false)
-    lastFetchedRef.current = null
+    showView(folder, null)
   }
   function flushPendingSync(): void {
     const pending = pendingSyncRef.current
     if (!pending || searchingRef.current || pageRequestRef.current !== null) return
     pendingSyncRef.current = null
     if (signedInRef.current === true) firstPageLoaderRef.current?.(pending)
+  }
+  function listOptions(): ListFolderOptions {
+    return {
+      maxResults: committedQuery ? SEARCH_PAGE_SIZE : LIST_PAGE_SIZE,
+      folder: activeFolder,
+      ...(activeFolder === 'inbox' && !committedQuery ? { triageGroup: 'Open' } : {}),
+      ...(activeLabel ? { userLabelId: activeLabel.id } : {}),
+      ...(committedQuery ? { q: committedQuery } : {})
+    }
   }
   function loadMore(): void {
     const continuation = nextPageTokenRef.current
@@ -1100,13 +1088,9 @@ function App(): React.JSX.Element {
           let page: ThreadPage
           try {
             page = await window.api.listFolder({
-              maxResults: committedQuery ? SEARCH_PAGE_SIZE : LIST_PAGE_SIZE,
               pageToken,
               ...(skipRowIds ? { skipRowIds } : {}),
-              folder: activeFolder,
-              ...(activeFolder === 'inbox' && !committedQuery ? { triageGroup: 'Open' } : {}),
-              ...(activeLabel ? { userLabelId: activeLabel.id } : {}),
-              ...(committedQuery ? { q: committedQuery } : {})
+              ...listOptions()
             })
           } catch (e) {
             if (requestIdRef.current !== requestId) return
@@ -1198,13 +1182,7 @@ function App(): React.JSX.Element {
     if (!quiet) setError(null)
     if (mode === 'load') closeEmail()
     const invalidCursor = invalidCursorRef.current
-    const options: ListFolderOptions = {
-      maxResults: committedQuery ? SEARCH_PAGE_SIZE : LIST_PAGE_SIZE,
-      folder: activeFolder,
-      ...(activeFolder === 'inbox' && !committedQuery ? { triageGroup: 'Open' } : {}),
-      ...(activeLabel ? { userLabelId: activeLabel.id } : {}),
-      ...(committedQuery ? { q: committedQuery } : {})
-    }
+    const options = listOptions()
     const reconcileSearch = committedQuery !== '' && (mode === 'recheck' || mode === 'reset')
     const recheckDepth =
       mode === 'recheck' ||
@@ -1340,9 +1318,6 @@ function App(): React.JSX.Element {
     handleSelect(row)
   }
   const syncResultHandlerRef = useLatest(handleSyncResult)
-  useReaction([loadFirstPage], () => {
-    firstPageLoaderRef.current = loadFirstPage
-  })
   function markCachedViewsDirty(result: MailSyncDelta): void {
     if (result.threads.length === 0 && result.deletedThreadIds.length === 0) return
     const changedIds = new Set([...result.threads.map((row) => row.id), ...result.deletedThreadIds])
@@ -1533,50 +1508,27 @@ function App(): React.JSX.Element {
     if (fetchedCurrent && threads.length > 0 && (cachedFirstPage === undefined || cacheFresh)) {
       return
     }
-    const cached = cachedSearchPage
-    if (cached) {
-      if (selectionRef.current !== null) {
-        const row = cached.threads.find((thread) => listRowKey(thread) === selectionRef.current)
-        if (row) setOpened({ row, query: committedQuery })
-        else closeEmail()
-      }
-      setThreads(cached.threads)
-      replaceListRequest()
-      setPageToken(cached.nextPageToken, 1)
-      setActiveSearching(false)
-      flushPendingSync()
-      lastFetchedRef.current = {
-        folder: activeFolder,
-        labelId: activeLabel?.id ?? null,
-        q: committedQuery
-      }
+    const cachedPage = cachedSearchPage ?? cachedFirstPage?.page
+    if (!cachedPage) {
+      loadFirstPage('load')
       return
     }
-    if (cachedFirstPage) {
-      if (selectionRef.current !== null) {
-        const row = cachedFirstPage.page.threads.find(
-          (thread) => listRowKey(thread) === selectionRef.current
-        )
-        if (row) setOpened({ row, query: committedQuery })
-        else closeEmail()
-      }
-      setThreads(cachedFirstPage.page.threads)
-      replaceListRequest()
-      setPageToken(cachedFirstPage.page.nextPageToken, 1)
-      setActiveSearching(false)
-      lastFetchedRef.current = {
-        folder: activeFolder,
-        labelId: activeLabel?.id ?? null,
-        q: committedQuery
-      }
-      if (dirtyViews.current.has(viewKey) || !isListCacheFresh(cachedFirstPage.at)) {
-        loadFirstPage('sync')
-      } else {
-        flushPendingSync()
-      }
-      return
+    if (selectionRef.current !== null) {
+      const row = cachedPage.threads.find((thread) => listRowKey(thread) === selectionRef.current)
+      if (row) setOpened({ row, query: committedQuery })
+      else closeEmail()
     }
-    loadFirstPage('load')
+    setThreads(cachedPage.threads)
+    replaceListRequest()
+    setPageToken(cachedPage.nextPageToken, 1)
+    setActiveSearching(false)
+    lastFetchedRef.current = {
+      folder: activeFolder,
+      labelId: activeLabel?.id ?? null,
+      q: committedQuery
+    }
+    if (cachedFirstPage && !cacheFresh) loadFirstPage('sync')
+    else flushPendingSync()
   })
   useOnMount((isMounted) => {
     window.api
