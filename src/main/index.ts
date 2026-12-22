@@ -2,13 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import {
-  signIn,
-  signOut,
-  isSignedIn,
-  saveOAuthCredentials,
-  getOAuthCredentialsStatus
-} from './auth'
+import { signIn, signOut, isSignedIn, saveOAuthCredentials } from './auth'
 import { pickAttachments, saveAttachmentFile } from './attachments'
 import { searchContacts, warmContactSearch } from './contacts'
 import { installApplicationMenu } from './editMenu'
@@ -28,7 +22,6 @@ import {
   restoreThread,
   saveDraft,
   sendDraft,
-  sendEmail,
   snoozeThread,
   syncMail,
   sweepDueSnoozed
@@ -37,7 +30,6 @@ import type {
   ListFolderOptions,
   ModifyLabelsRequest,
   SaveDraftRequest,
-  SendEmailRequest,
   SendDraftRequest
 } from '../shared/types'
 import type { SyncReason } from '../shared/sync'
@@ -80,7 +72,6 @@ app.whenReady().then(() => {
     warmContactSearch()
   })
   ipcMain.handle('auth:save-credentials', (_e, creds) => saveOAuthCredentials(creds))
-  ipcMain.handle('auth:credentials-status', () => getOAuthCredentialsStatus())
   ipcMain.handle('auth:is-signed-in', () => isSignedIn())
   ipcMain.handle('auth:sign-out', () => signOut())
   ipcMain.handle('gmail:list', (_event, options?: ListFolderOptions) => fetchFolder(options))
@@ -88,7 +79,6 @@ app.whenReady().then(() => {
   ipcMain.handle('gmail:thread', (_event, threadId: string) => fetchThread(threadId))
   ipcMain.handle('contacts:search', (_event, query: unknown) => searchContacts(query))
   ipcMain.handle('gmail:sync', (_event, reason: SyncReason) => syncMail(reason))
-  ipcMain.handle('gmail:send', (_event, request: SendEmailRequest) => sendEmail(request))
   ipcMain.handle('gmail:send-draft', (_event, request: SendDraftRequest) => sendDraft(request))
   ipcMain.handle('gmail:save-draft', (_event, request: SaveDraftRequest) => saveDraft(request))
   ipcMain.handle('gmail:discard-draft', (_event, draftId: string) => discardDraft(draftId))

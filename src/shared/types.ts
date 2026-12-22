@@ -2,10 +2,6 @@ export interface OAuthCredentials {
   clientId: string
   clientSecret: string
 }
-export interface OAuthCredentialsStatus {
-  configured: boolean
-  source: 'built-in' | 'stored' | null
-}
 export interface EmailSummary {
   id: string
   threadId: string

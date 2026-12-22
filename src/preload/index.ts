@@ -8,11 +8,9 @@ import type {
   MailLabel,
   ModifyLabelsRequest,
   OAuthCredentials,
-  OAuthCredentialsStatus,
   SaveDraftRequest,
   SaveDraftResult,
   SendDraftRequest,
-  SendEmailRequest,
   ThreadPage
 } from '../shared/types'
 import type { SyncReason, SyncResult } from '../shared/sync'
@@ -21,8 +19,6 @@ const api = {
   signIn: (): Promise<void> => ipcRenderer.invoke('auth:sign-in'),
   saveOAuthCredentials: (creds: OAuthCredentials): Promise<void> =>
     ipcRenderer.invoke('auth:save-credentials', creds),
-  getOAuthCredentialsStatus: (): Promise<OAuthCredentialsStatus> =>
-    ipcRenderer.invoke('auth:credentials-status'),
   isSignedIn: (): Promise<boolean> => ipcRenderer.invoke('auth:is-signed-in'),
   signOut: (): Promise<void> => ipcRenderer.invoke('auth:sign-out'),
   listFolder: (options?: ListFolderOptions): Promise<ThreadPage> =>
@@ -42,8 +38,6 @@ const api = {
     ipcRenderer.invoke('gmail:thread', threadId),
   searchContacts: (query: string): Promise<ContactSuggestion[]> =>
     ipcRenderer.invoke('contacts:search', query),
-  sendEmail: (request: SendEmailRequest): Promise<void> =>
-    ipcRenderer.invoke('gmail:send', request),
   sendDraft: (request: SendDraftRequest): Promise<void> =>
     ipcRenderer.invoke('gmail:send-draft', request),
   saveDraft: (request: SaveDraftRequest): Promise<SaveDraftResult> =>

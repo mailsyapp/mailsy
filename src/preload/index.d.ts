@@ -5,7 +5,6 @@ declare global {
   type EmailThread = import('../shared/types').EmailThread
   type ListFolderOptions = import('../shared/types').ListFolderOptions
   type MailPage = import('../shared/types').MailPage
-  type SendEmailRequest = import('../shared/types').SendEmailRequest
   type SendDraftRequest = import('../shared/types').SendDraftRequest
   type SaveDraftRequest = import('../shared/types').SaveDraftRequest
   type SaveDraftResult = import('../shared/types').SaveDraftResult
@@ -18,7 +17,6 @@ declare global {
     api: {
       signIn(): Promise<void>
       saveOAuthCredentials(creds: import('../shared/types').OAuthCredentials): Promise<void>
-      getOAuthCredentialsStatus(): Promise<import('../shared/types').OAuthCredentialsStatus>
       isSignedIn(): Promise<boolean>
       signOut(): Promise<void>
       listFolder(options?: ListFolderOptions): Promise<MailPage>
@@ -27,7 +25,6 @@ declare global {
       getMessage(id: string, draftId?: string): Promise<EmailDetail>
       getThread(threadId: string): Promise<EmailThread>
       searchContacts(query: string): Promise<ContactSuggestion[]>
-      sendEmail(request: SendEmailRequest): Promise<void>
       sendDraft(request: SendDraftRequest): Promise<void>
       saveDraft(request: SaveDraftRequest): Promise<SaveDraftResult>
       discardDraft(draftId: string): Promise<void>
