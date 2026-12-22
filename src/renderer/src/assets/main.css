@@ -1221,9 +1221,17 @@ button {
 }
 
 .triage-sections {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
   gap: 8px;
   padding: 0 12px;
+}
+
+.triage-sections-bottom {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
 }
 
 .triage-section h2 {

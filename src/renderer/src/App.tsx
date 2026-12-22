@@ -1763,37 +1763,39 @@ function App(): React.JSX.Element {
                   {open.map((row) => renderMailRow(row, 'inbox', true))}
                 </TriageSection>
                 <div ref={sentinelRef} aria-hidden="true" />
-                {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
-                  const { loading, nextPageToken, total } = triage.groups[name]
-                  const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
-                  const counted =
-                    name === 'Settled' && total !== undefined
-                      ? Math.max(total, rows.length)
-                      : rows.length
-                  return (
-                    <TriageSection
-                      key={name}
-                      name={name}
-                      count={counted}
-                      partial={
-                        name === 'Settled' && total !== undefined ? false : nextPageToken !== null
-                      }
-                      expanded={triageExpanded[name]}
-                      onToggle={() => toggleTriageSection(name)}
-                      loading={loading}
-                      more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
-                    >
-                      {rows.map((row) =>
-                        renderMailRow(
-                          row,
-                          name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
-                          true,
-                          name === 'Waiting'
-                        )
-                      )}
-                    </TriageSection>
-                  )
-                })}
+                <div className="triage-sections-bottom">
+                  {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
+                    const { loading, nextPageToken, total } = triage.groups[name]
+                    const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
+                    const counted =
+                      name === 'Settled' && total !== undefined
+                        ? Math.max(total, rows.length)
+                        : rows.length
+                    return (
+                      <TriageSection
+                        key={name}
+                        name={name}
+                        count={counted}
+                        partial={
+                          name === 'Settled' && total !== undefined ? false : nextPageToken !== null
+                        }
+                        expanded={triageExpanded[name]}
+                        onToggle={() => toggleTriageSection(name)}
+                        loading={loading}
+                        more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
+                      >
+                        {rows.map((row) =>
+                          renderMailRow(
+                            row,
+                            name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
+                            true,
+                            name === 'Waiting'
+                          )
+                        )}
+                      </TriageSection>
+                    )
+                  })}
+                </div>
               </div>
             ) : (
               <ul className="emails">
