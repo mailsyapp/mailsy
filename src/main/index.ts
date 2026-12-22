@@ -6,26 +6,13 @@ import { signIn, signOut, isSignedIn, saveOAuthCredentials } from './auth'
 import { pickAttachments, saveAttachmentFile } from './attachments'
 import { searchContacts, warmContactSearch } from './contacts'
 import { installApplicationMenu } from './editMenu'
-import {
-  discardDraft,
-  armSyncClock,
-  createUserLabel,
-  deleteUserLabel,
-  draftExists,
-  fetchAttachment,
-  fetchFolder,
-  fetchMessage,
-  fetchThread,
-  forgetSnoozeLabel,
-  listLabels,
-  modifyLabels,
-  restoreThread,
-  saveDraft,
-  sendDraft,
-  snoozeThread,
-  syncMail,
-  sweepDueSnoozed
-} from './mail'
+import { createUserLabel, deleteUserLabel, listLabels } from './mail/labels'
+import { modifyLabels } from './mail/modify'
+import { fetchFolder } from './mail/folders'
+import { fetchAttachment, fetchMessage, fetchThread } from './mail/messages'
+import { discardDraft, draftExists, saveDraft, sendDraft } from './mail/send'
+import { forgetSnoozeLabel, restoreThread, snoozeThread, sweepDueSnoozed } from './mail/snooze'
+import { armSyncClock, syncMail } from './mail/sync'
 import type {
   ListFolderOptions,
   ModifyLabelsRequest,

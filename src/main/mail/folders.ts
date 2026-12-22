@@ -16,7 +16,6 @@ import { getTriageState, reopenSettledThreads } from './triageStore'
 import { fetchThreadMetadata } from './threadCache'
 interface FolderListing {
   labelIds: string[]
-  fragment?: string
 }
 const FOLDER_LISTING: Record<Exclude<MailFolder, 'drafts'>, FolderListing> = {
   label: { labelIds: [] },
@@ -137,16 +136,25 @@ async function fetchSnoozed(
       : null
   )
   const skip = new Set(options.skipRowIds)
-  const threads = await mapWithConcurrency(
+  const threads = await summarizeThreads(
+    gmail,
+    session,
     ids.filter((id) => !skip.has(id)),
-    DETAIL_CONCURRENCY,
-    async (id): Promise<ThreadSummary> => {
-      const thread = await fetchThreadMetadata(gmail, session, id)
-      noteHistoryId(thread.historyId, session)
-      return threadToSummary(thread, mailSnoozeLabelId ?? undefined)
-    }
+    mailSnoozeLabelId
   )
   return { threads, nextPageToken }
+}
+function summarizeThreads(
+  gmail: GmailClient,
+  session: symbol,
+  ids: string[],
+  snoozeLabelId: string | null
+): Promise<ThreadSummary[]> {
+  return mapWithConcurrency(ids, DETAIL_CONCURRENCY, async (id) => {
+    const thread = await fetchThreadMetadata(gmail, session, id)
+    noteHistoryId(thread.historyId, session)
+    return threadToSummary(thread, snoozeLabelId ?? undefined)
+  })
 }
 export async function fetchFolder(options: ListFolderOptions = {}): Promise<ThreadPage> {
   const gmail = getGmailClient()
@@ -164,17 +172,14 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
   if (folder === 'snoozed') return fetchSnoozed(gmail, session, options, maxResults, userQuery)
   const userLabelId = folder === 'label' ? options.userLabelId : undefined
   if (folder === 'label' && !userLabelId) throw new Error('A user label view needs a label id')
-  const { labelIds, fragment } = userLabelId
-    ? { labelIds: [userLabelId], fragment: undefined }
-    : FOLDER_LISTING[folder]
-  const q = fragment ? [userQuery, fragment].filter((part) => part).join(' ') : userQuery
+  const { labelIds } = userLabelId ? { labelIds: [userLabelId] } : FOLDER_LISTING[folder]
   const list = await withQuotaRetry(
     () =>
       gmail.users.threads.list({
         userId: 'me',
         maxResults,
         ...(options.pageToken ? { pageToken: options.pageToken } : {}),
-        ...(q ? { q } : {}),
+        ...(userQuery ? { q: userQuery } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {})
       }),
     session,
@@ -184,15 +189,7 @@ export async function fetchFolder(options: ListFolderOptions = {}): Promise<Thre
   const ids = (list.data.threads ?? []).flatMap((t) => (t.id && !skip.has(t.id) ? [t.id] : []))
   const snoozeLabelId =
     folder === 'all' && ids.length ? await resolveSnoozeLabelId(gmail, false) : null
-  const threads = await mapWithConcurrency(
-    ids,
-    DETAIL_CONCURRENCY,
-    async (id): Promise<ThreadSummary> => {
-      const thread = await fetchThreadMetadata(gmail, session, id)
-      noteHistoryId(thread.historyId, session)
-      return threadToSummary(thread, snoozeLabelId ?? undefined)
-    }
-  )
+  const threads = await summarizeThreads(gmail, session, ids, snoozeLabelId)
   return { threads, nextPageToken: list.data.nextPageToken ?? null }
 }
 
