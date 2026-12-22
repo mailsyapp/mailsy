@@ -8,6 +8,7 @@ Compose new lets a user start a brand-new email from the toolbar: `Compose` open
 - `compose-validation` keeps Send disabled while To is blank.
 - `compose-cancel` discards typed content without sending and returns to the idle pane; reopening starts blank.
 - `compose-send` sends a fresh message with no thread id, reply headers, or draft id.
+- `compose-restart` starts a blank composer even when the open composer already holds a draft; the replaced draft autosaves.
 
 ## How to get to it (user POV)
 
@@ -23,7 +24,8 @@ Preconditions:
 
 - **Open.** Run `node scripts/drive.mjs --feature compose-new --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. A `New email` heading appears with a blank To and Send disabled.
 - **Cancel.** Type a recipient, then `Cancel` (same command). The pane returns to idle, and the outbox still holds nothing.
-- **Send.** `Compose` again, fill To `ada@example.com`, a subject, and a body, then `Send` (same command). A `Message sent.` status appears and the recorded outbox holds exactly one entry addressed to `ada@example.com` with no threading fields.
+- **Restart.** Fill the reopened composer, then press `Compose` again (same command). The replacement composer is blank, and the replaced draft autosaves.
+- **Send.** Fill To `ada@example.com`, a subject, and a body, then `Send` (same command). A `Message sent.` status appears and the recorded outbox holds exactly one entry addressed to `ada@example.com` with no threading fields.
 - **Proof.** The driver writes `artifacts/<run-id>/compose-new.aria.txt` and `artifacts/<run-id>/compose-new.png`, and the transcript `artifacts/<run-id>/compose-new.log` quotes the recorded outbox entry.
 
 ## Gotchas
