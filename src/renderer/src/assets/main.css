@@ -37,12 +37,6 @@ button {
    always visible, so the button's width is identical idle and busy, and a
    click turns the same icon into the spinner for as long as the sweep
    runs, so the button never reads as dead or as carrying phantom space. */
-.refresh-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .refresh-button.syncing svg {
   animation: refresh-spin 0.7s linear infinite;
 }
@@ -59,22 +53,12 @@ button {
   margin: 0;
 }
 
-.emails li {
-  padding: 0;
-  border-bottom: 0;
-}
-
 /* Unread rows read as bold text, the same weight signal Gmail gives
    unread mail, so the mark-read toggle has an observable effect. Every
    row text line carries .email-text, including the from and snippet
    lines, so one selector covers the row. */
 .emails li.unread .email-text {
   font-weight: 700;
-}
-
-.from {
-  color: #555;
-  font-size: 13px;
 }
 
 .snippet {
@@ -120,19 +104,6 @@ button {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* Row star affordance: bare icon button; starred rows color the star gold. */
-.star-toggle {
-  background: none;
-  border: none;
-  padding: 4px;
-  color: #aaa;
-  vertical-align: middle;
-}
-
-.star-toggle.starred {
-  color: #f4b400;
 }
 
 .email-sidebar {
@@ -195,7 +166,6 @@ button {
   padding: 0 6px;
   margin-left: -6px;
   border-radius: 8px;
-  background: transparent;
 }
 
 .search-bar:focus-within {
@@ -203,7 +173,11 @@ button {
   box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
 }
 
-.search-bar-icon {
+.search-bar-icon,
+.folder-menu-item > svg,
+.folder-menu-label-dot,
+.triage-section-toggle svg,
+.triage-section-toggle small {
   flex: none;
   color: var(--sidebar-muted);
 }
@@ -244,7 +218,17 @@ button {
   color: var(--sidebar-muted);
 }
 
-.search-clear:hover {
+.search-clear:hover,
+.sidebar-icon-button:hover,
+.sidebar-scroll > button:hover,
+.mail-row-action:hover,
+.sidebar-footer-button:hover,
+.folder-menu-toggle[aria-expanded='true'],
+.folder-menu-item:hover,
+.triage-section-toggle:hover,
+.triage-more:hover,
+.reader-tool:hover:not(:disabled),
+.reader-tool[aria-expanded='true'] {
   background: var(--sidebar-hover);
   color: var(--sidebar-ink);
 }
@@ -412,12 +396,6 @@ button {
   padding-top: 8px;
 }
 
-.composer-fill .composerField-grow textarea {
-  flex: 1;
-  min-height: 8rem;
-  height: auto;
-}
-
 .composerFields {
   display: contents;
 }
@@ -473,7 +451,8 @@ button {
 
 /* Signature row: the toggle and the edit entry, in the toolbar zone with
    the attachment bar; both speak the link-blue the reveal buttons use. */
-.signatureBar {
+.signatureBar,
+.attachmentBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -481,7 +460,11 @@ button {
 }
 
 .signatureBar button,
-.signatureEdit-actions button {
+.signatureEdit-actions button,
+.attachmentBar button,
+.attachmentChip button,
+.readAttachments .attachmentChip-save,
+.linkEdit-actions button {
   font: inherit;
   cursor: pointer;
 }
@@ -496,7 +479,9 @@ button {
   flex-basis: 100%;
 }
 
-.signatureEdit label {
+.signatureEdit label,
+.readAttachment-preview figcaption,
+.linkEdit label {
   font-size: 12px;
   color: #5f6368;
 }
@@ -508,19 +493,6 @@ button {
 
 /* Attachment bar: picker button left, one chip per file with its size and
    the remove control, matching the composer's own box style. */
-.attachmentBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.attachmentBar button,
-.attachmentChip button {
-  font: inherit;
-  cursor: pointer;
-}
-
 .attachmentChip {
   display: inline-flex;
   align-items: center;
@@ -585,11 +557,6 @@ button {
   margin-top: 8px;
 }
 
-.readAttachments .attachmentChip-save {
-  font: inherit;
-  cursor: pointer;
-}
-
 .readAttachments .attachmentChip-save:hover {
   border-color: #1a73e8;
   color: #1a73e8;
@@ -610,11 +577,6 @@ button {
   width: auto;
   border: 1px solid #eee;
   border-radius: 8px;
-}
-
-.readAttachment-preview figcaption {
-  font-size: 12px;
-  color: #5f6368;
 }
 
 /* The compose body: a rich field styled like the plaintext fields beside
@@ -705,11 +667,6 @@ button {
   background: #f8f9fa;
 }
 
-.linkEdit label {
-  font-size: 12px;
-  color: #5f6368;
-}
-
 .linkEdit-error {
   grid-column: 1 / -1;
   margin: 0;
@@ -722,11 +679,6 @@ button {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
-}
-
-.linkEdit-actions button {
-  font: inherit;
-  cursor: pointer;
 }
 
 .body-editor ul,
@@ -833,11 +785,6 @@ button {
     color 0.12s ease;
 }
 
-.sidebar-icon-button:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
 .sidebar-icon-button:focus-visible,
 .sidebar-footer-button:focus-visible,
 .folder-menu-item:focus-visible,
@@ -910,11 +857,6 @@ button {
   background: transparent;
   color: var(--sidebar-ink-soft);
   font-size: 12px;
-}
-
-.sidebar-scroll > button:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
 }
 
 .mail-row {
@@ -991,18 +933,7 @@ button {
 
 /* The snippet stays in the row for assistive tech and for the row's
    hover title; the visual list keeps to two lines. */
-.email-sidebar .mail-row-snippet {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
+.email-sidebar .mail-row-snippet,
 .email-sidebar .mail-row-unread {
   position: absolute;
   width: 1px;
@@ -1068,11 +999,6 @@ button {
   opacity: 1;
 }
 
-.mail-row-action:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
 .email-sidebar .mail-row-actions .star-toggle.starred {
   color: var(--sidebar-ink);
 }
@@ -1103,8 +1029,7 @@ button {
 }
 
 .sidebar-footer-button:hover,
-.folder-menu-toggle[aria-expanded='true'],
-.folder-menu-item:hover {
+.folder-menu-toggle[aria-expanded='true'] {
   background: var(--sidebar-hover);
   color: var(--sidebar-ink);
 }
@@ -1152,8 +1077,7 @@ button {
   color: var(--sidebar-ink);
 }
 
-.folder-menu-item > svg,
-.folder-menu-label-dot {
+.folder-menu-item > svg {
   flex: none;
   color: var(--sidebar-muted);
 }
@@ -1259,14 +1183,7 @@ button {
   text-align: left;
 }
 
-.triage-section-toggle:hover,
-.triage-more:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
-.triage-section-toggle svg,
-.triage-section-toggle small {
+.triage-section-toggle svg {
   flex: none;
   color: var(--sidebar-muted);
 }
@@ -1493,12 +1410,6 @@ button {
   cursor: pointer;
 }
 
-.reader-tool:hover:not(:disabled),
-.reader-tool[aria-expanded='true'] {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-ink);
-}
-
 .reader-tool:disabled {
   opacity: 0.4;
   cursor: default;
@@ -1558,10 +1469,6 @@ button {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.reader-popover button:first-letter {
-  text-transform: uppercase;
 }
 
 .reader-popover button:hover,
@@ -1738,6 +1645,10 @@ button {
   .app-tooltip {
     animation: none;
   }
+
+  .triage-chevron {
+    transition: none;
+  }
 }
 
 .triage-picker {
@@ -1879,11 +1790,5 @@ button {
 @media (max-width: 480px) {
   .shortcuts-help .shortcuts-groups {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .triage-chevron {
-    transition: none;
   }
 }
