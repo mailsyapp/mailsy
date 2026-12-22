@@ -42,6 +42,7 @@ export async function launchPackaged({
         'auth:save-credentials': 'saveOAuthCredentials',
         'gmail:list': 'listFolder',
         'gmail:get': 'getMessage',
+        'gmail:draft-for-message': 'getDraftForMessage',
         'gmail:thread': 'getThread',
         'contacts:search': 'searchContacts',
         'gmail:sync': 'syncMail',

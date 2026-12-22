@@ -25,6 +25,7 @@ declare global {
       syncMail(reason: SyncReason): Promise<SyncResult>
       onSyncResult(listener: (result: SyncResult) => void): () => void
       getMessage(id: string, draftId?: string): Promise<EmailDetail>
+      getDraftForMessage(messageId: string): Promise<EmailDetail | null>
       getThread(threadId: string): Promise<EmailThread>
       searchContacts(query: string): Promise<ContactSuggestion[]>
       sendEmail(request: SendEmailRequest): Promise<void>
