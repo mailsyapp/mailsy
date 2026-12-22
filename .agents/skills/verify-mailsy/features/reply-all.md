@@ -4,7 +4,7 @@ Reply all answers mail to the whole participant set from the detail pane, split 
 
 ## Sub-features
 
-- `reply-all-prefill` opens the composer with author + previous To in To and the previous Cc in its own Cc field, own address excluded from both.
+- `reply-all-prefill` opens the composer with author + previous To in To and the previous Cc in its own Cc field, own address excluded from both, and focus in the body.
 - `reply-all-send` sends and records both address lists plus `Re:` subject and thread/in-reply linkage in the outbox.
 - `reply-single-unchanged` confirms `reply` still prefills exactly one address.
 - `reply-all-no-bcc` confirms the reply payload never auto-adds a Bcc field (pinned by the `cc-bcc` journey).
@@ -21,7 +21,7 @@ Preconditions:
 - Mock mailbox includes `Standup notes` (To `me@example.com, Ben Franklin <ben@example.com>`, Cc `Nia Chambers <nia@example.com>`) and the mock reports the account email `me@example.com`.
 - `scripts/doctor.sh` exits 0.
 
-- **Prefill.** Open `Standup notes` and choose `reply all`. Run `node scripts/drive.mjs --feature reply-all --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. A `Compose email` heading appears with To containing `ada@example.com` and `ben@example.com` (no `me@example.com`, no `nia@example.com`) and the Cc input holding `Nia Chambers <nia@example.com>`.
+- **Prefill.** Open `Standup notes` and choose `reply all`. Run `node scripts/drive.mjs --feature reply-all --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. A `Compose email` heading appears with focus in the body, To containing `ada@example.com` and `ben@example.com` (no `me@example.com`, no `nia@example.com`), and the Cc input holding `Nia Chambers <nia@example.com>`.
 - **Reply unchanged.** Cancel, choose `reply`, and the To input holds `ada@example.com` alone (the display-name From string), with none of the other participants.
 - **Send.** Cancel, choose `reply all` again, type a body, choose `Send` (same command). A `Message sent.` status appears and the outbox holds one entry addressed to `ada` + `ben` in `to` and `Nia Chambers <nia@example.com>` in `cc`, without the own address, subject `Re: Standup notes`, thread id `thread-standup`, and in-reply-to `<standup@example.com>`.
 - **Proof.** The driver writes `artifacts/<run-id>/reply-all.aria.txt`, `artifacts/<run-id>/reply-all.png`, and the transcript `artifacts/<run-id>/reply-all.log` quoting the outbox entry.

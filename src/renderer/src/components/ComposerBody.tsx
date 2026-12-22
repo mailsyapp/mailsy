@@ -17,9 +17,10 @@ type ComposerBodyProps = {
   initialHtml?: string
   remountKey?: string | number
   autoSignature?: boolean
+  autoFocus?: boolean
 }
 export const ComposerBody = forwardRef<ComposerBodyHandle, ComposerBodyProps>(function ComposerBody(
-  { attach, onBodyChange, initialHtml, remountKey, autoSignature },
+  { attach, onBodyChange, initialHtml, remountKey, autoSignature, autoFocus },
   ref
 ) {
   const editorRef = useRef<BodyEditorHandle | null>(null)
@@ -84,6 +85,7 @@ export const ComposerBody = forwardRef<ComposerBodyHandle, ComposerBodyProps>(fu
           onChange={handleBodyChange}
           onFormatState={handleFormatState}
           onRequestLink={openLinkEditor}
+          autoFocus={autoFocus}
         />
       </label>
       <SignatureBar editor={editorRef} present={signaturePresent} />

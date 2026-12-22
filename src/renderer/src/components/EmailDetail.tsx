@@ -15,6 +15,7 @@ import {
   Star,
   Tag,
   Trash2,
+  Undo2,
   type LucideIcon
 } from 'lucide-react'
 import { useReaction } from '../hooks/useReaction'
@@ -41,6 +42,8 @@ type EmailDetailProps = {
   labels: MailLabel[]
   sessionSignal: AbortSignal
   onThreadRemoved: (threadId: string) => void
+  onRestore: () => void
+  onComposerClosed: () => void
   onTriageAction: (action: 'settle' | 'snooze' | 'unsnooze', at?: number) => Promise<void>
   preview?: boolean
   waiting?: boolean
@@ -210,6 +213,8 @@ export function EmailDetail({
   labels,
   sessionSignal,
   onThreadRemoved,
+  onRestore,
+  onComposerClosed,
   onTriageAction,
   preview,
   waiting,
@@ -479,6 +484,7 @@ export function EmailDetail({
   const canDelete = !(['trash', 'drafts', 'spam', 'snoozed'] as const).some(
     (name) => name === folder
   )
+  const canRestore = folder === 'trash'
   const canReport = REPORT_SPAM_FOLDERS.includes(folder)
   const unread = thread.unreadCount > 0
 
@@ -564,6 +570,16 @@ export function EmailDetail({
                     shortcut="S"
                     disabled={changingSnooze}
                     onClick={handleUnsnooze}
+                  />
+                )}
+                {canRestore && (
+                  <ReaderTool
+                    icon={Undo2}
+                    label="restore"
+                    tip="Restore to Inbox · V"
+                    shortcut="V"
+                    onClick={onRestore}
+                    className="reader-restore"
                   />
                 )}
               </div>
@@ -681,6 +697,7 @@ export function EmailDetail({
           onSent={(threadId) => {
             if (threadId) void loadThread(threadId, true)
           }}
+          onClosed={onComposerClosed}
         />
       </div>
     </div>

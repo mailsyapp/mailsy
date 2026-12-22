@@ -45,6 +45,7 @@ type BodyEditorProps = {
   onNonImageFiles: (files: File[]) => void
   onFormatState?: (state: FormatState) => void
   onRequestLink?: () => void
+  autoFocus?: boolean
 }
 function readContent(editor: HTMLDivElement): {
   html: string
@@ -372,7 +373,7 @@ const COALESCED_INPUTS: Record<string, string> = {
 }
 
 export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function BodyEditor(
-  { initialHtml, placeholder, onChange, onNonImageFiles, onFormatState, onRequestLink },
+  { initialHtml, placeholder, onChange, onNonImageFiles, onFormatState, onRequestLink, autoFocus },
   ref
 ) {
   const editorRef = useRef<HTMLDivElement | null>(null)
@@ -381,6 +382,9 @@ export const BodyEditor = forwardRef<BodyEditorHandle, BodyEditorProps>(function
   const savedRangeRef = useRef<Range | null>(null)
   const linkRangeRef = useRef<Range | null>(null)
   const [history] = useState(() => new EditorHistory())
+  useOnMount(() => {
+    if (autoFocus) editorRef.current?.focus()
+  })
   const stepHistory = (editor: HTMLDivElement, direction: HistoryDirection): void => {
     if (!history[direction](editor)) return
     reportNow(editor, onChangeRef.current)

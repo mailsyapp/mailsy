@@ -13,6 +13,7 @@ type MailListRowProps = {
   onStarToggle: (row: ThreadSummary) => void
   onNotSpam: (row: ThreadSummary) => void
   onUnsnooze: (row: ThreadSummary) => void
+  onRestore: (row: ThreadSummary) => void
   onDeleteDraft: (row: ThreadSummary) => void
   onTriageAction?: (action: 'settle' | 'snooze') => void
   waiting?: boolean
@@ -27,6 +28,7 @@ export function MailListRow({
   onStarToggle,
   onNotSpam,
   onUnsnooze,
+  onRestore,
   onDeleteDraft,
   onTriageAction,
   waiting
@@ -89,6 +91,17 @@ export function MailListRow({
               data-tooltip="Snooze · S"
             >
               <AlarmClock size={14} aria-hidden="true" />
+            </button>
+          )}
+          {folder === 'trash' && (
+            <button
+              type="button"
+              className="mail-row-action"
+              onClick={() => onRestore(row)}
+              aria-label="restore"
+              data-tooltip="Restore to Inbox · V"
+            >
+              <Undo2 size={15} strokeWidth={1.8} aria-hidden="true" />
             </button>
           )}
           {folder === 'spam' && (

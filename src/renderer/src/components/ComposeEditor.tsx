@@ -54,6 +54,7 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
           cc={recipients.cc}
           bcc={recipients.bcc}
           onChange={(patch) => setRecipients({ ...recipients, ...patch })}
+          autoFocus
         />
 
         <label className="composerField">

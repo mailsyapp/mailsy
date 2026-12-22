@@ -7,13 +7,15 @@ type RecipientFieldsProps = {
   cc: string
   bcc: string
   onChange: (patch: RecipientLines) => void
+  autoFocus?: boolean
 }
 
 export function RecipientFields({
   to,
   cc,
   bcc,
-  onChange
+  onChange,
+  autoFocus
 }: RecipientFieldsProps): React.JSX.Element {
   const [ccOpen, setCcOpen] = useState(Boolean(cc))
   const [bccOpen, setBccOpen] = useState(Boolean(bcc))
@@ -32,6 +34,7 @@ export function RecipientFields({
           label="To"
           value={to}
           onChange={(value) => onChange({ to: value })}
+          autoFocus={autoFocus}
         />
         {(!showCc || !showBcc) && (
           <span className="composerReveal">

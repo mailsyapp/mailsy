@@ -5,6 +5,7 @@ Compose new lets a user start a brand-new email from the toolbar: `Compose` open
 ## Sub-features
 
 - `compose-open` opens a blank composer with empty To, Subject, and Message.
+- `compose-focus` puts focus in the To field on open and returns focus to the thread list after cancel or close.
 - `compose-validation` keeps Send disabled while To is blank.
 - `compose-cancel` discards typed content without sending and returns to the idle pane; reopening starts blank.
 - `compose-send` sends a fresh message with no thread id, reply headers, or draft id.
@@ -21,9 +22,9 @@ Preconditions:
 - Mock reports signed-in with an empty outbox.
 - `scripts/doctor.sh` exits 0.
 
-- **Open.** Run `node scripts/drive.mjs --feature compose-new --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. A `New email` heading appears with a blank To and Send disabled.
-- **Cancel.** Type a recipient, then `Cancel` (same command). The pane returns to idle, and the outbox still holds nothing.
-- **Send.** `Compose` again, fill To `ada@example.com`, a subject, and a body, then `Send` (same command). A `Message sent.` status appears and the recorded outbox holds exactly one entry addressed to `ada@example.com` with no threading fields.
+- **Open.** Run `node scripts/drive.mjs --feature compose-new --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. A `New email` heading appears with a blank To, focus in To, and Send disabled.
+- **Cancel.** Type a recipient, then `Cancel` (same command). The pane returns to idle, focus lands on a thread row, and the outbox still holds nothing.
+- **Send.** `Compose` again, fill To `ada@example.com`, a subject, and a body, then `Send` (same command). A `Message sent.` status appears and the recorded outbox holds exactly one entry addressed to `ada@example.com` with no threading fields. `Close` returns focus to the thread list.
 - **Proof.** The driver writes `artifacts/<run-id>/compose-new.aria.txt` and `artifacts/<run-id>/compose-new.png`, and the transcript `artifacts/<run-id>/compose-new.log` quotes the recorded outbox entry.
 
 ## Gotchas

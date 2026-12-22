@@ -75,6 +75,7 @@ export function ThreadReplyForm({
           cc={draft.cc ?? ''}
           bcc={draft.bcc ?? ''}
           onChange={onChange}
+          autoFocus={!draft.to.trim()}
         />
         <label className="composerField">
           <span>Subject</span>
@@ -90,6 +91,7 @@ export function ThreadReplyForm({
           onBodyChange={(content) =>
             onChange({ body: content.text, bodyHtml: content.html || undefined })
           }
+          autoFocus={Boolean(draft.to.trim())}
         />
       </div>
       {send.error && <p role="alert">{send.error}</p>}
