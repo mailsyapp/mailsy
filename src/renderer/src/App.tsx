@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { errorMessage } from './lib/format'
-import { Inbox, Keyboard, LogOut, RefreshCw, Search, SquarePen, X } from 'lucide-react'
+import { Inbox, LogOut, RefreshCw, Search, SquarePen, X } from 'lucide-react'
 import type {
   ThreadSummary,
   EmailDetail as EmailDetailData,
@@ -19,7 +19,7 @@ import { leftSends } from './lib/pendingSend'
 import type { MailSyncDelta, SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
-import { FolderMenu } from './components/FolderMenu'
+import { FolderMenu, type TriageDestination } from './components/FolderMenu'
 import { MailListRow } from './components/MailListRow'
 import { TriageSection } from './components/TriageSection'
 import { TriageSnoozePicker } from './components/TriageSnoozePicker'
@@ -468,6 +468,14 @@ function App(): React.JSX.Element {
   const waiting = triage.groups.Waiting.rows.filter((row) => !snoozedIds.has(row.id))
   const unsettledIds = new Set([...snoozed, ...open, ...waiting].map((row) => row.id))
   const settled = triage.groups.Settled.rows.filter((row) => !unsettledIds.has(row.id))
+  const triageCounts: Record<TriageDestination, number> = {
+    Waiting: waiting.length,
+    Snoozed: snoozed.length,
+    Settled:
+      triage.groups.Settled.total !== undefined
+        ? Math.max(triage.groups.Settled.total, settled.length)
+        : settled.length
+  }
   const readerGroups = { Open: open, Waiting: waiting, Settled: settled }
   const readerGroup =
     showTriage && selectedThread && !snoozedIds.has(selectedThread.id)
@@ -528,6 +536,14 @@ function App(): React.JSX.Element {
     const expanding = !triageExpanded[name]
     setTriageExpanded((prev) => ({ ...prev, [name]: !prev[name] }))
     if (name === 'Settled' && expanding) triage.load('Settled')
+  }
+  function openTriageDestination(name: TriageDestination): void {
+    if (activeFolder !== 'inbox' || activeLabel) handleFolderSelect('inbox')
+    else if (isSearchActive || hasPendingInput) handleClearSearch()
+    if (!triageExpanded[name]) {
+      setTriageExpanded((prev) => ({ ...prev, [name]: true }))
+      if (name === 'Settled') triage.load('Settled')
+    }
   }
 
   async function runThreadAction(
@@ -800,7 +816,7 @@ function App(): React.JSX.Element {
     if (
       target instanceof Element &&
       target.closest(
-        'input, textarea, select, [contenteditable], dialog, .folder-menu, .reader-popover'
+        'input, textarea, select, [contenteditable], dialog, .folder-menu[data-open="true"], .reader-popover'
       )
     )
       return
@@ -1813,21 +1829,13 @@ function App(): React.JSX.Element {
                 activeFolder={activeFolder}
                 activeLabelId={activeLabel?.id ?? null}
                 labels={labels}
+                triageCounts={triageCounts}
                 onSelect={handleFolderSelect}
                 onSelectLabel={handleLabelSelect}
+                onSelectTriage={openTriageDestination}
                 onCreateLabel={handleCreateLabel}
                 onDeleteLabel={handleDeleteLabel}
               />
-              <button
-                type="button"
-                className="sidebar-footer-button"
-                onClick={() => setShortcutsOpen(true)}
-                aria-label="Keyboard shortcuts"
-                data-tooltip="Keyboard shortcuts · ?"
-              >
-                <Keyboard size={15} aria-hidden="true" />
-                Shortcuts
-              </button>
               <button
                 type="button"
                 className="sidebar-footer-button"

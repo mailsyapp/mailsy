@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   AlarmClock,
+  Check,
   ChevronDown,
   Flag,
   FolderOpen,
@@ -22,6 +23,14 @@ import {
 import type { MailFolder, MailLabel } from '../../../shared/types'
 import { useSubscription } from '../hooks/useSubscription'
 
+export type TriageDestination = 'Waiting' | 'Snoozed' | 'Settled'
+
+const TRIAGE: Array<{ id: TriageDestination; label: string; icon: LucideIcon }> = [
+  { id: 'Waiting', label: 'Waiting', icon: Send },
+  { id: 'Snoozed', label: 'Snoozed', icon: AlarmClock },
+  { id: 'Settled', label: 'Settled', icon: Check }
+]
+
 const FOLDERS: Array<{ id: MailFolder; label: string; icon: LucideIcon }> = [
   { id: 'inbox', label: 'Inbox', icon: Inbox },
   { id: 'starred', label: 'Starred', icon: Star },
@@ -42,8 +51,10 @@ interface FolderMenuProps {
   activeFolder: MailFolder
   activeLabelId: string | null
   labels: MailLabel[]
+  triageCounts: Record<TriageDestination, number>
   onSelect: (folder: MailFolder) => void
   onSelectLabel: (label: MailLabel) => void
+  onSelectTriage: (destination: TriageDestination) => void
   onCreateLabel: (name: string) => void
   onDeleteLabel: (label: MailLabel) => void
 }
@@ -52,8 +63,10 @@ export function FolderMenu({
   activeFolder,
   activeLabelId,
   labels,
+  triageCounts,
   onSelect,
   onSelectLabel,
+  onSelectTriage,
   onCreateLabel,
   onDeleteLabel
 }: FolderMenuProps): React.JSX.Element {
@@ -82,6 +95,7 @@ export function FolderMenu({
   return (
     <div
       className="folder-menu"
+      data-open={open}
       ref={container}
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
@@ -182,6 +196,25 @@ export function FolderMenu({
               />
             </form>
           )}
+        </div>
+        <div className="folder-menu-triage">
+          <p>Triage</p>
+          {TRIAGE.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className="folder-menu-item"
+              aria-label={`${label} triage`}
+              onClick={() => {
+                onSelectTriage(id)
+                close()
+              }}
+            >
+              <Icon size={15} aria-hidden="true" />
+              <span>{label}</span>
+              <small aria-hidden="true">{triageCounts[id]}</small>
+            </button>
+          ))}
         </div>
       </nav>
     </div>

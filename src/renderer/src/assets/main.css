@@ -1158,15 +1158,29 @@ button {
   color: var(--sidebar-muted);
 }
 
-.folder-menu-labels {
+.folder-menu-labels,
+.folder-menu-triage {
   margin-top: 5px;
   border-top: 1px solid var(--sidebar-line);
 }
 
-.folder-menu-labels p {
+.folder-menu-triage {
+  position: sticky;
+  z-index: 1;
+  bottom: -5px;
+  padding-bottom: 3px;
+  background: var(--sidebar-surface);
+}
+
+.folder-menu-labels p,
+.folder-menu-triage p {
   margin: 7px 7px 3px;
   color: var(--sidebar-muted);
   font-size: 11px;
+}
+
+.folder-menu-triage small {
+  margin-left: auto;
 }
 
 .folder-menu-label {
@@ -1411,10 +1425,42 @@ button {
   cursor: default;
 }
 
+.reader-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .reader-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.reader-snooze-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e7d3bb;
+  border-radius: 999px;
+  background: #fbf3e8;
+  color: #955a19;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.reader-snooze-button:hover:not(:disabled) {
+  background: #f6e7d2;
+}
+
+.reader-snooze-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .reader-tool-group {
@@ -1454,7 +1500,6 @@ button {
   color: #236348;
 }
 
-.reader-tool.reader-snooze,
 .reader-star[aria-pressed='true'] {
   color: #955a19;
 }

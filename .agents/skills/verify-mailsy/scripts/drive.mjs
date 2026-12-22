@@ -3621,10 +3621,14 @@ try {
     // the preset trigger and the write shape is a label pair, not SNOOZED.
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+    const detailSnooze = content.getByRole('button', { name: 'snooze', exact: true })
     assert(
-      (await content.getByRole('button', { name: 'snooze', exact: true }).count()) === 1,
-      'detail pane offers the snooze affordance (parking writes ride the user label)',
-      'detail pane is missing the snooze affordance'
+      (await detailSnooze.count()) === 1 &&
+        (await detailSnooze.textContent())?.trim() === 'Snooze' &&
+        (await detailSnooze.getAttribute('aria-keyshortcuts')) === 'S' &&
+        (await detailSnooze.getAttribute('data-tooltip'))?.includes('Snooze'),
+      'detail pane offers a dedicated Snooze button with the S shortcut',
+      'detail pane is missing the dedicated snooze affordance'
     )
     // The Snoozed view is the in:snoozed query: the mock re-derives the page
     // from the parking marker, and both seeded parked threads are listed.
@@ -4359,6 +4363,11 @@ try {
     const schedule = () => page.evaluate(() => [...window.__snoozeSchedule])
     const selectedSubject = async () =>
       (await inbox.locator('[aria-current="true"] .mail-row-subject').first().textContent())?.trim()
+    const focusState = () =>
+      page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        label: document.activeElement?.getAttribute('aria-label')
+      }))
     const first = 'Historical unread inbox'
     await heading(first).waitFor()
     await page.waitForFunction(() =>
@@ -4390,6 +4399,28 @@ try {
       'initial app load does not steal focus',
       'initial load focused an element'
     )
+    const triageFolders = await openFolders(page)
+    for (const [name, count] of [
+      ['Waiting', 1],
+      ['Snoozed', 2],
+      ['Settled', 17]
+    ]) {
+      const button = triageFolders.getByRole('button', { name: `${name} triage`, exact: true })
+      assert(
+        (await button.count()) === 1 &&
+          Number((await button.textContent())?.replace(/\D/g, '')) === count,
+        `the Folders panel groups the ${name} triage destination with its count`,
+        `${name} triage destination missing or miscounted`
+      )
+    }
+    await triageFolders.getByRole('button', { name: 'Waiting triage', exact: true }).click()
+    await inbox.waitFor()
+    assert(
+      (await toggleFor('Waiting').getAttribute('aria-expanded')) === 'true',
+      'the Waiting triage destination selects Inbox and expands Waiting',
+      'the Waiting triage destination did not expand its section'
+    )
+    const focusBeforeHelp = await focusState()
     await page.keyboard.press('?')
     const shortcutsHelp = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
     await shortcutsHelp.waitFor()
@@ -4404,11 +4435,12 @@ try {
       .click()
     await shortcutsHelp.waitFor({ state: 'detached' })
     assert(
-      await page.evaluate(() => document.activeElement === document.body),
+      JSON.stringify(await focusState()) === JSON.stringify(focusBeforeHelp),
       'closing the shortcuts help restores the prior focus',
       'closing the shortcuts help left focus in the dialog'
     )
 
+    const focusBeforeSync = await focusState()
     await page.evaluate(() => {
       for (const subject of ['Keyboard first', 'Keyboard second']) {
         window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
@@ -4416,7 +4448,7 @@ try {
     })
     await thread('Open', 'Keyboard second').waitFor()
     assert(
-      await page.evaluate(() => document.activeElement === document.body),
+      JSON.stringify(await focusState()) === JSON.stringify(focusBeforeSync),
       'a background sync delta does not steal focus',
       'a background sync delta moved focus'
     )

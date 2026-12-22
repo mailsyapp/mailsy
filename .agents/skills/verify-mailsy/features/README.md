@@ -59,11 +59,12 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Starred](./starred.md) covers row and detail star toggles plus the Starred view and unstar removal.
 - [Category views](./category-views.md) covers the Important view and the Social, Promotions, Updates, Forums category views, each listing its own system-label mail and sharing Inbox's list behavior.
 - [Spam](./spam.md) covers the Spam rail view, report spam, not spam, and the All Mail exclusion.
+- [Snooze](./snooze.md) covers the dedicated detail Snooze button, the row hover snooze action, the Snoozed view, and unsnooze.
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
-- [Folder menu](./sidebar.md) covers the collapsed Folders control and its thirteen destinations.
+- [Folder menu](./sidebar.md) covers the collapsed Folders control, its thirteen mail destinations, and the bottom Triage group.
 - [Triage sidebar](./triage-sidebar.md) covers the four Inbox groups, j/k keyboard navigation, settle and snooze shortcuts with numbered presets, undo, thread movement between groups, restore with `v`, and the `?` shortcuts help.
-- [Expanded folder menu](./sidebar-expanded.md) covers the overlay, its Labels section, and keyboard dismissal.
+- [Expanded folder menu](./sidebar-expanded.md) covers the overlay, its Labels and Triage sections, and keyboard dismissal.
 - [User labels](./labels.md) covers the open thread's `Labels` menu apply/remove with a refetch round trip and labels hidden until Folders opens.
 - [Delete draft](./delete-draft.md) covers the draft-row delete affordance, the confirm gate around the boundary call, and focus returning to the thread list.
 - [Delete to Trash](./delete-to-trash.md) covers delete, Trash persistence, and restore from the row, the detail pane, and the `v` key.

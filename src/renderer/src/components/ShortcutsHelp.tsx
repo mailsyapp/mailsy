@@ -45,6 +45,10 @@ const GROUPS = [
 export function ShortcutsHelp({ onClose }: { onClose: () => void }): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   useOnMount(() => dialog.current?.showModal())
+  function close(): void {
+    dialog.current?.close()
+    onClose()
+  }
   return (
     <dialog
       ref={dialog}
@@ -52,17 +56,17 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }): React.JSX.E
       aria-labelledby="shortcuts-title"
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        close()
       }}
       onClick={(event) => {
-        if (event.target === dialog.current) onClose()
+        if (event.target === dialog.current) close()
       }}
     >
       <header>
         <h2 id="shortcuts-title">Keyboard shortcuts</h2>
         <button
           type="button"
-          onClick={onClose}
+          onClick={close}
           aria-label="Close keyboard shortcuts"
           data-tooltip="Close · Esc"
         >

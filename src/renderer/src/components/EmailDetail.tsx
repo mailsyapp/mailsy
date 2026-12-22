@@ -494,115 +494,120 @@ export function EmailDetail({
         <header className="reader-card-header" tabIndex={0} onKeyDown={handleShortcut}>
           <h2>{thread.subject}</h2>
           <div className="reader-tools-wrap" ref={toolbar}>
-            <div className="reader-tools" role="group" aria-label="Conversation actions">
-              <div className="reader-tool-group">
-                <ReaderTool
-                  icon={Reply}
-                  label="reply"
-                  tip="Reply · R"
-                  shortcut="R"
-                  disabled={!messages.length}
-                  onClick={() => replyApi.current?.reply()}
-                />
-                <ReaderTool
-                  icon={ReplyAll}
-                  label="reply all"
-                  tip="Reply all · Shift+R"
-                  shortcut="Shift+R"
-                  disabled={!messages.length}
-                  onClick={() => replyApi.current?.replyAll()}
-                />
-                <ReaderTool
-                  icon={Forward}
-                  label="forward"
-                  tip="Forward · F"
-                  shortcut="F"
-                  disabled={!messages.length}
-                  onClick={() => replyApi.current?.forward()}
-                />
-              </div>
-              <div className="reader-tool-group">
-                <ReaderTool
-                  icon={unread ? MailOpen : Mail}
-                  label={unread ? 'mark as read' : 'mark as unread'}
-                  tip={unread ? 'Mark read · U' : 'Mark unread · U'}
-                  shortcut="U"
-                  disabled={togglingRead}
-                  onClick={handleToggleRead}
-                />
-                <ReaderTool
-                  icon={Star}
-                  label="Star conversation"
-                  tip={thread.starred ? 'Unstar · A' : 'Star · A'}
-                  shortcut="A"
-                  aria-pressed={thread.starred}
-                  disabled={togglingStar}
-                  onClick={handleToggleStar}
-                  className="reader-star"
-                />
-                {canSettle && (
+            <div className="reader-tools-row">
+              {SNOOZE_FOLDERS.includes(folder) && (
+                <button
+                  type="button"
+                  className="reader-snooze-button"
+                  aria-label="snooze"
+                  aria-keyshortcuts="S"
+                  data-tooltip="Snooze · S"
+                  disabled={changingSnooze}
+                  onClick={handleSnooze}
+                >
+                  <AlarmClock size={15} aria-hidden="true" />
+                  Snooze
+                </button>
+              )}
+              <div className="reader-tools" role="group" aria-label="Conversation actions">
+                <div className="reader-tool-group">
                   <ReaderTool
-                    icon={Check}
-                    label="settle"
-                    tip="Settle · E"
-                    shortcut="E"
-                    disabled={archiving}
-                    onClick={handleArchive}
-                    className="reader-settle"
+                    icon={Reply}
+                    label="reply"
+                    tip="Reply · R"
+                    shortcut="R"
+                    disabled={!messages.length}
+                    onClick={() => replyApi.current?.reply()}
                   />
-                )}
-                {SNOOZE_FOLDERS.includes(folder) && (
                   <ReaderTool
-                    icon={AlarmClock}
-                    label="snooze"
-                    tip="Snooze · S"
-                    shortcut="S"
-                    disabled={changingSnooze}
-                    onClick={handleSnooze}
-                    className="reader-snooze"
+                    icon={ReplyAll}
+                    label="reply all"
+                    tip="Reply all · Shift+R"
+                    shortcut="Shift+R"
+                    disabled={!messages.length}
+                    onClick={() => replyApi.current?.replyAll()}
                   />
-                )}
-                {folder === 'snoozed' && (
                   <ReaderTool
-                    icon={RotateCcw}
-                    label="unsnooze"
-                    tip="Unsnooze · S"
-                    shortcut="S"
-                    disabled={changingSnooze}
-                    onClick={handleUnsnooze}
+                    icon={Forward}
+                    label="forward"
+                    tip="Forward · F"
+                    shortcut="F"
+                    disabled={!messages.length}
+                    onClick={() => replyApi.current?.forward()}
                   />
-                )}
-                {canRestore && (
+                </div>
+                <div className="reader-tool-group">
                   <ReaderTool
-                    icon={Undo2}
-                    label="restore"
-                    tip="Restore to Inbox · V"
-                    shortcut="V"
-                    onClick={onRestore}
-                    className="reader-restore"
+                    icon={unread ? MailOpen : Mail}
+                    label={unread ? 'mark as read' : 'mark as unread'}
+                    tip={unread ? 'Mark read · U' : 'Mark unread · U'}
+                    shortcut="U"
+                    disabled={togglingRead}
+                    onClick={handleToggleRead}
                   />
-                )}
-              </div>
-              <div className="reader-tool-group">
-                <ReaderTool
-                  icon={Tag}
-                  label="Labels"
-                  tip="Labels · L"
-                  shortcut="L"
-                  disabled={threadLoading || Boolean(threadError)}
-                  aria-expanded={menu?.kind === 'labels'}
-                  onClick={() => toggleMenu('labels')}
-                />
-                {(canDelete || canReport || folder === 'spam') && (
                   <ReaderTool
-                    icon={Ellipsis}
-                    label="More actions"
-                    tip="More actions · M"
-                    shortcut="M"
-                    aria-expanded={menu?.kind === 'more'}
-                    onClick={() => toggleMenu('more')}
+                    icon={Star}
+                    label="Star conversation"
+                    tip={thread.starred ? 'Unstar · A' : 'Star · A'}
+                    shortcut="A"
+                    aria-pressed={thread.starred}
+                    disabled={togglingStar}
+                    onClick={handleToggleStar}
+                    className="reader-star"
                   />
-                )}
+                  {canSettle && (
+                    <ReaderTool
+                      icon={Check}
+                      label="settle"
+                      tip="Settle · E"
+                      shortcut="E"
+                      disabled={archiving}
+                      onClick={handleArchive}
+                      className="reader-settle"
+                    />
+                  )}
+                  {folder === 'snoozed' && (
+                    <ReaderTool
+                      icon={RotateCcw}
+                      label="unsnooze"
+                      tip="Unsnooze · S"
+                      shortcut="S"
+                      disabled={changingSnooze}
+                      onClick={handleUnsnooze}
+                    />
+                  )}
+                  {canRestore && (
+                    <ReaderTool
+                      icon={Undo2}
+                      label="restore"
+                      tip="Restore to Inbox · V"
+                      shortcut="V"
+                      onClick={onRestore}
+                      className="reader-restore"
+                    />
+                  )}
+                </div>
+                <div className="reader-tool-group">
+                  <ReaderTool
+                    icon={Tag}
+                    label="Labels"
+                    tip="Labels · L"
+                    shortcut="L"
+                    disabled={threadLoading || Boolean(threadError)}
+                    aria-expanded={menu?.kind === 'labels'}
+                    onClick={() => toggleMenu('labels')}
+                  />
+                  {(canDelete || canReport || folder === 'spam') && (
+                    <ReaderTool
+                      icon={Ellipsis}
+                      label="More actions"
+                      tip="More actions · M"
+                      shortcut="M"
+                      aria-expanded={menu?.kind === 'more'}
+                      onClick={() => toggleMenu('more')}
+                    />
+                  )}
+                </div>
               </div>
             </div>
             {menu?.kind === 'labels' && (
