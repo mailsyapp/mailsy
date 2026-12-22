@@ -11,7 +11,12 @@ import { ComposerBody, type ComposerBodyHandle } from './ComposerBody'
 import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
-import { blockImplicitSubmit } from '../lib/composerForm'
+import {
+  blockImplicitSubmit,
+  handleComposerSendShortcut,
+  SEND_SHORTCUT_KEYS,
+  SEND_SHORTCUT_LABEL
+} from '../lib/composerForm'
 type ComposeEditorProps = {
   onClose: () => void
   sessionSignal: AbortSignal
@@ -44,6 +49,7 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
       className={`composer composer-fill${attach.dropping ? ' composer-dragging' : ''}`}
       onSubmit={handleSend}
       onKeyDown={blockImplicitSubmit}
+      onKeyDownCapture={handleComposerSendShortcut}
       {...(send.busy ? BLOCKED_DROP : attach.drop)}
     >
       <h2>New email</h2>
@@ -78,6 +84,9 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
         <button
           type="submit"
           disabled={send.busy || sent || attach.adding || !hasRecipient(recipients)}
+          aria-keyshortcuts={SEND_SHORTCUT_KEYS}
+          title={`Send (${SEND_SHORTCUT_LABEL})`}
+          data-tooltip={`Send · ${SEND_SHORTCUT_LABEL}`}
         >
           {sent ? 'Sent' : send.buttonLabel}
         </button>

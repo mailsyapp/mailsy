@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { X } from 'lucide-react'
 import { useOnMount } from '../hooks/useOnMount'
+import { SEND_SHORTCUT_LABEL } from '../lib/composerForm'
 
 const GROUPS = [
   {
@@ -27,6 +28,7 @@ const GROUPS = [
       ['a', 'Reply all'],
       ['f', 'Forward'],
       ['c', 'Compose'],
+      [SEND_SHORTCUT_LABEL, 'Send'],
       ['#', 'Move to Trash'],
       ['Shift+U', 'Mark unread']
     ]

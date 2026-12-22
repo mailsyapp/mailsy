@@ -13,7 +13,12 @@ import { BLOCKED_DROP, useComposerAttachments } from './useComposerAttachments'
 import { plainTextToHtml } from '../lib/emailHtml'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
-import { blockImplicitSubmit } from '../lib/composerForm'
+import {
+  blockImplicitSubmit,
+  handleComposerSendShortcut,
+  SEND_SHORTCUT_KEYS,
+  SEND_SHORTCUT_LABEL
+} from '../lib/composerForm'
 type DraftEditorProps = {
   row: ThreadSummary
   detail: EmailDetailData | null
@@ -90,6 +95,7 @@ function DraftForm({
       className={`composer composer-fill${attach.dropping ? ' composer-dragging' : ''}`}
       onSubmit={handleSend}
       onKeyDown={blockImplicitSubmit}
+      onKeyDownCapture={handleComposerSendShortcut}
       {...(send.busy ? BLOCKED_DROP : attach.drop)}
     >
       <h2 id="draft-editor-title">Draft</h2>
@@ -149,6 +155,9 @@ function DraftForm({
           disabled={
             send.busy || sent || !attach.ready || attach.adding || !hasRecipient(recipients)
           }
+          aria-keyshortcuts={SEND_SHORTCUT_KEYS}
+          title={`Send (${SEND_SHORTCUT_LABEL})`}
+          data-tooltip={`Send · ${SEND_SHORTCUT_LABEL}`}
         >
           {sent ? 'Sent' : send.buttonLabel}
         </button>

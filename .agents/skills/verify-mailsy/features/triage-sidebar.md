@@ -11,7 +11,7 @@ Triage is keyboard-first. `j` and `k` move the selection down and up through the
 - `keyboard-actions` settles with `e`, opens the numbered snooze picker with `s` or `b`, applies presets with `1`..`n`, and cancels with Escape.
 - `keyboard-undo` restores the last settle or snooze with `z`, including the INBOX reverse write, the unsnooze pair, and the local Waiting restore for a sent-only settle.
 - `message-actions` opens reply, reply-all, and forward through the reader toolbar with `r`/`a`/`f`, opens a fresh compose with `c`, focuses an open draft with `r`, marks unread with `Shift+U`, and trashes with `#` outside `z`.
-- `restore-and-help` restores a selected Trash thread with `v`; `?` opens a shortcuts dialog that documents the restore key.
+- `restore-and-help` restores a selected Trash thread with `v`; `?` opens a shortcuts dialog that documents the restore key and Cmd/Ctrl+Enter send.
 - `keyboard-guards` keeps every triage and message key out of the search box, composer, folder menu, reader popover, and snooze dialog.
 - `native-scroll` keeps list and reader wheel input on native scrolling, including a wide email table.
 - `counts-and-paging` reports the full Settled count without a truncation marker and pages the Settled rows with `Load more settled`.

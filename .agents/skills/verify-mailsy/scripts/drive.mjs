@@ -1103,11 +1103,17 @@ try {
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
     await page.locator('.composerField input').first().fill('ada@example.com')
     await typeAtStart(page.locator('.body-editor'), 'forwarding for the record.\n\n')
-    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    assert(
+      (await page.evaluate(() => window.__sent.length)) === 1,
+      'the forward is unsent before Cmd/Ctrl+Enter',
+      'the forward reached the outbox before the shortcut'
+    )
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Control+Enter')
     await page.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
     await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
-    assert(true, 'sending a forward returns focus to the thread list', '')
+    assert(true, 'sending a forward with Cmd/Ctrl+Enter returns focus to the thread list', '')
     const sentForward = await page.evaluate(() => window.__sent)
     assert(sentForward.length === 2, 'forward sent as second outbox record', 'forward was not sent')
     const forwardHtml = String(sentForward[1].bodyHtml ?? '')
@@ -1396,12 +1402,34 @@ try {
     )
     const reopenedTo = await content.locator('.composerField input').first().inputValue()
     assert(reopenedTo === '', `reopened composer starts blank (${reopenedTo})`, 'discarded fields survived into the fresh composer')
+    const sendButton = content.getByRole('button', { name: 'Send', exact: true })
+    const sendTip = await sendButton.getAttribute('data-tooltip')
+    assert(
+      (await sendButton.getAttribute('aria-keyshortcuts')) === 'Control+Enter Meta+Enter' &&
+        sendTip?.includes('Send') &&
+        (sendTip.includes('Ctrl+') || sendTip.includes('⌘')),
+      'the Send button advertises the Cmd/Ctrl+Enter shortcut',
+      `the Send affordance was ${JSON.stringify({ keys: await sendButton.getAttribute('aria-keyshortcuts'), sendTip })}`
+    )
     await content.locator('.composerField input').first().fill('ada@example.com')
     await content.locator('.composerField input').nth(1).fill('Fresh note from Mailsy')
-    await content.locator('.body-editor').fill('First message sent from the fresh composer.')
-    await content.getByRole('button', { name: 'Send', exact: true }).click()
+    await content.locator('.body-editor').fill('First line from the fresh composer.')
+    await content.locator('.body-editor').press('Enter')
+    await content.locator('.body-editor').pressSequentially('Second line stays in the body.')
+    assert(
+      (await page.evaluate(() => (window.__sent ?? []).length)) === 0,
+      'plain Enter in the body does not send',
+      'plain Enter sent the fresh compose'
+    )
+    assert(
+      (await content.locator('.body-editor').innerText()).includes('\n'),
+      'plain Enter inserts a newline in the body',
+      'plain Enter did not insert a newline'
+    )
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Control+Enter')
     await content.getByText('Message sent.').waitFor({ timeout: 10000 })
-    assert(true, '"Message sent." status appears', 'send status missing')
+    assert(true, '"Message sent." status appears after Cmd/Ctrl+Enter', 'send status missing')
     // Boundary proof: read back the mock's recorded outbox after the status.
     const sent = await page.evaluate(() => window.__sent)
     const record = sent[sent.length - 1]
@@ -1409,9 +1437,10 @@ try {
       sent.length === 1 &&
         record.to === 'ada@example.com' &&
         record.subject === 'Fresh note from Mailsy' &&
-        record.body.includes('First message sent from the fresh composer.'),
+        record.body.includes('First line from the fresh composer.') &&
+        record.body.includes('Second line stays in the body.'),
       `outbox recorded the fresh send ${JSON.stringify(record)}`,
-      'outbox missing or wrong fresh-send record'
+      `outbox missing or wrong fresh-send record: ${JSON.stringify(sent)}`
     )
     const freshDraft = await page.evaluate(() => window.__draftSaves.at(-1))
     assert(
@@ -2349,7 +2378,13 @@ try {
       `draft To prefilled (${toValue})`,
       'draft To not prefilled'
     )
-    await content.getByRole('button', { name: 'Send', exact: true }).click()
+    await content.locator('.body-editor').click()
+    assert(
+      (await page.evaluate(() => window.__sent.length)) === 0,
+      'the draft is unsent before Cmd/Ctrl+Enter',
+      'the draft reached the outbox before the shortcut'
+    )
+    await page.keyboard.press('Control+Enter')
     await content.getByText('Message sent.').waitFor({ timeout: 10000 })
     const sent = await page.evaluate(() => window.__sent)
     const record = sent[sent.length - 1]
