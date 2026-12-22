@@ -49,7 +49,7 @@ function formatFetchError(e: unknown): string {
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
-type ThreadAction = 'settle' | 'snooze' | 'unsnooze'
+type ThreadAction = 'settle' | 'snooze' | 'unsnooze' | 'trash'
 type SnoozeChoice = { subject: string; resolve: (at: number | null) => void }
 type ReaderGroup = 'Open' | 'Waiting' | 'Settled'
 type LastTriageAction = {
@@ -523,6 +523,13 @@ function App(): React.JSX.Element {
       } else if (action === 'unsnooze') {
         if (row.snoozedByMailsy) await window.api.restoreThread(row.id)
         else await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['INBOX'] })
+      } else if (action === 'trash') {
+        await window.api.modifyLabels({
+          kind: 'thread',
+          id: row.id,
+          addLabelIds: ['TRASH'],
+          removeLabelIds: ['INBOX']
+        })
       } else {
         await window.api.modifyLabels({
           kind: 'thread',
@@ -645,13 +652,97 @@ function App(): React.JSX.Element {
     }
   }
 
+  function focusDraftEditor(): void {
+    document.querySelector<HTMLElement>('.email-content .body-editor')?.focus()
+  }
+
+  function clickReaderTool(label: string): boolean {
+    const button = document.querySelector<HTMLButtonElement>(
+      `.email-content .reader-tools button[aria-label="${label}"]`
+    )
+    if (!button || button.disabled) return false
+    button.click()
+    return true
+  }
+
+  function trashSelected(): void {
+    const row = selectedThread
+    if (!row) return
+    if (selectedIsDraft) {
+      handleDraftDiscard(row)
+      return
+    }
+    if (['trash', 'drafts', 'spam', 'snoozed'].includes(selectedFolder)) return
+    void handleThreadAction(row, 'trash')
+  }
+
+  function updateThreadLists(
+    update: (rows: ThreadSummary[], query: string, view: string) => ThreadSummary[],
+    invalidateQuery?: string
+  ): void {
+    setThreads((prev) => update(prev, committedQuery, viewKey))
+    triage.update((rows) => update(rows, '', 'inbox'))
+    firstPageCache.current = new Map(
+      [...firstPageCache.current].map(([key, entry]) => [
+        key,
+        {
+          ...entry,
+          page: { ...entry.page, threads: update(entry.page.threads, '', key) }
+        }
+      ])
+    )
+    setSearchPageCache((prev) => {
+      const next = new Map<string, Map<string, ThreadPage>>()
+      for (const [view, pages] of prev) {
+        const updated = new Map<string, ThreadPage>()
+        for (const [query, page] of pages) {
+          if (query.trim().toLowerCase() !== invalidateQuery)
+            updated.set(query, { ...page, threads: update(page.threads, query, view) })
+        }
+        next.set(view, updated)
+      }
+      return next
+    })
+  }
+
+  function handleThreadReadChanged(threadId: string, unread: boolean): void {
+    function updateRead(row: ThreadSummary): ThreadSummary {
+      if (row.id !== threadId) return row
+      const next = unread ? row.messageIds.length : 0
+      return row.unreadCount === next ? row : { ...row, unreadCount: next }
+    }
+    updateThreadLists((rows) => rows.map(updateRead))
+    setOpened((prev) => {
+      if (!prev) return prev
+      const row = updateRead(prev.row)
+      return row === prev.row ? prev : { ...prev, row }
+    })
+  }
+  async function markSelectedUnread(): Promise<void> {
+    const row = selectedThread
+    if (!row || selectedIsDraft || row.unreadCount > 0) return
+    try {
+      await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['UNREAD'] })
+      handleThreadReadChanged(row.id, true)
+    } catch (error) {
+      recordError(error)
+    }
+  }
+
   const triageKeys = useLatest((event: KeyboardEvent) => {
+    const markUnreadKey =
+      event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      event.key.toLowerCase() === 'u'
+    const deleteKey = event.key === '#'
     if (
       event.defaultPrevented ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.shiftKey ||
+      (event.shiftKey && !markUnreadKey && !deleteKey) ||
       event.isComposing ||
       event.repeat
     )
@@ -716,6 +807,37 @@ function App(): React.JSX.Element {
       event.preventDefault()
       event.stopPropagation()
       void undoLastTriage()
+      return
+    }
+    if (markUnreadKey) {
+      if (!selectedThread || selectedIsDraft || selectedThread.unreadCount > 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      void markSelectedUnread()
+      return
+    }
+    if (deleteKey) {
+      if (!selectedThread) return
+      event.preventDefault()
+      event.stopPropagation()
+      trashSelected()
+      return
+    }
+    if (event.key === 'r' || event.key === 'a' || event.key === 'f') {
+      if (!selectedThread) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (selectedIsDraft) {
+        if (event.key === 'r') focusDraftEditor()
+        return
+      }
+      clickReaderTool(event.key === 'r' ? 'reply' : event.key === 'a' ? 'reply all' : 'forward')
+      return
+    }
+    if (event.key === 'c') {
+      event.preventDefault()
+      event.stopPropagation()
+      openCompose()
     }
   })
   useSubscription(signedIn === true, () => {
@@ -726,48 +848,6 @@ function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  function updateThreadLists(
-    update: (rows: ThreadSummary[], query: string, view: string) => ThreadSummary[],
-    invalidateQuery?: string
-  ): void {
-    setThreads((prev) => update(prev, committedQuery, viewKey))
-    triage.update((rows) => update(rows, '', 'inbox'))
-    firstPageCache.current = new Map(
-      [...firstPageCache.current].map(([key, entry]) => [
-        key,
-        {
-          ...entry,
-          page: { ...entry.page, threads: update(entry.page.threads, '', key) }
-        }
-      ])
-    )
-    setSearchPageCache((prev) => {
-      const next = new Map<string, Map<string, ThreadPage>>()
-      for (const [view, pages] of prev) {
-        const updated = new Map<string, ThreadPage>()
-        for (const [query, page] of pages) {
-          if (query.trim().toLowerCase() !== invalidateQuery)
-            updated.set(query, { ...page, threads: update(page.threads, query, view) })
-        }
-        next.set(view, updated)
-      }
-      return next
-    })
-  }
-
-  function handleThreadReadChanged(threadId: string, unread: boolean): void {
-    function updateRead(row: ThreadSummary): ThreadSummary {
-      if (row.id !== threadId) return row
-      const next = unread ? row.messageIds.length : 0
-      return row.unreadCount === next ? row : { ...row, unreadCount: next }
-    }
-    updateThreadLists((rows) => rows.map(updateRead))
-    setOpened((prev) => {
-      if (!prev) return prev
-      const row = updateRead(prev.row)
-      return row === prev.row ? prev : { ...prev, row }
-    })
-  }
   function handleRowReadToggle(row: ThreadSummary): void {
     const unread = row.unreadCount > 0
     window.api

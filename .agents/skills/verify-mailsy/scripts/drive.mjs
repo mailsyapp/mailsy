@@ -4372,20 +4372,129 @@ try {
     await page.keyboard.press('z')
     await thread('Open', settleSubject).waitFor()
 
+    // Message actions drive the same reader toolbar paths as a click:
+    // r reply, a reply all, f forward, c compose, Shift+U mark unread, and
+    // # trash. # has no reverse path, so z must not undo it.
+    const messageSubject = 'Keyboard first'
+    await thread('Open', messageSubject).locator('.mail-row-main').click()
+    await heading(messageSubject).waitFor()
+    await page.keyboard.press('r')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const replyTo = await page.locator('.composerField input').first().inputValue()
+    const replySubject = await page.getByLabel('Subject', { exact: true }).inputValue()
+    assert(
+      replyTo.includes('news@delivered.example') && replySubject === `Re: ${messageSubject}`,
+      `r opens the toolbar reply to the sender (${replyTo})`,
+      `r opened the wrong reply draft: ${JSON.stringify({ replyTo, replySubject })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await thread('Settled', 'Standup notes').locator('.mail-row-main').click()
+    await heading('Standup notes').waitFor()
+    await page.keyboard.press('a')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const allTo = await page.locator('.composerField input').first().inputValue()
+    const allCc = await page.locator('.composer').getByLabel('Cc', { exact: true }).inputValue()
+    assert(
+      allTo.includes('ada@example.com') &&
+        allTo.includes('ben@example.com') &&
+        !allTo.includes('nia@example.com') &&
+        !allTo.includes('me@example.com') &&
+        allCc === 'Nia Chambers <nia@example.com>',
+      `a opens the toolbar reply-all with the original To/Cc split (${allTo}; cc ${allCc})`,
+      `a produced the wrong recipients: ${JSON.stringify({ allTo, allCc })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await page.keyboard.press('f')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const forwardTo = await page.locator('.composerField input').first().inputValue()
+    const forwardSubject = await page.getByLabel('Subject', { exact: true }).inputValue()
+    assert(
+      forwardTo === '' && forwardSubject === 'Fwd: Standup notes',
+      `f opens the toolbar forward with an empty To (${forwardSubject})`,
+      `f opened the wrong forward draft: ${JSON.stringify({ forwardTo, forwardSubject })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await page.keyboard.press('c')
+    await page.getByRole('heading', { name: 'New email' }).waitFor()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
+
+    await thread('Open', messageSubject).locator('.mail-row-main').click()
+    await heading(messageSubject).waitFor()
+    const messageId = await thread('Open', messageSubject).getAttribute('data-thread-id')
+    const beforeUnreadKey = (await mods()).length
+    await page.keyboard.press('Shift+U')
+    await page.waitForFunction(
+      (subject) =>
+        [...document.querySelectorAll('.triage-section[aria-label="Open"] li')].some(
+          (row) => row.textContent?.includes(subject) && row.classList.contains('unread')
+        ),
+      messageSubject
+    )
+    const unreadMod = (await mods()).at(-1)
+    assert(
+      unreadMod.id === messageId && unreadMod.addLabelIds?.includes('UNREAD'),
+      'Shift+U marks the selected read conversation unread',
+      `Shift+U wrote ${JSON.stringify(unreadMod)}`
+    )
+    await page.keyboard.press('Shift+U')
+    await page.waitForTimeout(150)
+    assert(
+      (await mods()).length === beforeUnreadKey + 1,
+      'Shift+U is a no-op on an already unread conversation',
+      'a second Shift+U wrote to Gmail'
+    )
+
+    await selectFolder(page, 'Drafts')
+    const drafts = page.getByRole('complementary', { name: 'Drafts' })
+    await drafts.getByText('Draft: Q4 planning notes').first().waitFor()
+    await drafts.getByText('Draft: Q4 planning notes').first().click()
+    await reader.getByRole('heading', { name: 'Draft', exact: true }).waitFor()
+    await page.keyboard.press('r')
+    await page.waitForFunction(() =>
+      document.activeElement?.classList.contains('body-editor')
+    )
+    assert(true, 'r focuses the open draft editor instead of opening a reply', '')
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    })
+    const dismissDiscard = page.waitForEvent('dialog').then((dialog) => dialog.dismiss())
+    await page.keyboard.press('#')
+    await dismissDiscard
+    await page.waitForTimeout(150)
+    assert(
+      (await page.evaluate(() => (window.__draftDiscards ?? []).length)) === 0 &&
+        (await drafts.getByText('Draft: Q4 planning notes').count()) > 0,
+      '# on a draft asks before discarding, and dismissing keeps the draft',
+      'a dismissed # discarded the draft'
+    )
+    await selectFolder(page, 'Inbox')
+    await inbox.waitFor()
+    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
+    await heading('Keyboard second').waitFor()
+
     const query = page.getByRole('searchbox', { name: 'Search emails' })
     const beforeTyping = (await mods()).length
     const headingBeforeTyping = await reader.locator('.reader-card-header h2').textContent()
     await query.focus()
-    await page.keyboard.press('j')
-    await page.keyboard.press('e')
-    await page.keyboard.press('s')
+    for (const key of ['j', 'e', 's', 'r', 'a', 'f', 'c', '#', 'Shift+U']) {
+      await page.keyboard.press(key)
+    }
     assert(
-      (await query.inputValue()) === 'jes' &&
+      (await query.inputValue()) === 'jesrafc#U' &&
         (await mods()).length === beforeTyping &&
         (await picker.count()) === 0 &&
+        (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await page.getByRole('heading', { name: 'New email' }).count()) === 0 &&
         (await reader.locator('.reader-card-header h2').textContent()) === headingBeforeTyping,
-      'triage keys type into the search box instead of firing',
-      'a triage key fired while the search box was focused'
+      'triage and message keys type into the search box instead of firing',
+      'a triage or message key fired while the search box was focused'
     )
     await query.fill('')
     await page.waitForTimeout(100)
@@ -4394,20 +4503,27 @@ try {
     await reader.getByRole('heading', { name: 'New email' }).waitFor()
     const beforeComposer = (await mods()).length
     await reader.locator('.body-editor').click()
-    await page.keyboard.press('e')
-    await page.keyboard.press('s')
-    await page.keyboard.press('j')
+    for (const key of ['e', 's', 'j', 'r', 'a', 'f', 'c', '#', 'Shift+U']) {
+      await page.keyboard.press(key)
+    }
     assert(
-      (await mods()).length === beforeComposer && (await picker.count()) === 0,
-      'triage keys do not fire while the composer has focus',
-      'a triage key fired in the composer'
+      (await mods()).length === beforeComposer &&
+        (await picker.count()) === 0 &&
+        (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await reader.getByRole('heading', { name: 'New email' }).count()) === 1,
+      'triage and message keys do not fire while the composer has focus',
+      'a triage or message key fired in the composer'
     )
     await reader.getByRole('button', { name: 'Cancel', exact: true }).click()
     await reader.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
 
-    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
-    await heading('Keyboard second').waitFor()
-    for (let i = 0; i < 2; i++) await page.keyboard.press('j')
+    const lastOpenRow = group('Open').getByRole('listitem').last()
+    const lastOpenSubject = (
+      await lastOpenRow.locator('.mail-row-subject').textContent()
+    ).trim()
+    await lastOpenRow.locator('.mail-row-main').click()
+    await heading(lastOpenSubject).waitFor()
+    await page.keyboard.press('j')
     await heading('Historical send 29 days ago').waitFor()
     assert(
       (await selectedSubject()) === 'Historical send 29 days ago',
@@ -4621,6 +4737,30 @@ try {
     await toggleFor('Open').click()
     await group('Open').getByRole('listitem').first().waitFor()
 
+    const trashSubject = 'Keyboard second'
+    await thread('Open', trashSubject).locator('.mail-row-main').click()
+    await heading(trashSubject).waitFor()
+    const trashId = await thread('Open', trashSubject).getAttribute('data-thread-id')
+    const beforeTrash = (await mods()).length
+    await page.keyboard.press('#')
+    await thread('Open', trashSubject).waitFor({ state: 'detached' })
+    const trashMod = (await mods()).at(-1)
+    assert(
+      trashMod.id === trashId &&
+        trashMod.addLabelIds?.includes('TRASH') &&
+        trashMod.removeLabelIds?.includes('INBOX'),
+      '# moves the selected conversation to Trash',
+      `# wrote ${JSON.stringify(trashMod)}`
+    )
+    await page.keyboard.press('z')
+    await page.waitForTimeout(300)
+    assert(
+      (await mods()).length === beforeTrash + 1 &&
+        (await thread('Open', trashSubject).count()) === 0,
+      'z does not undo # because no trash reverse path exists',
+      'z wrote after # or restored the trashed row'
+    )
+
     for (let guard = 0; guard < 12; guard++) {
       const rows = group('Open').getByRole('listitem')
       if ((await rows.count()) === 0) break
@@ -4640,6 +4780,16 @@ try {
       (await group('Open').getByRole('listitem').count()) === 0,
       'settling every Open conversation leaves an empty Open section',
       'the Open section still lists conversations'
+    )
+    const beforeEmptyMessageKeys = (await mods()).length
+    for (const key of ['r', 'a', 'f']) await page.keyboard.press(key)
+    await page.waitForTimeout(150)
+    assert(
+      (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await page.getByRole('heading', { name: 'New email' }).count()) === 0 &&
+        (await mods()).length === beforeEmptyMessageKeys,
+      'r/a/f do nothing with no selected conversation',
+      'a message key fired with no selected conversation'
     )
     await snapshot(page, 'keyboard-caught-up')
     return 'triage-sidebar'

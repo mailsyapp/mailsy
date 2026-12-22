@@ -258,9 +258,9 @@ export function EmailDetail({
   })
 
   useReaction([thread.id, thread.unreadCount, preview], () => {
-    if (preview || thread.unreadCount === 0 || !thread.id || autoReadRef.current === thread.id)
-      return
+    if (preview || !thread.id || autoReadRef.current === thread.id) return
     autoReadRef.current = thread.id
+    if (thread.unreadCount === 0) return
     window.api
       .modifyLabels({ kind: 'thread', id: thread.id, removeLabelIds: ['UNREAD'] })
       .then(() => onThreadReadChanged(thread.id, false))
