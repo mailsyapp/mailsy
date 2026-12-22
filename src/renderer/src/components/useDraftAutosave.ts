@@ -21,6 +21,7 @@ export interface DraftAutosave {
   suspend: () => void
   resume: () => void
   stop: () => void
+  discardOnClose: (close: () => void) => Promise<void>
   currentDraft: () => Pick<SendDraftRequest, 'draftId' | 'expectedMessageId'> | undefined
   status: 'idle' | 'saving' | 'saved'
   error: string | null
@@ -134,6 +135,15 @@ export function useDraftAutosave(
     if (JSON.stringify(fieldsRef.current) === lastSavedRef.current) return
     void save(true)
   })
+  async function discardOnClose(close: () => void): Promise<void> {
+    timers.cancel('autosave')
+    await pendingSaveRef.current
+    if (sessionSignal.aborted) return
+    const draft = currentDraft()
+    retiredRef.current = true
+    close()
+    if (draft) void window.api.discardDraft(draft.draftId)
+  }
   function currentDraft(): ReturnType<DraftAutosave['currentDraft']> {
     const draft = draftRef.current
     return !retiredRef.current && draft
@@ -169,6 +179,7 @@ export function useDraftAutosave(
       })
     },
     currentDraft,
+    discardOnClose,
     status,
     error,
     refsStale
