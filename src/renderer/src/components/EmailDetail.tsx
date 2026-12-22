@@ -272,49 +272,53 @@ export function EmailDetail({
       .catch(() => undefined)
   })
 
+  async function runAction<T>(
+    setBusy: (value: T) => void,
+    busy: T,
+    idle: T,
+    setError: (message: string | null) => void,
+    action: () => Promise<void>
+  ): Promise<void> {
+    setBusy(busy)
+    setError(null)
+    try {
+      await action()
+    } catch (error) {
+      setError(errorMessage(error))
+    } finally {
+      setBusy(idle)
+    }
+  }
+
   async function handleToggleRead(): Promise<void> {
     if (togglingRead) return
-    setTogglingRead(true)
-    setReadError(null)
     const unread = thread.unreadCount > 0
-    try {
+    await runAction(setTogglingRead, true, false, setReadError, async () => {
       await window.api.modifyLabels({
         kind: 'thread',
         id: thread.id,
         ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
       })
       onThreadReadChanged(thread.id, !unread)
-    } catch (error) {
-      setReadError(errorMessage(error))
-    } finally {
-      setTogglingRead(false)
-    }
+    })
   }
 
   async function handleToggleStar(): Promise<void> {
     if (togglingStar) return
-    setTogglingStar(true)
-    setStarError(null)
-    try {
+    await runAction(setTogglingStar, true, false, setStarError, async () => {
       await window.api.modifyLabels({
         kind: 'thread',
         id: thread.id,
         ...(thread.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
       })
       onThreadStarChanged(thread.id, !thread.starred)
-    } catch (error) {
-      setStarError(errorMessage(error))
-    } finally {
-      setTogglingStar(false)
-    }
+    })
   }
 
   async function handleLabelToggle(label: MailLabel): Promise<void> {
     if (togglingLabel) return
-    setTogglingLabel(label.id)
-    setLabelError(null)
     const applied = (threadData?.labelIds ?? []).includes(label.id)
-    try {
+    await runAction(setTogglingLabel, label.id, null, setLabelError, async () => {
       await window.api.modifyLabels({
         kind: 'thread',
         id: thread.id,
@@ -331,11 +335,7 @@ export function EmailDetail({
           : prev
       )
       onThreadLabelChanged(thread.id, label.id, !applied)
-    } catch (error) {
-      setLabelError(errorMessage(error))
-    } finally {
-      setTogglingLabel(null)
-    }
+    })
   }
 
   async function loadThread(threadId: string, silent = false): Promise<void> {
@@ -361,22 +361,14 @@ export function EmailDetail({
 
   async function handleArchive(): Promise<void> {
     if (archiving) return
-    setArchiving(true)
-    setArchiveError(null)
-    try {
+    await runAction(setArchiving, true, false, setArchiveError, async () => {
       await onTriageAction('settle')
-    } catch (error) {
-      setArchiveError(errorMessage(error))
-    } finally {
-      setArchiving(false)
-    }
+    })
   }
 
   async function handleDelete(): Promise<void> {
     if (deleting) return
-    setDeleting(true)
-    setDeleteError(null)
-    try {
+    await runAction(setDeleting, true, false, setDeleteError, async () => {
       await window.api.modifyLabels({
         kind: 'thread',
         id: thread.id,
@@ -384,18 +376,12 @@ export function EmailDetail({
         removeLabelIds: ['INBOX']
       })
       onThreadRemoved(thread.id)
-    } catch (error) {
-      setDeleteError(errorMessage(error))
-    } finally {
-      setDeleting(false)
-    }
+    })
   }
 
   async function handleSetSpam(isSpam: boolean): Promise<void> {
     if (changingSpam) return
-    setChangingSpam(true)
-    setSpamError(null)
-    try {
+    await runAction(setChangingSpam, true, false, setSpamError, async () => {
       await window.api.modifyLabels({
         kind: 'thread',
         id: thread.id,
@@ -403,38 +389,22 @@ export function EmailDetail({
         removeLabelIds: [isSpam ? 'INBOX' : 'SPAM']
       })
       onThreadRemoved(thread.id)
-    } catch (error) {
-      setSpamError(errorMessage(error))
-    } finally {
-      setChangingSpam(false)
-    }
+    })
   }
 
   async function handleUnsnooze(): Promise<void> {
     if (changingSnooze) return
-    setChangingSnooze(true)
-    setSnoozeError(null)
-    try {
+    await runAction(setChangingSnooze, true, false, setSnoozeError, async () => {
       await onTriageAction('unsnooze')
-    } catch (error) {
-      setSnoozeError(errorMessage(error))
-    } finally {
-      setChangingSnooze(false)
-    }
+    })
   }
 
   async function handleSnooze(): Promise<void> {
     if (changingSnooze) return
-    setChangingSnooze(true)
-    setSnoozeError(null)
     setMenu(null)
-    try {
+    await runAction(setChangingSnooze, true, false, setSnoozeError, async () => {
       await onTriageAction('snooze')
-    } catch (error) {
-      setSnoozeError(errorMessage(error))
-    } finally {
-      setChangingSnooze(false)
-    }
+    })
   }
 
   function toggleMessage(id: string): void {
