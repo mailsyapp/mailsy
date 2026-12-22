@@ -1455,7 +1455,7 @@ function App(): React.JSX.Element {
         })
         .catch(() => {})
     },
-    { immediate: true }
+    true
   )
   useIntersection({
     target: sentinelRef,

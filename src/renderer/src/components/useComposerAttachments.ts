@@ -36,8 +36,6 @@ export interface ComposerAttachments {
 
   addFiles: (files: File[]) => Promise<void>
   remove: (index: number) => void
-
-  clear: () => void
 }
 
 export interface DragHandlers {
@@ -271,12 +269,6 @@ export function useComposerAttachments(
     },
     [replaceAttachments]
   )
-  const clear = useCallback(() => {
-    replaceAttachments([])
-    setFailed([])
-    setUnresolved([])
-    setError(null)
-  }, [replaceAttachments])
   const field: Pick<SendEmailRequest, 'attachments'> = attachments.length > 0 ? { attachments } : {}
   return {
     attachments,
@@ -299,7 +291,6 @@ export function useComposerAttachments(
     drop,
     pick,
     addFiles,
-    remove,
-    clear
+    remove
   }
 }
