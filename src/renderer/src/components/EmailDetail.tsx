@@ -32,6 +32,7 @@ import { SNOOZE_FOLDERS } from '../lib/folderViews'
 import { ThreadReplyComposer, type ThreadReplyComposerHandle } from './ThreadReplyComposer'
 import { MessageAttachments } from './MessageAttachments'
 import { sanitizeEmailHtml } from '../lib/emailHtml'
+import { threadLabels } from '../lib/threadLabels'
 
 const REPORT_SPAM_FOLDERS: MailFolder[] = ['inbox', 'all', 'starred', 'label']
 type ReaderMenu = { kind: 'labels' | 'more' }
@@ -266,8 +267,7 @@ export function EmailDetail({
     if (preview || !thread.id || autoReadRef.current === thread.id) return
     autoReadRef.current = thread.id
     if (thread.unreadCount === 0) return
-    window.api
-      .modifyLabels({ kind: 'thread', id: thread.id, removeLabelIds: ['UNREAD'] })
+    threadLabels(thread.id, [], ['UNREAD'])
       .then(() => onThreadReadChanged(thread.id, false))
       .catch(() => undefined)
   })
@@ -294,11 +294,7 @@ export function EmailDetail({
     if (togglingRead) return
     const unread = thread.unreadCount > 0
     await runAction(setTogglingRead, true, false, setReadError, async () => {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
-      })
+      await threadLabels(thread.id, unread ? [] : ['UNREAD'], unread ? ['UNREAD'] : [])
       onThreadReadChanged(thread.id, !unread)
     })
   }
@@ -306,11 +302,11 @@ export function EmailDetail({
   async function handleToggleStar(): Promise<void> {
     if (togglingStar) return
     await runAction(setTogglingStar, true, false, setStarError, async () => {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(thread.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
-      })
+      await threadLabels(
+        thread.id,
+        thread.starred ? [] : ['STARRED'],
+        thread.starred ? ['STARRED'] : []
+      )
       onThreadStarChanged(thread.id, !thread.starred)
     })
   }
@@ -319,11 +315,7 @@ export function EmailDetail({
     if (togglingLabel) return
     const applied = (threadData?.labelIds ?? []).includes(label.id)
     await runAction(setTogglingLabel, label.id, null, setLabelError, async () => {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        ...(applied ? { removeLabelIds: [label.id] } : { addLabelIds: [label.id] })
-      })
+      await threadLabels(thread.id, applied ? [] : [label.id], applied ? [label.id] : [])
       setThreadData((prev) =>
         prev
           ? {
@@ -369,12 +361,7 @@ export function EmailDetail({
   async function handleDelete(): Promise<void> {
     if (deleting) return
     await runAction(setDeleting, true, false, setDeleteError, async () => {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        addLabelIds: ['TRASH'],
-        removeLabelIds: ['INBOX']
-      })
+      await threadLabels(thread.id, ['TRASH'], ['INBOX'])
       onThreadRemoved(thread.id)
     })
   }
@@ -382,12 +369,7 @@ export function EmailDetail({
   async function handleSetSpam(isSpam: boolean): Promise<void> {
     if (changingSpam) return
     await runAction(setChangingSpam, true, false, setSpamError, async () => {
-      await window.api.modifyLabels({
-        kind: 'thread',
-        id: thread.id,
-        addLabelIds: [isSpam ? 'SPAM' : 'INBOX'],
-        removeLabelIds: [isSpam ? 'INBOX' : 'SPAM']
-      })
+      await threadLabels(thread.id, [isSpam ? 'SPAM' : 'INBOX'], [isSpam ? 'INBOX' : 'SPAM'])
       onThreadRemoved(thread.id)
     })
   }

@@ -36,6 +36,7 @@ import { useSettledValue } from './hooks/useSettledValue'
 import { useSubscription } from './hooks/useSubscription'
 import { useTimers } from './hooks/useTimers'
 import { useTriageLists } from './hooks/useTriageLists'
+import { threadLabels } from './lib/threadLabels'
 const LIST_PAGE_SIZE = 30
 const SEARCH_PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 800
@@ -571,21 +572,11 @@ function App(): React.JSX.Element {
         await window.api.snoozeThread(row.id, at)
       } else if (action === 'unsnooze') {
         if (row.snoozedByMailsy) await window.api.restoreThread(row.id)
-        else await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['INBOX'] })
+        else await threadLabels(row.id, ['INBOX'])
       } else if (action === 'trash') {
-        await window.api.modifyLabels({
-          kind: 'thread',
-          id: row.id,
-          addLabelIds: ['TRASH'],
-          removeLabelIds: ['INBOX']
-        })
+        await threadLabels(row.id, ['TRASH'], ['INBOX'])
       } else if (action === 'restore') {
-        await window.api.modifyLabels({
-          kind: 'thread',
-          id: row.id,
-          addLabelIds: ['INBOX'],
-          removeLabelIds: ['TRASH']
-        })
+        await threadLabels(row.id, ['INBOX'], ['TRASH'])
       } else {
         await window.api.modifyLabels({
           kind: 'thread',
@@ -683,7 +674,7 @@ function App(): React.JSX.Element {
         return
       }
       if (last.row.inInbox !== false) {
-        await window.api.modifyLabels({ kind: 'thread', id: last.row.id, addLabelIds: ['INBOX'] })
+        await threadLabels(last.row.id, ['INBOX'])
         if (session.aborted) return
       }
       const restored = {
@@ -782,7 +773,7 @@ function App(): React.JSX.Element {
     const row = selectedThread
     if (!row || selectedIsDraft || row.unreadCount > 0) return
     try {
-      await window.api.modifyLabels({ kind: 'thread', id: row.id, addLabelIds: ['UNREAD'] })
+      await threadLabels(row.id, ['UNREAD'])
       handleThreadReadChanged(row.id, true)
     } catch (error) {
       recordError(error)
@@ -918,23 +909,12 @@ function App(): React.JSX.Element {
 
   function handleRowReadToggle(row: ThreadSummary): void {
     const unread = row.unreadCount > 0
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(unread ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] })
-      })
+    threadLabels(row.id, unread ? [] : ['UNREAD'], unread ? ['UNREAD'] : [])
       .then(() => handleThreadReadChanged(row.id, !unread))
       .catch((e: unknown) => recordError(e))
   }
   function handleRowNotSpam(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        addLabelIds: ['INBOX'],
-        removeLabelIds: ['SPAM']
-      })
+    threadLabels(row.id, ['INBOX'], ['SPAM'])
       .then(() => handleThreadRemoved(row.id))
       .catch((e: unknown) => recordError(e))
   }
@@ -973,12 +953,7 @@ function App(): React.JSX.Element {
       closeEmail()
   }
   function handleRowStarToggle(row: ThreadSummary): void {
-    window.api
-      .modifyLabels({
-        kind: 'thread',
-        id: row.id,
-        ...(row.starred ? { removeLabelIds: ['STARRED'] } : { addLabelIds: ['STARRED'] })
-      })
+    threadLabels(row.id, row.starred ? [] : ['STARRED'], row.starred ? ['STARRED'] : [])
       .then(() => handleThreadStarChanged(row.id, !row.starred))
       .catch((e: unknown) => recordError(e))
   }
