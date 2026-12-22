@@ -1,10 +1,8 @@
 export {}
 declare global {
-  type EmailSummary = import('../shared/types').EmailSummary
   type EmailDetail = import('../shared/types').EmailDetail
   type EmailThread = import('../shared/types').EmailThread
   type ListFolderOptions = import('../shared/types').ListFolderOptions
-  type MailPage = import('../shared/types').MailPage
   type SendDraftRequest = import('../shared/types').SendDraftRequest
   type SaveDraftRequest = import('../shared/types').SaveDraftRequest
   type SaveDraftResult = import('../shared/types').SaveDraftResult
@@ -19,7 +17,7 @@ declare global {
       saveOAuthCredentials(creds: import('../shared/types').OAuthCredentials): Promise<void>
       isSignedIn(): Promise<boolean>
       signOut(): Promise<void>
-      listFolder(options?: ListFolderOptions): Promise<MailPage>
+      listFolder(options?: ListFolderOptions): Promise<import('../shared/types').ThreadPage>
       syncMail(reason: SyncReason): Promise<SyncResult>
       onSyncResult(listener: (result: SyncResult) => void): () => void
       getMessage(id: string, draftId?: string): Promise<EmailDetail>

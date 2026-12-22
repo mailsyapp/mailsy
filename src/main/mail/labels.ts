@@ -17,11 +17,9 @@ function toLabel(label: gmail_v1.Schema$Label): MailLabel {
     color:
       color?.backgroundColor && color?.textColor
         ? {
-            background: `#${stripHexPrefix(color.backgroundColor)}`,
-            text: `#${stripHexPrefix(color.textColor)}`
+            background: `#${stripHexPrefix(color.backgroundColor)}`
           }
         : null,
-    messagesTotal: label.messagesTotal ?? 0,
     threadsTotal: label.threadsTotal ?? 0
   }
 }

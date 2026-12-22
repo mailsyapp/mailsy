@@ -86,9 +86,7 @@ export interface MailLabel {
   type: 'user' | 'system'
   color: {
     background: string
-    text: string
   } | null
-  messagesTotal: number
   threadsTotal: number
 }
 export const SESSION_EXPIRED_ERROR = 'Your Google session has expired. Sign in again.'
