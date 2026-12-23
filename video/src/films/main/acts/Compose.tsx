@@ -1,27 +1,27 @@
 // Act 4 — Compose (0:21–0:28) · global frames 1260–1680.
 //
 // 1260–1302  Composer opens out of the sidebar Compose button (WindowOpen curve) while the line
-//            arrives (f1272); To field focused with the caret blinking. full-ui.
+//            arrives (f1272); To field focused with the caret blinking. One stable full-ui
+//            framing with the slow drift from open through send (no macro in/out cycles).
 // 1302–1356  "ada" lands on its cue frames (1302 / typeCue1 1314 / typeCue2 1326); the
-//            autocomplete list unfolds from 1326 with Ada Lovelace active (#e8f0fe); an ↵ keycap
-//            rides the active row. Camera pushes in to macro on the To field / list.
+//            autocomplete list unfolds from 1326 with Ada Lovelace active (neutral selected
+//            surface); an ↵ keycap rides the active row.
 // 1356–1386  Accept (f1356): the list collapses, To becomes "Ada Lovelace <ada@example.com>, ",
-//            focus passes to Subject; camera pulls back to full-ui.
+//            focus passes to Subject.
 // 1386–1476  Subject "Launch checklist" typed at a believable cadence (subjectStart 1386,
-//            subjectCue1 1410, subjectEnd 1452); camera pushes to macro on the composer fields.
-//            Attach files dips (f1466); the attachment bar makes room and the rollback-plan.pdf
-//            chip pops at f1476 as the camera pulls back to full-ui.
+//            subjectCue1 1410, subjectEnd 1452). Attach files dips (f1466); the attachment bar
+//            makes room and the rollback-plan.pdf chip pops at f1476.
 // 1476–1506  Filled fields + chip; full-ui hold.
 // 1506–1584  "Draft saved." (plain paragraph, with its period) cuts big in the empty message
-//            space and settles into its 16 px paragraph as the camera pushes in and pulls back;
-//            body placeholder hidden under the big type.
+//            space and scales down in place into its 16 px paragraph; body placeholder hidden
+//            under the big type.
 // 1584–1680  ⌘↵ keycap lands on Send at f1584; Send dips and reads Pending; the inline undo
 //            notice ("Message will send in 5 seconds." + Undo) enters. At f1606 the composer
-//            card detaches (the content pane shows the reader-empty state). Focus ring lands on
-//            the first Open row at f1614. The left-send notice appears at f1628 (counting 5→4
-//            one second after send). The detached white composer card lifts and closes out
-//            below the frame (f1630–1646); the notice leaves by f1666. The app window stays on
-//            the ground through f1680 so Native's opening can carry it into the desktop window.
+//            card detaches (the content pane shows the reader-empty state). The left-send
+//            notice appears at f1628 (counting 5→4 one second after send). The detached white
+//            composer card lifts and closes out below the frame (f1630–1646); the notice leaves
+//            by f1666. The app window stays on the ground through f1680 so the lockup can carry
+//            it into the app icon.
 //
 // Line: "Drafts save themselves. Undo catches a send." (T.compose.line).
 // Sound cues read T.compose (typeStart / typeCue1 / typeCue2 / accept / subjectStart /
@@ -101,46 +101,19 @@ const COMPOSE_BTN = { x: 235, y: 16, w: 30, h: 30, r: 8 };
 
 type Cam = { s: number; x: number; y: number };
 const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178 };
-// Card-only macros: the composer (logical x 299..876) centred at 3.1×; the sidebar and window
-// edges sit outside the frame, so no sidebar labels are cut at the edge. Window top stays at
-// y=170 below the line.
-const MACRO_S = 3.1;
-const CAM_MACRO_TOP: Cam = { s: MACRO_S, x: (1920 - 577 * MACRO_S) / 2 - 299 * MACRO_S, y: 170 };
-const CAM_SUBJECT: Cam = { s: MACRO_S, x: (1920 - 577 * MACRO_S) / 2 - 299 * MACRO_S, y: 170 };
-// Output-big framing: the whole window width at 1.75× (sidebar complete, no cropped labels);
-// the message box sits in the right pane where the big "Draft saved." holds.
-const CAM_OUTPUT: Cam = { s: 1.75, x: (1920 - 900 * 1.75) / 2, y: 170 };
 
-const mixCam = (a: Cam, b: Cam, p: number): Cam => ({
-  s: logMix(p, a.s, b.s),
-  x: mix(p, a.x, b.x),
-  y: mix(p, a.y, b.y),
-});
-
-const baseCam = (f: number): Cam => {
-  if (f < 1292) return CAM_FULL;
-  if (f < 1322) return mixCam(CAM_FULL, CAM_MACRO_TOP, at(f, 1292, 30, ease.inOut));
-  if (f < T.compose.accept) return CAM_MACRO_TOP;
-  if (f < 1374) return mixCam(CAM_MACRO_TOP, CAM_FULL, at(f, T.compose.accept, 18, ease.inOut));
-  if (f < 1384) return CAM_FULL;
-  if (f < 1410) return mixCam(CAM_FULL, CAM_SUBJECT, at(f, 1384, 26, ease.inOut));
-  if (f < 1450) return CAM_SUBJECT;
-  if (f < T.compose.attach) return mixCam(CAM_SUBJECT, CAM_FULL, at(f, 1450, T.compose.attach - 1450, ease.inOut));
-  if (f < T.compose.draftSaved) return CAM_FULL;
-  if (f < 1524) return mixCam(CAM_FULL, CAM_OUTPUT, at(f, T.compose.draftSaved, 18, ease.inOut));
-  if (f < 1544) return CAM_OUTPUT;
-  if (f < 1570) return mixCam(CAM_OUTPUT, CAM_FULL, at(f, 1544, 26, ease.inOut));
-  return CAM_FULL;
-};
+// One stable full-ui framing from the compose open through send, with only the slow drift/push.
+const baseCam = (_f: number): Cam => CAM_FULL;
 
 const camAt = (f: number): Cam => {
   const base = baseCam(f);
   const t = f - T.compose.from;
-  const push = Math.exp(0.004 * (t / 60) + 0.0018 * Math.sin((2 * Math.PI * t) / 120));
+  // Slow drift only: a gentle breathing push and sway, no framing change.
+  const push = Math.exp(0.0035 * (t / 60) + 0.005 * Math.sin((2 * Math.PI * t) / 140));
   return {
     s: base.s * push,
-    x: base.x + 1.3 * Math.sin((2 * Math.PI * t) / 150),
-    y: base.y + 0.9 * Math.sin((2 * Math.PI * t) / 130 + 1),
+    x: base.x + 14 * Math.sin((2 * Math.PI * t) / 170),
+    y: base.y + 8 * Math.sin((2 * Math.PI * t) / 150 + 1),
   };
 };
 
@@ -151,7 +124,7 @@ const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: num
   return { x: u * u * x0 + 2 * u * p * cx + p * p * x1, y: u * u * y0 + 2 * u * p * cy + p * p * y1 };
 };
 
-/** The Compose window box on any global frame: the handoff pose Native's opening starts from. */
+/** The Compose window box on any global frame: the outgoing pose the lockup starts from. */
 export const composeWindowBox = (f: number) => {
   const cam = camAt(f);
   return {
@@ -163,11 +136,7 @@ export const composeWindowBox = (f: number) => {
   };
 };
 
-const composeSections = (f: number): SidebarSection[] => {
-  const rowFocusStart = T.compose.focusBack - 2;
-  const rowFocusP = at(f, rowFocusStart, 10, ease.out);
-  const rowFocusBreath = 0.84 + 0.16 * Math.sin((2 * Math.PI * (f - T.compose.focusBack)) / 80);
-  const rowFocusOpacity = f < rowFocusStart ? 0 : rowFocusP * rowFocusBreath;
+const composeSections = (_f: number): SidebarSection[] => {
   return [
     {
       id: 'open',
@@ -175,7 +144,7 @@ const composeSections = (f: number): SidebarSection[] => {
       count: 12,
       icon: 'circle',
       rows: [
-        deployRow({ selected: true, focused: true, focusOpacity: rowFocusOpacity }),
+        deployRow({ selected: true }),
         launchRow(),
         budgetRow(),
       ],
@@ -325,7 +294,7 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
   const statusTextOpacity = f >= outputTravelEnd ? 1 : 0;
   const placeholderOpacity = 1 - at(f, draftSaved, 6, ease.out) * (1 - at(f, outputTravelEnd, 8, ease.out));
   const bigTextW = useTextWidth('Draft saved.', { fontFamily: fonts.inter, fontSize: 16, fontWeight: 400, lineHeight: 1.2 });
-  const bigSize = 62;
+  const bigSize = 76;
   const bigScaleStart = bigSize / 16;
   const bigP = ease.inOut(clamp((f - outputTravelStart) / outputTravel));
   const bigScale =
@@ -369,7 +338,7 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
   const undoOpacity = 1 - at(f, detach, 8, ease.out);
   const detached = f >= detach;
 
-  // ---- focus returns to the first Open row at focusBack ----
+  // ---- sidebar list (selection uses the neutral selected-row surface) ----
   const sections: SidebarSection[] = composeSections(f);
 
   // ---- editor props (shared by the opening overlay, the in-pane composer, and the detached card) ----
@@ -401,13 +370,12 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
     />
   );
 
-  // ---- detached composer card: lifts, then closes out below the frame ----
-  const camDetach = camAt(detach);
+  // ---- detached composer card: lifts with the window, then closes out below the frame ----
   const box0 = {
-    x: camDetach.x + COMPOSE_BOX.x * camDetach.s,
-    y: camDetach.y + COMPOSE_BOX.y * camDetach.s,
-    w: COMPOSE_BOX.w * camDetach.s,
-    h: COMPOSE_BOX.h * camDetach.s,
+    x: cam.x + COMPOSE_BOX.x * cam.s,
+    y: cam.y + COMPOSE_BOX.y * cam.s,
+    w: COMPOSE_BOX.w * cam.s,
+    h: COMPOSE_BOX.h * cam.s,
   };
   const liftP = at(f, detach, 14, ease.out);
   const startBox = {
@@ -485,7 +453,7 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
           />
         </div>
 
-        {/* the app window stays on the ground through f1680 for the handoff to Native */}
+        {/* the app window stays on the ground through f1680 for the handoff to the lockup */}
         <AppWindow
             scale={cam.s}
             style={{

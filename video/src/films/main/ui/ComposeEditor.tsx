@@ -5,9 +5,9 @@
 // content pane of the 900 × 670 app window:
 //   heading 24 px / 700 "New email" (UA h2 margins 19.92 px)
 //   To row 56 px label + autocomplete input (2 px inset #767676, 8 px padding, 16 px, 39 px)
-//   + blue Cc / Bcc reveal links; Subject row the same input; formatting toolbar 8 icons
-//   (28 × 28, #444746) padded 64 px; Message row with body editor (min-height 128 px, UA
-//   focus outline rgb(0, 95, 204) inset 2 px, placeholder "Type your message..."); Signature /
+//   + neutral Cc / Bcc reveal links; Subject row the same input; formatting toolbar 8 icons
+//   (28 × 28, #444746) padded 64 px; Message row with body editor (min-height 128 px,
+//   caret-only focus, placeholder "Type your message..."); Signature /
 //   Edit signature buttons (16 px UA fill buttons, 39 px); attachment bar (chip + Attach files);
 //   plain 16 px status paragraph ("Draft saved.", with its period — never a badge); inline
 //   undo-send notice ("Message will send in N seconds." + Undo); Cancel / Send UA action
@@ -21,7 +21,7 @@
 //     sendLabel="Send" undo={{ seconds: 5 }} undoSpace={0} />
 // Props:
 //   to, subject, body          field values (empty body shows the placeholder)
-//   focus                      'to' | 'subject' | 'body' | null — UA focus ring + caret there
+//   focus                      'to' | 'subject' | 'body' | null — caret shown there (no focus ring)
 //   caretP                     0..1 caret blink visibility for the focused text field
 //   suggestions                recipient autocomplete rows { name, email }
 //   suggestOpenP               list unfold 0..1 (0 hidden)
@@ -127,7 +127,7 @@ const FORMAT_BUTTONS: { icon: AppIconName; label: string }[] = [
   { icon: 'removeFormat', label: 'Remove formatting' },
 ];
 
-const inputBoxStyle = (focused: boolean): React.CSSProperties => ({
+const inputBoxStyle = (): React.CSSProperties => ({
   position: 'relative',
   height: INPUT_H,
   boxSizing: 'border-box',
@@ -144,7 +144,6 @@ const inputBoxStyle = (focused: boolean): React.CSSProperties => ({
   lineHeight: 1.2,
   whiteSpace: 'pre',
   overflow: 'hidden',
-  boxShadow: focused ? '0 0 0 1px rgb(16, 16, 16)' : undefined,
 });
 
 const Caret: React.FC<{ visible: number }> = ({ visible }) => (
@@ -317,15 +316,15 @@ export const ComposeEditor: React.FC<{
           caretP={caretP}
         />
         <span style={{ display: 'flex', gap: 8, flex: 'none' }}>
-          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.accent }}>Cc</span>
-          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.accent }}>Bcc</span>
+          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.inkSoft }}>Cc</span>
+          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.inkSoft }}>Bcc</span>
         </span>
       </div>
 
       {/* Subject row */}
       <div style={{ display: 'grid', gridTemplateColumns: `${LABEL_W}px minmax(0, 1fr)`, alignItems: 'center', gap: COL_GAP, minWidth: 0, flex: 'none' }}>
         <span style={{ fontSize: 16, lineHeight: 1.2, color: WORLD.ink }}>Subject</span>
-        <div style={inputBoxStyle(focus === 'subject')}>
+        <div style={inputBoxStyle()}>
           <span style={{ whiteSpace: 'pre' }}>{subject}</span>
           <Caret visible={focus === 'subject' ? caretP : 0} />
         </div>
@@ -381,8 +380,6 @@ export const ComposeEditor: React.FC<{
             overflowWrap: 'break-word',
             wordBreak: 'break-word',
             overflow: 'hidden',
-            outline: focus === 'body' ? '2px solid rgb(0, 95, 204)' : undefined,
-            outlineOffset: focus === 'body' ? -2 : undefined,
           }}
         >
           {body ? (

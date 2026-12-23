@@ -12,7 +12,7 @@
 //   to, subject          field values shown in the To and Subject inputs
 //   body                 typed message text shown in the Message editor (above the quote)
 //   quote                node rendered below the typed text (attribution + original message)
-//   bodyFocused          blue 2 px inset focus outline on the body editor
+//   bodyFocused          shows the caret in the body editor (no focus outline)
 //   showCaret, caretOn   caret at the end of the typed text; caretOn toggles its blink
 //   placeholder          empty-body copy ("Type your message...")
 //   sendLabel            Send button label ("Send", "Pending", "Sent")
@@ -145,8 +145,8 @@ export const ReplyComposer: React.FC<{
         <span style={{ fontSize: 16, lineHeight: 1.2, color: WORLD.ink }}>To</span>
         <div style={INPUT_STYLE}>{to}</div>
         <span style={{ display: 'flex', gap: 8 }}>
-          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.accent }}>Cc</span>
-          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.accent }}>Bcc</span>
+          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.inkSoft }}>Cc</span>
+          <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.2, color: WORLD.inkSoft }}>Bcc</span>
         </span>
       </div>
 
@@ -199,8 +199,6 @@ export const ReplyComposer: React.FC<{
             whiteSpace: 'pre-wrap',
             overflowWrap: 'break-word',
             wordBreak: 'break-word',
-            outline: bodyFocused ? '2px solid rgb(0, 95, 204)' : undefined,
-            outlineOffset: -2,
           }}
         >
           {body.length === 0 ? (

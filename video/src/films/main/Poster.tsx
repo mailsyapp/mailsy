@@ -50,7 +50,7 @@ export const Poster: React.FC = () => {
             sidebar={<Sidebar sections={initialSections()} />}
           >
             <ReaderStage>
-              <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} toolFocus="reply" />
+              <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} />
             </ReaderStage>
           </AppWindow>
         </div>

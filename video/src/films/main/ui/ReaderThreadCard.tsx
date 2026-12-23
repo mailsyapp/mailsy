@@ -7,12 +7,11 @@
 //   <ReaderThreadCard title=… messages=… footer={<ReplyComposer />} /> // keyboard/compose acts can
 //   append their composer below the thread; `messages[i].expanded` controls which bodies show
 //   (default: only the latest message is expanded, like the real reader).
-// Props: width/minHeight (logical px), toolFocus, starred, footer, style, focusRingColor.
+// Props: width/minHeight (logical px), toolFocus, starred, footer, style.
 import React from 'react';
 import { fonts } from '../../../kit';
 import { WORLD } from '../world';
 import { AppIcon, type AppIconName } from './icons';
-import { FocusRing } from './FocusRing';
 import { APP } from './tokens';
 
 export type ReaderMessage = {
@@ -62,11 +61,10 @@ export const ReaderStage: React.FC<{
   </div>
 );
 
-const Tool: React.FC<{ icon: AppIconName; focused?: boolean; color?: string; focusRingColor?: string }> = ({
+const Tool: React.FC<{ icon: AppIconName; focused?: boolean; color?: string }> = ({
   icon,
   focused,
   color = WORLD.inkSoft,
-  focusRingColor = WORLD.accent,
 }) => (
   <span
     style={{
@@ -76,12 +74,12 @@ const Tool: React.FC<{ icon: AppIconName; focused?: boolean; color?: string; foc
       display: 'grid',
       placeItems: 'center',
       borderRadius: 7,
-      color,
+      background: focused ? WORLD.active : 'transparent',
+      color: focused ? WORLD.ink : color,
       flex: 'none',
     }}
   >
-    <AppIcon name={icon} size={17} stroke={1.75} color={color} />
-    {focused && <FocusRing radius={8} inset={-3} color={focusRingColor} glow={WORLD.accentSoft} />}
+    <AppIcon name={icon} size={17} stroke={1.75} color={focused ? WORLD.ink : color} />
   </span>
 );
 
@@ -109,7 +107,6 @@ export const ReaderThreadCard: React.FC<{
   width?: number;
   minHeight?: number;
   footer?: React.ReactNode;
-  focusRingColor?: string;
   style?: React.CSSProperties;
 }> = ({
   title,
@@ -119,7 +116,6 @@ export const ReaderThreadCard: React.FC<{
   width = APP.readerStageW,
   minHeight = APP.readerMinH,
   footer,
-  focusRingColor = WORLD.accent,
   style,
 }) => (
   <div
@@ -189,32 +185,29 @@ export const ReaderThreadCard: React.FC<{
             <AppIcon name="alarmClock" size={15} stroke={1.8} color="#955a19" />
             Snooze
           </span>
-          {toolFocus === 'snooze' && <FocusRing radius={999} inset={-3} color={focusRingColor} glow={WORLD.accentSoft} />}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           <ToolGroup>
-            <Tool icon="reply" focused={toolFocus === 'reply'} focusRingColor={focusRingColor} />
-            <Tool icon="replyAll" focused={toolFocus === 'replyAll'} focusRingColor={focusRingColor} />
-            <Tool icon="forward" focused={toolFocus === 'forward'} focusRingColor={focusRingColor} />
+            <Tool icon="reply" focused={toolFocus === 'reply'} />
+            <Tool icon="replyAll" focused={toolFocus === 'replyAll'} />
+            <Tool icon="forward" focused={toolFocus === 'forward'} />
           </ToolGroup>
           <ToolGroup>
-            <Tool icon="mailOpen" focused={toolFocus === 'mailOpen'} focusRingColor={focusRingColor} />
+            <Tool icon="mailOpen" focused={toolFocus === 'mailOpen'} />
             <Tool
               icon="star"
               focused={toolFocus === 'star'}
               color={starred ? WORLD.warnInk : WORLD.inkSoft}
-              focusRingColor={focusRingColor}
             />
             <Tool
               icon="check"
               focused={toolFocus === 'settle'}
               color={WORLD.send}
-              focusRingColor={focusRingColor}
             />
           </ToolGroup>
           <ToolGroup>
-            <Tool icon="tag" focused={toolFocus === 'tag'} focusRingColor={focusRingColor} />
-            <Tool icon="ellipsis" focused={toolFocus === 'more'} focusRingColor={focusRingColor} />
+            <Tool icon="tag" focused={toolFocus === 'tag'} />
+            <Tool icon="ellipsis" focused={toolFocus === 'more'} />
           </ToolGroup>
         </div>
       </div>

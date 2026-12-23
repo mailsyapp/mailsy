@@ -155,7 +155,7 @@ const BrowserChrome: React.FC<{ y: number }> = ({ y }) => (
       >
         <AppIcon name="mail" size={12} color={WORLD.muted} />
         <span style={{ fontSize: 11, color: '#3c4043', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          Inbox — mail.google.com
+          Inbox
         </span>
         <AppIcon name="x" size={11} color={WORLD.muted} />
       </div>
@@ -195,7 +195,7 @@ const BrowserChrome: React.FC<{ y: number }> = ({ y }) => (
       >
         <AppIcon name="lock" size={12} color={WORLD.muted} />
         <span style={{ fontSize: 12, color: WORLD.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          mail.google.com/mail/u/0/#inbox
+          mail.example.com
         </span>
       </div>
       <AppIcon name="star" size={14} color={WORLD.muted} />
@@ -420,7 +420,7 @@ const ColdOpenBody: React.FC<{ f: number; from: number }> = ({ f, from }) => {
               }}
             >
               <ReaderStage>
-                <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} toolFocus="reply" />
+                <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} />
               </ReaderStage>
             </div>
           </AppWindow>

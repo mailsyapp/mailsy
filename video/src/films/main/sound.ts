@@ -52,9 +52,5 @@ export const CUES: Cue[] = [
   { at: T.compose.send, ...click, volume: db(-12) },
   { at: T.compose.focusBack, ...tap, volume: db(-12) },
 
-  // Native: platform marks land; keychain lock closes with one dry click.
-  { at: T.native.platforms, ...tick, volume: db(-13) },
-  { at: T.native.keychain, ...click, volume: db(-16) },
-
-  // No cues on the claim (f2100) or the lockup (f2250–2400): music only.
+  // No cues on the lockup (f1680–1830): music only.
 ];

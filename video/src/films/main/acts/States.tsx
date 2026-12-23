@@ -5,10 +5,11 @@
 // 282–354  e settles it: row arcs Open → Settled (f294–354), Open 12→11 and Settled 8→9 roll,
 //          camera pulls back to full-ui, row lands selected in Settled.
 // 354–414  s keycap lands on the selected row (f366); numbered snooze picker unfolds (f372) in a
-//          split framing; 2 keycap lands on option 2 (f414) with its highlight.
+//          full-window framing (whole sidebar height in frame, never scrolled); 2 keycap lands on
+//          option 2 (f414) with its highlight.
 // 414–462  picker closes; row arcs Settled → Snoozed with "Fri 8:00 AM" (the Wednesday picker's
 //          option 2); Settled 9→8 and Snoozed 2→3 roll; row lands in Snoozed (f462).
-// 462–600  macro on the Snoozed row, line held, slow push and row breath.
+// 462–600  full-window closing framing on the Snoozed row, line held, slow push and row breath.
 // Line: "Open. Waiting. Snoozed. Settled." (T.states.line).
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
@@ -40,19 +41,20 @@ import {
 const LINE = 'Open. Waiting. Snoozed. Settled.';
 const LINE_TOP = 88;
 
-type Cam = { s: number; x: number; y: number; scroll: number };
+type Cam = { s: number; x: number; y: number };
 
-// Camera framings: the window top always stays below the statement on the ground.
-const CAM_MACRO0: Cam = { s: 2.35, x: 222.6, y: 170, scroll: 0 };
-const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178, scroll: 0 };
-const CAM_SPLIT: Cam = { s: 2.0, x: 110, y: 170, scroll: 150 };
-const CAM_MACRO1: Cam = { s: 2.0, x: 160, y: 300, scroll: 342 };
+// Camera framings: the window top always stays below the statement on the ground. The picker
+// and closing framings show the whole window height (sidebar unscrolled: Open at top, Waiting /
+// Snoozed / Settled pinned above the footer).
+const CAM_MACRO0: Cam = { s: 2.35, x: 222.6, y: 170 };
+const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178 };
+const CAM_PICKER: Cam = { s: 1.30, x: 375, y: 170 };
+const CAM_CLOSE: Cam = { s: 1.28, x: 384, y: 170 };
 
 const mixCam = (a: Cam, b: Cam, p: number): Cam => ({
   s: logMix(p, a.s, b.s),
   x: mix(p, a.x, b.x),
   y: mix(p, a.y, b.y),
-  scroll: mix(p, a.scroll, b.scroll),
 });
 
 const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number) => {
@@ -169,23 +171,22 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
   const f = useCurrentFrame() + from;
   const { fps } = useVideoConfig();
 
-  // ---- camera: macro Open row → full → split picker → full → macro Snoozed row ----
+  // ---- camera: macro Open row → full → full-window picker → full → full-window close ----
   let cam: Cam = CAM_MACRO0;
   if (f >= CAM_PULL_START && f < T.states.pickerOpen) cam = mixCam(CAM_MACRO0, CAM_FULL, at(f, CAM_PULL_START, CAM_PULL_DUR, ease.inOut));
-  else if (f >= T.states.pickerOpen && f < T.states.snoozePick) cam = mixCam(CAM_FULL, CAM_SPLIT, at(f, T.states.pickerOpen, CAM_SPLIT_DUR, ease.inOut));
-  else if (f >= T.states.snoozePick && f < CAM_MACRO1_START) cam = mixCam(CAM_SPLIT, CAM_FULL, at(f, T.states.snoozePick, CAM_BACK_DUR, ease.inOut));
-  else if (f >= CAM_MACRO1_START) cam = mixCam(CAM_FULL, CAM_MACRO1, at(f, CAM_MACRO1_START, CAM_MACRO1_DUR, ease.inOut));
+  else if (f >= T.states.pickerOpen && f < T.states.snoozePick) cam = mixCam(CAM_FULL, CAM_PICKER, at(f, T.states.pickerOpen, CAM_SPLIT_DUR, ease.inOut));
+  else if (f >= T.states.snoozePick && f < CAM_MACRO1_START) cam = mixCam(CAM_PICKER, CAM_FULL, at(f, T.states.snoozePick, CAM_BACK_DUR, ease.inOut));
+  else if (f >= CAM_MACRO1_START) cam = mixCam(CAM_FULL, CAM_CLOSE, at(f, CAM_MACRO1_START, CAM_MACRO1_DUR, ease.inOut));
   const t = f - T.states.from;
   const holdPush = f < CAM_PULL_START ? 0.018 * clamp((f - T.states.from) / (CAM_PULL_START - T.states.from)) : 0.018;
   cam = {
     s: cam.s * Math.exp(holdPush + 0.0022 * Math.sin((2 * Math.PI * t) / 150)),
     x: cam.x + 1.1 * Math.sin((2 * Math.PI * t) / 190),
     y: cam.y + 0.8 * Math.sin((2 * Math.PI * t) / 170 + 1),
-    scroll: cam.scroll,
   };
   if (f > FINAL_PUSH_START) {
     const q = clamp((f - FINAL_PUSH_START) / FINAL_PUSH_DUR);
-    cam = { ...cam, s: cam.s * Math.exp(0.06 * q), x: cam.x - 10 * q, y: cam.y + 2 * q };
+    cam = { ...cam, s: cam.s * Math.exp(0.012 * q), x: cam.x - 10 * q, y: cam.y + 2 * q };
   }
 
   // ---- line ----
@@ -210,7 +211,6 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
   const settledOutP = at(f, SNOOZE_ROLL_START, COUNT_ROLL_DUR, ease.out);
   const snoozedRollP = at(f, SNOOZE_ROLL_START, COUNT_ROLL_DUR, ease.out);
 
-  const focusBreath = 0.82 + 0.18 * Math.sin((2 * Math.PI * t) / 86);
   const openLift = at(f, T.states.settleKey, 4, ease.out) * (1 - at(f, T.states.settleKey + 5, 10, ease.out));
   const openScale = 1 + 0.03 * openLift + 0.004 * Math.sin((2 * Math.PI * t) / 80);
   const settledLift = at(f, T.states.snoozeKey, 4, ease.out) * (1 - at(f, T.states.snoozeKey + 5, 10, ease.out));
@@ -223,8 +223,6 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
       ? [
           deployRow({
             selected: true,
-            focused: true,
-            focusOpacity: focusBreath,
             style: { transform: `scale(${openScale})`, transformOrigin: '50% 50%' },
           }),
           launchRow(),
@@ -242,8 +240,6 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
           deployRow({
             date: 'Fri 8:00 AM',
             selected: true,
-            focused: true,
-            focusOpacity: focusBreath,
             hidden: f < T.states.snoozeLand,
             style: { transform: `scale(${snoozedScale})`, transformOrigin: '50% 50%' },
           }),
@@ -257,8 +253,6 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
         ? [
             deployRow({
               selected: true,
-              focused: true,
-              focusOpacity: focusBreath,
               hidden: f < T.states.settleLand,
               style: { transform: `scale(${settledScale})`, transformOrigin: '50% 50%' },
             }),
@@ -306,12 +300,12 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
           left: 0,
           top: 0,
           width: L0.rows.deploy.w,
-          transform: `translate3d(${pos.x}px, ${pos.y - cam.scroll}px, 0) rotate(${-2.4 * lift}deg) scale(${1 + 0.055 * lift})`,
+          transform: `translate3d(${pos.x}px, ${pos.y}px, 0) rotate(${-2.4 * lift}deg) scale(${1 + 0.055 * lift})`,
           transformOrigin: '50% 50%',
         }}
       >
         <ListRow
-          row={deployRow({ selected: true, focused: true })}
+          row={deployRow({ selected: true })}
           surfaceStyle={{ boxShadow: `0 ${16 * lift}px ${38 * lift}px rgba(0,0,0,${0.38 * lift})` }}
         />
       </div>
@@ -330,12 +324,12 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
           left: 0,
           top: 0,
           width: L1.rows.deploy.w,
-          transform: `translate3d(${pos.x}px, ${pos.y - cam.scroll}px, 0) rotate(${2.4 * lift}deg) scale(${1 + 0.055 * lift})`,
+          transform: `translate3d(${pos.x}px, ${pos.y}px, 0) rotate(${2.4 * lift}deg) scale(${1 + 0.055 * lift})`,
           transformOrigin: '50% 50%',
         }}
       >
         <ListRow
-          row={deployRow({ selected: true, focused: true, date: <RollingDate p={dateP} from="9:00 AM" to="Fri 8:00 AM" /> })}
+          row={deployRow({ selected: true, date: <RollingDate p={dateP} from="9:00 AM" to="Fri 8:00 AM" /> })}
           surfaceStyle={{ boxShadow: `0 ${16 * lift}px ${38 * lift}px rgba(0,0,0,${0.38 * lift})` }}
         />
       </div>
@@ -406,22 +400,17 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
           scale={cam.s}
           style={{ position: 'absolute', left: cam.x, top: cam.y }}
           overlay={pickerOverlay}
-          sidebar={
-            <Sidebar
-              sections={sections}
-              scrollY={cam.scroll}
-            />
-          }
+          sidebar={<Sidebar sections={sections} />}
         >
           <ReaderStage>
-            <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} toolFocus="reply" />
+            <ReaderThreadCard title={DEPLOY_THREAD.title} messages={DEPLOY_THREAD.messages} />
           </ReaderStage>
         </AppWindow>
 
         {/* keycaps travel to what they cause */}
         <FlyKey label="e" f={f} start={T.states.line + 4} land={T.states.settleKey} exitEnd={T.states.settleKey + 16} from={[1310, 286]} ctrl={[960, 240]} to={[655, 438]} />
         <FlyKey label="s" f={f} start={T.states.settleLand - 2} land={T.states.snoozeKey} exitEnd={T.states.snoozeKey + 18} from={[1200, 300]} ctrl={[900, 560]} to={[620, 862]} />
-        <FlyKey label="2" f={f} start={T.states.snoozeKey + 22} land={T.states.snoozePick} exitEnd={T.states.snoozePick + 18} from={[1400, 500]} ctrl={[1180, 620]} to={[758, 899]} size={64} />
+        <FlyKey label="2" f={f} start={T.states.snoozeKey + 22} land={T.states.snoozePick} exitEnd={T.states.snoozePick + 18} from={[1400, 500]} ctrl={[1180, 620]} to={[796, 644]} size={64} />
       </AbsoluteFill>
     </Ground>
   );

@@ -1,18 +1,18 @@
-// Act 6 — Close (0:35–0:40) · global frames 2100–2400.
-// Claim "Fast, beautiful, keyboard-first email." over the window (T.claim), then the lockup grows
-// out of the window: it condenses into the Mailsy app icon, the wordmark arrives beside it and the
-// download line lands under it (T.lockup → T.lockupBeat.to, exactly 2.5 s).
+// Act 5 — Close (0:28–0:30.5) · global frames 1680–1830.
+// The lockup starts from Compose's outgoing window pose (no jump): the Compose window condenses
+// into the Mailsy app icon, the wordmark arrives beside it and the download line lands under it
+// (T.lockupBeat.from → T.lockupBeat.to, 2.5 s).
 import React from 'react';
 import { AbsoluteFill, Img, staticFile, useCurrentFrame } from 'remotion';
-import { at, ease, fonts, Ground, logMix, mix, useTextLayout, Words } from '../../../kit';
+import { at, ease, fonts, Ground, logMix, mix, softShadow, useTextLayout, Words } from '../../../kit';
+import { APP } from '../ui';
 import { T } from '../timeline';
 import { WORLD } from '../world';
-import { LINE_STYLE, LINE_TOP, MailsyWindow, WIN } from './Native';
+import { ComposeWindowInterior, composeWindowBox } from './Compose';
 
 const ICON_SIZE = 156;
 const ICON_GAP = 30;
 const ROW_Y = 496;
-const WINDOW_CENTER_Y = WIN.y + WIN.h / 2;
 
 const WORD_STYLE: React.CSSProperties = {
   fontFamily: fonts.inter,
@@ -34,7 +34,7 @@ const DOWNLOAD_STYLE: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-export const Close: React.FC<{ from?: number }> = ({ from = T.claim.from }) => {
+export const Close: React.FC<{ from?: number }> = ({ from = T.lockupBeat.from }) => {
   const f = useCurrentFrame() + from;
   const L = T.lockupBeat;
   // kit components (Words) read the sequence-local frame; act logic above runs on global f
@@ -49,14 +49,15 @@ export const Close: React.FC<{ from?: number }> = ({ from = T.claim.from }) => {
   const iconX = lockupLeft + ICON_SIZE / 2;
   const wordLeft = lockupLeft + ICON_SIZE + ICON_GAP;
 
-  // claim arrives on a push, cut on at T.claim.line; leaves on the lockup frame
-  const claimPush = mix(at(f, T.claim.line, 30, ease.soft), 1.06, 1);
-
-  // the window condenses into the icon: it moves onto the icon's spot first, then shrinks behind it
-  const moveP = at(f, T.lockup, 12, ease.inOut);
-  const shrink = at(f, T.lockup, 22, ease.inOut);
-  const winT = `translate(${mix(moveP, 0, iconX - 960)}px, ${mix(moveP, 0, ROW_Y - WINDOW_CENTER_Y)}px) scale(${logMix(shrink, 1, 0.02)})`;
-  const showWindow = f < T.lockup + 24;
+  // Compose's outgoing window pose at T.compose.to: start exactly there, then condense into the icon.
+  const A = composeWindowBox(T.compose.to);
+  const s0 = A.w / APP.w;
+  const moveP = at(f, L.from, 12, ease.inOut);
+  const shrink = at(f, L.from, 22, ease.inOut);
+  const winCx = mix(moveP, A.x, iconX);
+  const winCy = mix(moveP, A.y, ROW_Y);
+  const winScale = logMix(shrink, 1, 0.02);
+  const showWindow = f < L.from + 24;
 
   // icon grows out of the collapsing window at its rest spot
   const iconP = at(f, L.icon, 28, ease.soft);
@@ -69,24 +70,39 @@ export const Close: React.FC<{ from?: number }> = ({ from = T.claim.from }) => {
     <Ground color={WORLD.ground}>
       <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink }}>
         <AbsoluteFill style={{ transform: `scale(${creep})`, transformOrigin: '960px 540px' }}>
-          {/* claim over the window */}
-          <div style={{ position: 'absolute', left: 0, right: 0, top: LINE_TOP, transform: `scale(${claimPush})`, transformOrigin: '50% 50%' }}>
-            <Words
-              text="Fast, beautiful, keyboard-first email."
-              by="line"
-              arrive="cut"
-              start={local(T.claim.line)}
-              leaveAt={local(T.lockup)}
-              leave="cut"
-              style={LINE_STYLE}
-            />
-          </div>
-
-          {/* the window, carried from Native in the same place; condenses into the icon */}
+          {/* the Compose window at its outgoing pose; condenses into the icon */}
           {showWindow && (
-            <AbsoluteFill style={{ transform: winT, transformOrigin: `960px ${WINDOW_CENTER_Y}px` }}>
-              <MailsyWindow f={f} />
-            </AbsoluteFill>
+            <div
+              style={{
+                position: 'absolute',
+                left: winCx - A.w / 2,
+                top: winCy - A.h / 2,
+                width: A.w,
+                height: A.h,
+                borderRadius: 22,
+                overflow: 'hidden',
+                border: `1px solid ${WORLD.line}`,
+                background: WORLD.paper,
+                boxShadow: `0 0 0 1px rgba(255,255,255,0.65) inset, ${softShadow(4, WORLD.ground)}`,
+                boxSizing: 'border-box',
+                transform: `scale(${winScale})`,
+                transformOrigin: '50% 50%',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: APP.w,
+                  height: APP.h,
+                  transform: `scale(${s0})`,
+                  transformOrigin: '0 0',
+                }}
+              >
+                <ComposeWindowInterior f={f} />
+              </div>
+            </div>
           )}
 
           {/* app icon */}
@@ -126,4 +142,4 @@ export const Close: React.FC<{ from?: number }> = ({ from = T.claim.from }) => {
   );
 };
 
-export const closeDuration = T.lockupBeat.to - T.claim.from;
+export const closeDuration = T.lockupBeat.to - T.lockupBeat.from;

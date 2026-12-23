@@ -8,16 +8,16 @@
 //          becomes read (dot + bold clear); r (762) opens the reply composer with the caret in
 //          the Message body; line 1 leaves before the camera pushes in.
 // 762–936  camera pushes into the composer: "Thursday works. Locking it in." is typed at a
-//          believable cadence on the 786/816/846/876 ticks (last key 899), caret moves, body
+//          believable cadence on the 802/818/832 ticks (last key 840, 0.9 s), caret moves, body
 //          focused; slow push-in on the typing.
 // 936–1002 ⌘↵ presses Send (936): the reply flies up into the thread and lands (948); the undo
-//          notice appears (942) "Message will send in N seconds." + Undo and counts 5→0 while
-//          the camera shows the thread landing, then the notice and Pending actions.
+//          notice appears (942) "Message will send in N seconds." + Undo and counts 5→0; the
+//          camera pulls back gently to the full window (948–978) and holds.
 // 1002–1050 z presses Undo (1002): the notice collapses, the sent message arcs back into the
-//          composer body; camera pulls back; # (1050) trashes the thread: row slides out,
-//          Open 11→10, reader returns to "No conversation selected".
-// 1086–1122 macro: v (1086) restores the row to Open along an arc, Open 10→11, thread reopens;
-//          camera pulls back; Shift+U (1122) marks the row unread (bold subject, unread dot).
+//          composer body; # (1050) trashes the thread: row slides out, Open 11→10, reader
+//          returns to "No conversation selected" — all in the same stable full-window framing.
+// 1086–1122 v (1086) restores the row to Open along an arc, Open 10→11, thread reopens;
+//          Shift+U (1122) marks the row unread (bold subject, unread dot).
 // 1158–1260 ? opens the Keyboard shortcuts sheet over the app (camera pulls back to the full
 //          window): backdrop dims, the four groups land, line "The whole app on one screen."
 //          arrives, the Compose row lights for the join into Compose.
@@ -32,7 +32,6 @@ import {
   APP,
   AppIcon,
   AppWindow,
-  FocusRing,
   Keycap,
   ListRow,
   ReaderThreadCard,
@@ -55,8 +54,9 @@ const K = T.keyboard;
 const LINE1 = 'Every action is a key.';
 const LINE2 = 'The whole app on one screen.';
 const REPLY_TEXT = 'Thursday works. Locking it in.';
-// Character offsets from T.keyboard.typeStart (786): ticks land on w (816), L (846), i (876); last key 899.
-const TYPE_OFFSETS = [0, 4, 8, 12, 15, 17, 20, 23, 26, 30, 34, 38, 42, 46, 50, 55, 60, 64, 68, 71, 75, 79, 82, 85, 90, 95, 100, 105, 108, 113];
+// Character offsets from T.keyboard.typeStart (786): ticks land on w (802), o (818), t (832);
+// last key 840 (0.9 s), with short pauses after "works." and "it".
+const TYPE_OFFSETS = [0, 2, 4, 5, 7, 8, 10, 12, 14, 16, 18, 19, 21, 23, 25, 28, 30, 32, 33, 35, 36, 38, 40, 42, 44, 46, 49, 51, 52, 54];
 
 // Layout truth (window logical px at 900×670, matching the 900×670 reference set).
 const CARD_X = APP.sidebarW + APP.readerPad; // 299
@@ -99,11 +99,6 @@ const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178 };
 const CAM_SIDE: Cam = { s: 2.3, x: 360, y: 270 };
 const CAM_COMPOSE: Cam = { s: 2.2, x: -20, y: -374 };
 const CAM_COMPOSE_PUSH: Cam = { s: 2.24, x: -20, y: -378 };
-const CAM_THREAD: Cam = { s: 2.2, x: -20, y: 93 };
-const CAM_COMPOSE2: Cam = { s: 2.2, x: -20, y: -374 };
-const CAM_COMPOSE2_PUSH: Cam = { s: 2.24, x: -20, y: -378 };
-const CAM_UNDO: Cam = { s: 2.0, x: -20, y: -335.4 };
-const CAM_UNDO_PUSH: Cam = { s: 2.04, x: -30, y: -342 };
 const CAM_SHEET_NEAR: Cam = { s: 1.9, x: 105, y: 160 };
 const CAM_SHEET_FAR: Cam = { s: 1.72, x: 186, y: 160 };
 
@@ -140,18 +135,9 @@ const cameraBase = (f: number): Cam => {
   if (f < K.reply + 2) return CAM_FULL;
   if (f < K.reply + 28) return mixCam(CAM_FULL, CAM_COMPOSE, at(f, K.reply + 2, 26, ease.inOut)); // 764–790
   if (f < K.send) return mixCam(CAM_COMPOSE, CAM_COMPOSE_PUSH, at(f, K.reply + 28, K.send - (K.reply + 28), ease.out));
-  if (f < K.undoStart) return CAM_COMPOSE_PUSH;
-  if (f < K.send + 18) return mixCam(CAM_COMPOSE_PUSH, CAM_THREAD, at(f, K.undoStart, 12, ease.inOut)); // 942–954
-  if (f < K.undoStart + 30) return mixCam(CAM_THREAD, CAM_COMPOSE2, at(f, K.undoStart + 12, 18, ease.inOut)); // 954–972
-  if (f < K.undoKey) return mixCam(CAM_COMPOSE2, CAM_COMPOSE2_PUSH, at(f, K.undoStart + 30, K.undoKey - (K.undoStart + 30), ease.out));
-  if (f < K.undoKey + 16) return mixCam(CAM_COMPOSE2_PUSH, CAM_UNDO, at(f, K.undoKey, 16, ease.inOut)); // 1002–1018
-  if (f < UNDO_BACK_START) return mixCam(CAM_UNDO, CAM_UNDO_PUSH, at(f, K.undoKey + 16, UNDO_BACK_START - (K.undoKey + 16), ease.out));
-  // (camera pulls back to the full window for the trash key)
-  if (f < K.trashKey) return mixCam(CAM_UNDO_PUSH, CAM_FULL, at(f, UNDO_BACK_START, K.trashKey - UNDO_BACK_START, ease.inOut)); // 1032–1050
-  if (f < K.trashKey + 10) return CAM_FULL;
-  if (f < K.restoreKey - 2) return mixCam(CAM_FULL, CAM_SIDE, at(f, K.trashKey + 10, K.restoreKey - 2 - (K.trashKey + 10), ease.inOut)); // 1060–1084
-  if (f < K.restoreKey + 14) return CAM_SIDE;
-  if (f < K.unreadKey) return mixCam(CAM_SIDE, CAM_FULL, at(f, K.restoreKey + 14, K.unreadKey - (K.restoreKey + 14), ease.inOut)); // 1100–1122
+  if (f < SEND_LAND) return CAM_COMPOSE_PUSH;
+  // One gentle pull-back to the full window, then hold it through undo, trash, restore, unread.
+  if (f < SEND_LAND + 30) return mixCam(CAM_COMPOSE_PUSH, CAM_FULL, at(f, SEND_LAND, 30, ease.inOut)); // 948–978
   if (f < K.sheetKey - 8) return CAM_FULL;
   if (f < K.sheetKey + 8) return mixCam(CAM_FULL, CAM_SHEET_NEAR, at(f, K.sheetKey - 8, 16, ease.inOut)); // 1150–1166
   if (f < K.sheetKey + 82) return mixCam(CAM_SHEET_NEAR, CAM_SHEET_FAR, at(f, K.sheetKey + 8, 74, ease.glide)); // 1166–1240
@@ -402,38 +388,8 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
     { id: 'settled', name: 'Settled', count: 8, icon: 'check', rows: [standupRow()] },
   ];
 
-  // Focus ring on the row (window logical px)
-  let ringY = ROW0_Y;
-  if (f >= K.j1 && f < K.k) ringY = mix(at(f, K.j1, 12, ease.inOut), ROW0_Y, ROW1_Y);
-  else if (f >= K.k && f < K.restoreKey) ringY = mix(at(f, K.k, 12, ease.inOut), ROW1_Y, ROW0_Y);
-  ringY += 5 * j2Nudge;
-  const ringFade =
-    f < K.enter
-      ? 1
-      : f < K.enter + 8
-        ? 1 - at(f, K.enter, 8, ease.out)
-        : f < RESTORE_LAND
-          ? 0
-          : at(f, RESTORE_LAND, 8, ease.out);
-  const ringOpacity = ringFade * (0.82 + 0.18 * Math.sin((2 * Math.PI * t) / 86));
-
   const sidebarChildren = (
     <>
-      {ringOpacity > 0.01 && (
-        <div
-          style={{
-            position: 'absolute',
-            left: ROW_X,
-            top: 0,
-            width: ROW_W,
-            height: ROW_SURFACE_H,
-            transform: `translateY(${ringY + 1}px)`,
-            opacity: ringOpacity,
-          }}
-        >
-          <FocusRing radius={6} inset={0} color={WORLD.accent} glow={WORLD.accentSoft} />
-        </div>
-      )}
       {launchFlyingOut && (
         <div
           style={{

@@ -288,7 +288,6 @@ export const Sidebar: React.FC<{
                           <ListRow
                             row={row}
                             focused={s.rowFocused}
-                            focusOpacity={row.focusOpacity}
                             style={{ ...row.style, ...rs }}
                           />
                         </div>

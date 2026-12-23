@@ -1,9 +1,9 @@
-// Mailsy launch film — 40 s at 1080p60 (2400 frames).
+// Mailsy launch film — 30.5 s at 1080p60 (1830 frames).
 //
 // World tokens (full set in world.ts, from src/renderer/src/assets/main.css + dark sidebar restyle):
 //   ground #f2f3ef · paper #ffffff · ink #1a1a1a · muted #5f6368 · line #e4e6e0
 //   dark sidebar #0d0d0d / surface #141414 / ink #ededed / soft #c4c4c4 / muted #8f8f8f / white-alpha lines
-//   accent #1a73e8 (links, focus) · send #236348 · warn #955a19 on #fbf3e8 · danger #c5221f
+//   accent #1a73e8 (links only) · send #236348 · warn #955a19 on #fbf3e8 · danger #c5221f
 //   statement face Inter (fonts.inter) 450–600; lines 50–78 px centred on the ground (poster line 60 px)
 //   UI themes UI (light) / SIDE (dark) · radius 6/8/9/12/22/999 · light from above, soft layered shadows
 //   texture: flat clean ground, hairline rules only, no grain
@@ -19,7 +19,6 @@ import { Close } from './acts/Close';
 import { ColdOpen } from './acts/ColdOpen';
 import { Compose } from './acts/Compose';
 import { Keyboard } from './acts/Keyboard';
-import { Native } from './acts/Native';
 import { States } from './acts/States';
 import { CUES } from './sound';
 import { JOINS, T } from './timeline';
@@ -43,17 +42,14 @@ export const Film: React.FC = () => (
     <Sequence from={T.compose.from} durationInFrames={T.compose.to - T.compose.from} name="Compose">
       <Compose />
     </Sequence>
-    <Sequence from={T.native.from} durationInFrames={T.native.to - T.native.from} name="Native">
-      <Native />
-    </Sequence>
-    <Sequence from={T.claim.from} durationInFrames={T.lockupBeat.to - T.claim.from} name="Close">
+    <Sequence from={T.lockupBeat.from} durationInFrames={T.lockupBeat.to - T.lockupBeat.from} name="Close">
       <Close />
     </Sequence>
-    {/* Sound: bed enters with the first idea (f36), lifts on the claim (f2100), rings out under the lockup to f2400.
-        fit: --hit 2100 --len 2400 --enter 36 --fps 60 -> startFrom 170.81 (Autofahren, 117 BPM). */}
+    {/* Sound: bed enters with the first idea (f36), lifts on the lockup (f1680), rings out to f1830.
+        fit: --hit 1680 --len 1830 --enter 36 --fps 60 -> startFrom 177.81 (Autofahren, 117 BPM). */}
     <Music
       src="music/bed.mp3"
-      startFrom={170.81}
+      startFrom={177.81}
       enterAt={T.coldOpen.line}
       volume={0.55}
       fadeIn={12}

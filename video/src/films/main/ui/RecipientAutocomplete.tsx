@@ -2,11 +2,11 @@
 // To field with the suggestion listbox anchored 2 px under the input, matching the real Mailsy
 // renderer (src/renderer/src/components/RecipientAutocompleteInput.tsx + main.css):
 //   input   2 px inset rgb(118,118,118) border, 8 px padding, 16 px Inter, 39 px tall, #fff on
-//           #000 text; focused shows the UA 1 px dark outline; caret drawn as a 1 px bar.
+//           #000 text; focused shows the caret only (no focus ring).
 //   list    1 px #dadce0 border, radius 8, padding 4, shadow 0 4px 12px rgb(60 64 67 / 18%),
 //           max-height 240, z-index 20, 2 px below the input, same width as the input column.
 //   row     grid, gap 1, padding 7px 8px, radius 4; name 13 px / 500 ink, email 12 px / 400
-//           #5f6368; active row #e8f0fe (44 px tall, two options → 98 px list).
+//           #5f6368; active row uses the neutral selected-row surface (44 px tall, two options → 98 px list).
 //
 // Usage:
 //   <RecipientAutocomplete value="ada" suggestions={SUGGESTIONS} openP={0.8} active={0}
@@ -16,8 +16,8 @@
 //   suggestions  rows to show: { name, email } (Ada Lovelace / ada@example.com, …)
 //   openP        0..1 list unfold progress (clip from the top edge + small rise; 0 hides it)
 //   active       highlighted row index (-1 for none)
-//   activeP      0..1 arrival of the #e8f0fe highlight on the active row
-//   focused      draw the UA dark focus outline on the input
+//   activeP      0..1 arrival of the neutral highlight on the active row
+//   focused      show the caret in the input
 //   caretP       0..1 caret visibility (blink); the caret sits after the text
 //   style        wrapper style (width comes from the composer row's 1fr column)
 import React from 'react';
@@ -59,7 +59,6 @@ export const RecipientAutocomplete: React.FC<{
           lineHeight: 1.2,
           whiteSpace: 'pre',
           overflow: 'hidden',
-          boxShadow: focused ? '0 0 0 1px rgb(16, 16, 16)' : undefined,
         }}
       >
         <span style={{ whiteSpace: 'pre' }}>{value}</span>
@@ -117,7 +116,7 @@ export const RecipientAutocomplete: React.FC<{
                     position: 'absolute',
                     inset: 0,
                     borderRadius: 4,
-                    background: WORLD.accentSoft,
+                    background: WORLD.active,
                     opacity: clamp(activeP),
                   }}
                 />

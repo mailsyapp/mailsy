@@ -5,12 +5,11 @@
 // Usage:
 //   <ListRow row={{ id, subject, from, date, unread, selected }} />
 //   <ListRow row={row} tone="light" />                    // light folder/browser list
-//   <ListRow row={row} focused focusOpacity={ringOpacity} /> // keyboard focus ring (accent)
+//   <ListRow row={row} focused />                         // keyboard focus uses the neutral selected-row surface
 // `style` animates the row slot (transform/opacity) without touching its internal layout; `hidden` omits it.
 import React from 'react';
 import { fonts } from '../../../kit';
 import { WORLD } from '../world';
-import { FocusRing } from './FocusRing';
 import { SIDE } from './tokens';
 
 export type ListRowData = {
@@ -22,7 +21,6 @@ export type ListRowData = {
   selected?: boolean;
   hovered?: boolean;
   focused?: boolean;
-  focusOpacity?: number;
   hidden?: boolean;
   style?: React.CSSProperties;
 };
@@ -31,11 +29,9 @@ export const ListRow: React.FC<{
   row: ListRowData;
   tone?: 'dark' | 'light';
   focused?: boolean;
-  focusOpacity?: number;
-  focusRingColor?: string;
   style?: React.CSSProperties;
   surfaceStyle?: React.CSSProperties;
-}> = ({ row, tone = 'dark', focused, focusOpacity = 1, focusRingColor = WORLD.accent, style, surfaceStyle }) => {
+}> = ({ row, tone = 'dark', focused, style, surfaceStyle }) => {
   if (row.hidden) return null;
   const dark = tone === 'dark';
   const c = dark
@@ -45,6 +41,7 @@ export const ListRow: React.FC<{
   const selected = !!row.selected;
   const hovered = !!row.hovered;
   const ring = focused ?? row.focused ?? false;
+  const active = selected || ring;
   return (
     <div
       style={{
@@ -63,7 +60,7 @@ export const ListRow: React.FC<{
           height: 41.4,
           boxSizing: 'border-box',
           borderRadius: 6,
-          background: selected ? c.selected : hovered ? c.hovered : c.base,
+          background: active ? c.selected : hovered ? c.hovered : c.base,
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr) auto',
           alignItems: 'center',
@@ -129,7 +126,6 @@ export const ListRow: React.FC<{
             {row.date}
           </span>
         )}
-        {ring && <FocusRing radius={6} inset={0} color={focusRingColor} glow={WORLD.accentSoft} opacity={focusOpacity} />}
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ export const WORLD = {
   },
 
   // Link accent and semantic colours
-  accent: '#1a73e8', // links, focus, selected suggestion
+  accent: '#1a73e8', // links only (message body)
   accentSoft: '#e8f0fe',
   accentLine: '#d2e3fc',
   accentWash: '#edf4ff',
