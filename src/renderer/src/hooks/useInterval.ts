@@ -5,10 +5,9 @@ export function useInterval(
   active: boolean,
   everyMs: number,
   tick: () => void,
-  options: { immediate?: boolean } = {}
+  immediate = false
 ): void {
   const latest = useLatest(tick)
-  const immediate = options.immediate === true
   useEffect(() => {
     if (!active) return
     if (immediate) latest.current()

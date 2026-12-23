@@ -2,10 +2,6 @@ export interface OAuthCredentials {
   clientId: string
   clientSecret: string
 }
-export interface OAuthCredentialsStatus {
-  configured: boolean
-  source: 'built-in' | 'stored' | null
-}
 export interface EmailSummary {
   id: string
   threadId: string
@@ -90,9 +86,7 @@ export interface MailLabel {
   type: 'user' | 'system'
   color: {
     background: string
-    text: string
   } | null
-  messagesTotal: number
   threadsTotal: number
 }
 export const SESSION_EXPIRED_ERROR = 'Your Google session has expired. Sign in again.'

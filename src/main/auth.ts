@@ -6,7 +6,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import type { OAuthCredentials, OAuthCredentialsStatus } from '../shared/types'
+import type { OAuthCredentials } from '../shared/types'
 import { startQuotaLog } from './quotaLog'
 import { withQuotaRetry } from './mail/resilience'
 const CLIENT_ID = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID as string
@@ -53,11 +53,6 @@ function resolveOAuthCredentials(): OAuthCredentials | null {
 export function saveOAuthCredentials(input: unknown): void {
   const credentials = validateOAuthCredentials(input)
   fs.writeFileSync(credentialsPath(), safeStorage.encryptString(JSON.stringify(credentials)))
-}
-export function getOAuthCredentialsStatus(): OAuthCredentialsStatus {
-  if (CLIENT_ID && CLIENT_SECRET) return { configured: true, source: 'built-in' }
-  const configured = resolveOAuthCredentials() !== null
-  return { configured, source: configured ? 'stored' : null }
 }
 const tokenPath = (): string => path.join(app.getPath('userData'), 'refresh-token.bin')
 function saveRefreshToken(token: string): void {

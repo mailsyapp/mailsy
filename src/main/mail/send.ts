@@ -68,29 +68,6 @@ function attachmentsBytes(request: SendEmailRequest): number {
     0
   )
 }
-export async function sendEmail(request: SendEmailRequest): Promise<void> {
-  assertMessageFields(request, true)
-  try {
-    const gmail = getGmailClient()
-    const from = await getAccountEmail()
-    const raw = await buildRawMessage(from, request)
-    await withQuotaRetry(
-      () =>
-        gmail.users.messages.send({
-          userId: 'me',
-          requestBody: {
-            raw,
-            ...(request.threadId ? { threadId: request.threadId } : {})
-          }
-        }),
-      getMailSession(),
-      { method: 'messages.send', cost: 100, site: 'sendEmail' }
-    )
-  } catch (e) {
-    rethrowDeadGrant(e)
-    throw e
-  }
-}
 export async function sendDraft(request: SendDraftRequest): Promise<void> {
   assertMessageFields(request, true)
   if (typeof request.draftId !== 'string' || !request.draftId.trim()) {

@@ -50,20 +50,14 @@ export function ThreadReplyForm({
   )
   const send = useUndoSend(sessionSignal)
 
+  function handleCancel(): void {
+    void autosave.discardOnClose(onCancel)
+  }
   function handleSend(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault()
     if (!attach.ready || attach.adding || !hasRecipient(draft)) return
     setKeepDraft(true)
     void send.start(request, autosave, onSent)
-  }
-
-  async function handleCancel(): Promise<void> {
-    await autosave.flushPending()
-    if (sessionSignal.aborted) return
-    const target = autosave.currentDraft()
-    autosave.stop()
-    onCancel()
-    if (target) void window.api.discardDraft(target.draftId)
   }
 
   return (

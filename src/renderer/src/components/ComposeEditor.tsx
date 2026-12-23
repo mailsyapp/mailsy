@@ -31,13 +31,8 @@ export function ComposeEditor({ onClose, sessionSignal }: ComposeEditorProps): R
   const request = composeRequest({ recipients, subject, body, attachments: attach.attachments })
   const autosave = useDraftAutosave(request, undefined, true, sessionSignal)
   const send = useUndoSend(sessionSignal)
-  async function handleCancel(): Promise<void> {
-    await autosave.flushPending()
-    if (sessionSignal.aborted) return
-    const draftId = autosave.currentDraft()?.draftId
-    autosave.stop()
-    onClose()
-    if (draftId) void window.api.discardDraft(draftId)
+  function handleCancel(): void {
+    void autosave.discardOnClose(onClose)
   }
   function handleSend(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault()
