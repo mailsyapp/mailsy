@@ -143,6 +143,8 @@ export const JOINS: { at: number; len: number }[] = [
   { at: T.keyboard.to, len: 18 },
   { at: T.compose.to, len: 20 },
   { at: T.graphics.to, len: 20 },
-  { at: T.native.to, len: 18 },
-  { at: T.claim.to, len: 18 },
+  { at: T.native.keychain, len: 18 },
+  { at: T.native.license - 26, len: 20 },
+  { at: T.native.to, len: 30 },
+  { at: T.claim.to, len: 44 },
 ];
