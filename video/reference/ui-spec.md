@@ -3,8 +3,12 @@
 Source: `origin/main` at `498734a` (branch `video/reference`). All values below were read from
 `src/renderer/src/assets/main.css` and the renderer components, then checked with computed styles and
 bounding boxes in headless Chromium against `fixtures/api-mock.js` (the unmodified renderer from the
-verify harness). Captures live in `video/reference/shots/` (1280×720, DSF 1) and
-`.github/assets/{inbox,compose}.png` (3200×2000 = 1600×1000 @ 2×).
+verify harness). Captures live in `video/reference/shots/` (1280×720, DSF 1), with a matching
+app-window set in `video/reference/shots/900x670/` (900×670, DSF 1), and
+`.github/assets/{inbox,compose}.png` (3200×2000 = 1600×1000 @ 2×). The launch film renders in a
+1920×1080 @ 60 fps Remotion frame and rebuilds the UI from tokens rather than embedding a captured
+viewport, so treat the **900×670** measurements as the app's default-window layout truth and the
+1280×720 shots as wider full-state views.
 
 ## Window and viewport
 
@@ -636,7 +640,9 @@ Also in the fixture:
 ## Reference captures
 
 All shots in `video/reference/shots/` are **1280×720** PNGs (DSF 1) captured from the unmodified
-renderer with `fixtures/api-mock.js` at `http://127.0.0.1:4317/`.
+renderer with `fixtures/api-mock.js` at `http://127.0.0.1:4317/`. The same 11 states are also in
+`video/reference/shots/900x670/` at the Electron window size **900×670** (sidebar 275 px, content
+625 px; use that set for default-window layout, the 1280×720 set for wider views).
 
 | File | State |
 | --- | --- |
