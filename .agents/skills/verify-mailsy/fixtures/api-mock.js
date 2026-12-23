@@ -505,6 +505,48 @@
         date: new Date(internalDate).toUTCString()
       })
     }
+  } else {
+    // Default-mailbox seed for the reference captures: a sent thread whose
+    // latest message sits inside the 30-day Waiting window, plus an archived
+    // read thread that starts in Settled, so the Inbox triage shows all four
+    // sections with non-zero counts. Guarded off the triage-history fixture
+    // so that journey's pinned Waiting/Settled counts stay exact.
+    seed.push({
+      id: 'msg-waiting-1',
+      threadId: 'thread-waiting-1',
+      from: 'me@example.com',
+      subject: 'Re: Partnership agreement',
+      date: new Date(Date.now() - day).toUTCString(),
+      snippet: 'Sent the countersigned agreement; waiting on their reply.',
+      to: 'Ada Lovelace <ada@example.com>',
+      cc: '',
+      bcc: '',
+      replyTo: '',
+      messageId: '<waiting-1@example.com>',
+      references: '',
+      bodyText: 'Sent the countersigned agreement; waiting on their reply.',
+      bodyHtml: '<p>Sent the countersigned agreement; waiting on their reply.</p>',
+      folder: 'sent',
+      labelIds: ['SENT']
+    })
+    seed.push({
+      id: 'msg-settled-1',
+      threadId: 'thread-settled-1',
+      from: 'Theo Marsh <theo@example.com>',
+      subject: 'Offsite venue options',
+      date: 'Thu, 8 Oct 2026 11:00:00 +0000',
+      snippet: 'Shortlist of venues for the spring offsite.',
+      to: 'me@example.com',
+      cc: '',
+      bcc: '',
+      replyTo: '',
+      messageId: '<settled-1@example.com>',
+      references: '',
+      bodyText: 'Shortlist of venues for the spring offsite.',
+      bodyHtml: '<p>Shortlist of venues for the spring offsite.</p>',
+      folder: 'inbox',
+      labelIds: []
+    })
   }
   const initialUnread = new Set(seed
     .filter((message) => ['INBOX', 'UNREAD'].every((label) => message.labelIds?.includes(label)))
