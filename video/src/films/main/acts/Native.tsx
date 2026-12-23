@@ -1,10 +1,11 @@
-// Act 6 — Native (0:33–0:40) · global frames 1980–2400.
-// The Mailsy desktop window lands on the world ground under the line; macOS, Windows and Linux
-// marks arrive beneath it; the dark sidebar plane detaches into a keychain lock that closes on the
-// Google refresh token; the window returns for AGPL-3.0-only. The window stays on screen into Close.
+// Act 5 — Native (0:28–0:35) · global frames 1680–2100.
+// The Compose window is carried into the Mailsy desktop window (WindowArrival morph, f1680–1732)
+// on the world ground under the line; macOS, Windows and Linux marks arrive beneath it; the dark
+// sidebar plane detaches into a keychain lock that closes on the Google refresh token; the window
+// returns for AGPL-3.0-only. The window stays on screen into Close.
 // Line: "A real desktop app. Open source. Yours." (T.native.line).
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Easing, useCurrentFrame } from 'remotion';
 import {
   at,
   Brand,
@@ -21,8 +22,10 @@ import {
   useTextLayout,
   Words,
 } from '../../../kit';
+import { APP } from '../ui';
 import { T } from '../timeline';
 import { WORLD } from '../world';
+import { ComposeWindowInterior, composeWindowBox } from './Compose';
 
 export const WIN = { x: 320, y: 204, w: 1280, h: 636 };
 const TITLE_H = 42;
@@ -45,7 +48,7 @@ export const LINE_STYLE: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-/** Idle shared by Native and Close so the window is continuous across the 2400 cut.
+/** Idle shared by Native and Close so the window is continuous across the 2100 cut.
  *  The base idle starts at T.native.window; an extra slow push starts as the window returns at
  *  T.native.license - 26 so the license and claim holds keep moving (~1.6 %/s extra, ~11 % by the lockup). */
 const WINDOW_PUSH_START = T.native.license - 26;
@@ -53,11 +56,125 @@ const windowIdle = (f: number) => {
   const base = live(f, { fps: T.fps, drift: 2, push: 0.003, roll: 0.03, start: T.native.window, seed: 11 });
   const licensePush = Math.exp(0.016 * Math.max(0, (f - WINDOW_PUSH_START) / T.fps));
   const scale = base.scale * licensePush;
+  // Drift and roll ease in from the landing at T.native.window, so the arrival lands at rest.
+  const settleIn = clamp((f - T.native.window) / 24);
+  const x = base.x * settleIn;
+  const y = base.y * settleIn;
+  const rotate = base.rotate * settleIn;
   return {
     ...base,
+    x,
+    y,
+    rotate,
     scale,
-    transform: `translate3d(${base.x}px, ${base.y}px, 0) scale(${scale}) rotate(${base.rotate}deg)`,
+    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale}) rotate(${rotate}deg)`,
   };
+};
+
+const WIPE_CURVE = Easing.bezier(0.45, 0, 0.55, 1);
+
+/**
+ * Handoff from Compose, in two phases on the same window frame:
+ *  1. 1680–T.native.window: the Compose window reflows from its 900×670 app box into the desktop
+ *     window's 1280×636 box (sidebar, rows and reader-empty reflowing, no crop or distortion).
+ *  2. T.native.window–T.native.window+28: inside the matched frame, the content wipes left to
+ *     right from Compose's interior to the Mailsy desktop window, landing at rest.
+ */
+const WindowArrival: React.FC<{ f: number; resizeEnd: number; end: number }> = ({ f, resizeEnd, end }) => {
+  const start = T.native.from;
+  if (f < resizeEnd) {
+    const p = ease.inOut(clamp((f - start) / Math.max(1, resizeEnd - start)));
+    const A = composeWindowBox(start);
+    const camScale = A.w / APP.w;
+    const left = mix(p, A.x - A.w / 2, WIN.x);
+    const top = mix(p, A.y - A.h / 2, WIN.y);
+    const w = mix(p, A.w, WIN.w);
+    const h = mix(p, A.h, WIN.h);
+    const s = mix(p, camScale, 1);
+    const lw = w / s;
+    const lh = h / s;
+    const sw = mix(p, APP.sidebarW, SIDEBAR_W);
+    const borderW = mix(p, 1, 0);
+    const shadow = `${p > 0.001 ? `0 0 0 ${p.toFixed(3)}px ${WORLD.line}, ` : ''}${
+      p < 0.999 ? `0 0 0 1px rgba(255,255,255,${(0.65 * (1 - p)).toFixed(3)}) inset, ` : ''
+    }${softShadow(mix(p, 4, 5), WORLD.ground)}`;
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left,
+          top,
+          width: w,
+          height: h,
+          borderRadius: 22,
+          border: `${borderW.toFixed(3)}px solid ${WORLD.line}`,
+          boxSizing: 'border-box',
+          background: WORLD.paper,
+          boxShadow: shadow,
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: lw,
+            height: lh,
+            transformOrigin: '0 0',
+            transform: `scale(${s})`,
+          }}
+        >
+          <ComposeWindowInterior f={f} width={lw} height={lh} sidebarWidth={sw} />
+        </div>
+      </div>
+    );
+  }
+  const p = clamp((f - resizeEnd) / Math.max(1, end - resizeEnd));
+  const wipeQ = WIPE_CURVE(clamp(p / 0.92));
+  const lead = 20;
+  const edge = mix(wipeQ, -lead, 100 + lead);
+  const wipeMask =
+    edge - lead >= 99.9
+      ? undefined
+      : `linear-gradient(90deg, #000 ${Math.max(0, edge - lead).toFixed(2)}%, transparent ${Math.max(0, edge).toFixed(2)}%)`;
+  return (
+    <AbsoluteFill style={{ transform: windowIdle(f).transform, transformOrigin: '50% 55%' }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: WIN.x,
+          top: WIN.y,
+          width: WIN.w,
+          height: WIN.h,
+          borderRadius: 22,
+          background: WORLD.paper,
+          boxShadow: `0 0 0 1px ${WORLD.line}, ${softShadow(5, WORLD.ground)}`,
+          overflow: 'hidden',
+          isolation: 'isolate',
+        }}
+      >
+        {wipeQ < 1 && (
+          <div style={{ position: 'absolute', inset: 0, isolation: 'isolate' }}>
+            <ComposeWindowInterior f={f} width={WIN.w} height={WIN.h} sidebarWidth={SIDEBAR_W} />
+          </div>
+        )}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            isolation: 'isolate',
+            WebkitMaskImage: wipeMask,
+            maskImage: wipeMask,
+          }}
+        >
+          <div style={{ position: 'absolute', left: -WIN.x, top: -WIN.y, width: T.width, height: T.height }}>
+            <MailsyWindow f={f} motion={false} />
+          </div>
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
 };
 
 export type WindowKeyState = {
@@ -300,10 +417,14 @@ const Reader: React.FC = () => (
 
 /**
  * The Mailsy desktop window, shared by Native and Close so both acts draw the same object at the
- * 2400 cut. The dark sidebar is its own plane: with `keyState.morph` it detaches and becomes the
+ * 2100 cut. The dark sidebar is its own plane: with `keyState.morph` it detaches and becomes the
  * keychain lock body; at rest (REST_KEY) it is the ordinary window.
  */
-export const MailsyWindow: React.FC<{ f: number; keyState?: WindowKeyState }> = ({ f, keyState = REST_KEY }) => {
+export const MailsyWindow: React.FC<{ f: number; keyState?: WindowKeyState; motion?: boolean }> = ({
+  f,
+  keyState = REST_KEY,
+  motion = true,
+}) => {
   const { morph, readerOut, sidebarOn, token, shackleClose, shackleRise, glow, lockRim } = keyState;
   const idle = windowIdle(f);
   const pulse = 0.82 + 0.18 * Math.sin((2 * Math.PI * f) / (T.fps * 1.6));
@@ -325,7 +446,14 @@ export const MailsyWindow: React.FC<{ f: number; keyState?: WindowKeyState }> = 
       : '';
 
   return (
-    <div style={{ position: 'absolute', inset: 0, transform: idle.transform, transformOrigin: '50% 55%' }}>
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        transform: motion ? idle.transform : undefined,
+        transformOrigin: '50% 55%',
+      }}
+    >
       {/* window backing, title bar and reading pane: leave together when the sidebar peels into the lock */}
       <div style={{ position: 'absolute', inset: 0, transform: readerT, transformOrigin: readerOrigin }}>
         <div
@@ -549,9 +677,8 @@ export const Native: React.FC<{ from?: number }> = ({ from = T.native.from }) =>
   // kit components (Words) read the sequence-local frame; act logic above runs on global f
   const local = (g: number) => g - from;
 
-  // window arrives already moving from the Graphics hand-off, then idles
-  const winIn = at(f, N.window - 30, 58, ease.soft);
-  const winT = `translateY(${mix(winIn, 72, 0)}px) scale(${mix(winIn, 0.9, 1)})`;
+  // the Compose window reflows into the desktop window by N.window, then its content wipes in
+  const arrivalEnd = N.window + 28;
 
   // keychain beat: the sidebar plane detaches into the lock, the rest of the window leaves in
   // step, and the window reassembles just before the license line lands at N.license
@@ -598,10 +725,12 @@ export const Native: React.FC<{ from?: number }> = ({ from = T.native.from }) =>
           <Words text="A real desktop app. Open source. Yours." start={local(N.line)} arrive="slide" dur={22} gap={0} style={LINE_STYLE} />
         </div>
 
-        {/* desktop window (with its keychain detour) */}
-        <AbsoluteFill style={{ transform: winT, transformOrigin: `${WIN.x + WIN.w / 2}px ${WIN.y + WIN.h / 2}px` }}>
+        {/* desktop window (arrives out of Compose, then the keychain detour) */}
+        {f < arrivalEnd ? (
+          <WindowArrival f={f} resizeEnd={N.window} end={arrivalEnd} />
+        ) : (
           <MailsyWindow f={f} keyState={keyState} />
-        </AbsoluteFill>
+        )}
 
         {/* macOS / Windows / Linux marks with their installers */}
         {showPlatforms && (

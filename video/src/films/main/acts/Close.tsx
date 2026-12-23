@@ -1,4 +1,4 @@
-// Act 7 — Close (0:40–0:45) · global frames 2400–2700.
+// Act 6 — Close (0:35–0:40) · global frames 2100–2400.
 // Claim "Fast, beautiful, keyboard-first email." over the window (T.claim), then the lockup grows
 // out of the window: it condenses into the Mailsy app icon, the wordmark arrives beside it and the
 // download line lands under it (T.lockup → T.lockupBeat.to, exactly 2.5 s).

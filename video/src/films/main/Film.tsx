@@ -1,4 +1,4 @@
-// Mailsy launch film — 45 s at 1080p60 (2700 frames). Skeleton only.
+// Mailsy launch film — 40 s at 1080p60 (2400 frames).
 //
 // World tokens (full set in world.ts, from src/renderer/src/assets/main.css + dark sidebar restyle):
 //   ground #f2f3ef · paper #ffffff · ink #1a1a1a · muted #5f6368 · line #e4e6e0
@@ -18,7 +18,6 @@ import { Cues, Ground, Music } from '../../kit';
 import { Close } from './acts/Close';
 import { ColdOpen } from './acts/ColdOpen';
 import { Compose } from './acts/Compose';
-import { Graphics } from './acts/Graphics';
 import { Keyboard } from './acts/Keyboard';
 import { Native } from './acts/Native';
 import { States } from './acts/States';
@@ -44,20 +43,17 @@ export const Film: React.FC = () => (
     <Sequence from={T.compose.from} durationInFrames={T.compose.to - T.compose.from} name="Compose">
       <Compose />
     </Sequence>
-    <Sequence from={T.graphics.from} durationInFrames={T.graphics.to - T.graphics.from} name="Graphics">
-      <Graphics />
-    </Sequence>
     <Sequence from={T.native.from} durationInFrames={T.native.to - T.native.from} name="Native">
       <Native />
     </Sequence>
     <Sequence from={T.claim.from} durationInFrames={T.lockupBeat.to - T.claim.from} name="Close">
       <Close />
     </Sequence>
-    {/* Sound: bed enters with the first idea (f36), lifts on the claim (f2400), rings out under the lockup to f2700.
-        fit: --hit 2400 --len 2700 --enter 36 --fps 60 -> startFrom 165.81 (Autofahren, 117 BPM). */}
+    {/* Sound: bed enters with the first idea (f36), lifts on the claim (f2100), rings out under the lockup to f2400.
+        fit: --hit 2100 --len 2400 --enter 36 --fps 60 -> startFrom 170.81 (Autofahren, 117 BPM). */}
     <Music
       src="music/bed.mp3"
-      startFrom={165.81}
+      startFrom={170.81}
       enterAt={T.coldOpen.line}
       volume={0.55}
       fadeIn={12}

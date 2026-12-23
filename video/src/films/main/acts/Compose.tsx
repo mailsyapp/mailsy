@@ -19,10 +19,9 @@
 //            notice ("Message will send in 5 seconds." + Undo) enters. At f1606 the composer
 //            card detaches (the content pane shows the reader-empty state). Focus ring lands on
 //            the first Open row at f1614. The left-send notice appears at f1628 (counting 5→4
-//            one second after send). The detached white composer card lifts and morphs
-//            (f1620–1680) into the dark #141414 Inbox tile: 360×320 scaled 1.42 (511.2×454.4,
-//            visual radius 22×1.42) centred at (960, 585) — exactly Graphics' first frame (f1680);
-//            the app window slides out under it (f1654–1670).
+//            one second after send). The detached white composer card lifts and closes out
+//            below the frame (f1630–1646); the notice leaves by f1666. The app window stays on
+//            the ground through f1680 so Native's opening can carry it into the desktop window.
 //
 // Line: "Drafts save themselves. Undo catches a send." (T.compose.line).
 // Sound cues read T.compose (typeStart / typeCue1 / typeCue2 / accept / subjectStart /
@@ -37,7 +36,6 @@ import {
   ease,
   fonts,
   Ground,
-  Icon,
   live,
   logMix,
   mix,
@@ -101,16 +99,6 @@ const SUBJECT_TIMES: number[] = (() => {
 const COMPOSE_BOX = { x: APP.sidebarW + 24, y: 24, w: COMPOSE_LAYOUT.w, h: COMPOSE_LAYOUT.h, r: 8 };
 const COMPOSE_BTN = { x: 235, y: 16, w: 30, h: 30, r: 8 };
 
-// The folder tile Graphics starts on at f1680: 360×320 dark card scaled 1.42 about its centre,
-// centred at (960, 585); visual size 511.2 × 454.4 (radius 22 × 1.42).
-const TILE = { x: 960, y: 585, w: 360, h: 320, scale: 1.42 };
-const TILE_FRAME = {
-  x: TILE.x - (TILE.w * TILE.scale) / 2,
-  y: TILE.y - (TILE.h * TILE.scale) / 2,
-  w: TILE.w * TILE.scale,
-  h: TILE.h * TILE.scale,
-};
-
 type Cam = { s: number; x: number; y: number };
 const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178 };
 // Card-only macros: the composer (logical x 299..876) centred at 3.1×; the sidebar and window
@@ -161,6 +149,80 @@ const winToFrame = (cam: Cam, x: number, y: number) => ({ x: cam.x + x * cam.s, 
 const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number) => {
   const u = 1 - p;
   return { x: u * u * x0 + 2 * u * p * cx + p * p * x1, y: u * u * y0 + 2 * u * p * cy + p * p * y1 };
+};
+
+/** The Compose window box on any global frame: the handoff pose Native's opening starts from. */
+export const composeWindowBox = (f: number) => {
+  const cam = camAt(f);
+  return {
+    x: cam.x + (APP.w * cam.s) / 2,
+    y: cam.y + (APP.h * cam.s) / 2,
+    w: APP.w * cam.s,
+    h: APP.h * cam.s,
+    r: 22,
+  };
+};
+
+const composeSections = (f: number): SidebarSection[] => {
+  const rowFocusStart = T.compose.focusBack - 2;
+  const rowFocusP = at(f, rowFocusStart, 10, ease.out);
+  const rowFocusBreath = 0.84 + 0.16 * Math.sin((2 * Math.PI * (f - T.compose.focusBack)) / 80);
+  const rowFocusOpacity = f < rowFocusStart ? 0 : rowFocusP * rowFocusBreath;
+  return [
+    {
+      id: 'open',
+      name: 'Open',
+      count: 12,
+      icon: 'circle',
+      rows: [
+        deployRow({ selected: true, focused: true, focusOpacity: rowFocusOpacity }),
+        launchRow(),
+        budgetRow(),
+      ],
+    },
+    { id: 'waiting', name: 'Waiting', count: 3, icon: 'send', rows: [approvalRow()] },
+    { id: 'snoozed', name: 'Snoozed', count: 2, icon: 'alarmClock', rows: [meetupRow()] },
+    { id: 'settled', name: 'Settled', count: 8, icon: 'check', rows: [standupRow()] },
+  ];
+};
+
+/** Compose's window interior (dark sidebar + reader-empty), reflowing to the given logical size. */
+export const ComposeWindowInterior: React.FC<{
+  f: number;
+  width?: number;
+  height?: number;
+  sidebarWidth?: number;
+}> = ({ f, width = APP.w, height = APP.h, sidebarWidth = APP.sidebarW }) => {
+  const detach = T.compose.focusBack - 8;
+  return (
+    <div
+      style={{
+        width,
+        height,
+        display: 'flex',
+        background: WORLD.paper,
+        fontFamily: fonts.inter,
+        color: WORLD.ink,
+      }}
+    >
+      <div style={{ position: 'relative', width: sidebarWidth, height, flex: 'none', zIndex: 3 }}>
+        <Sidebar sections={composeSections(f)} width={sidebarWidth} height={height} />
+      </div>
+      <div
+        style={{
+          position: 'relative',
+          flex: 1,
+          minWidth: 0,
+          height,
+          background: WORLD.ground,
+          zIndex: 1,
+          overflow: 'hidden',
+        }}
+      >
+        <ReaderEmpty appear={at(f, detach, 10, ease.out)} />
+      </div>
+    </div>
+  );
 };
 
 const ReaderEmpty: React.FC<{ appear: number }> = ({ appear }) => (
@@ -308,27 +370,7 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
   const detached = f >= detach;
 
   // ---- focus returns to the first Open row at focusBack ----
-  const rowFocusStart = T.compose.focusBack - 2;
-  const rowFocusP = at(f, rowFocusStart, 10, ease.out);
-  const rowFocusBreath = 0.84 + 0.16 * Math.sin((2 * Math.PI * (f - T.compose.focusBack)) / 80);
-  const rowFocusOpacity = f < rowFocusStart ? 0 : rowFocusP * rowFocusBreath;
-
-  const sections: SidebarSection[] = [
-    {
-      id: 'open',
-      name: 'Open',
-      count: 12,
-      icon: 'circle',
-      rows: [
-        deployRow({ selected: true, focused: true, focusOpacity: rowFocusOpacity }),
-        launchRow(),
-        budgetRow(),
-      ],
-    },
-    { id: 'waiting', name: 'Waiting', count: 3, icon: 'send', rows: [approvalRow()] },
-    { id: 'snoozed', name: 'Snoozed', count: 2, icon: 'alarmClock', rows: [meetupRow()] },
-    { id: 'settled', name: 'Settled', count: 8, icon: 'check', rows: [standupRow()] },
-  ];
+  const sections: SidebarSection[] = composeSections(f);
 
   // ---- editor props (shared by the opening overlay, the in-pane composer, and the detached card) ----
   const editor = (extra: { undoOpacity?: number; overlay?: React.ReactNode } = {}) => (
@@ -359,7 +401,7 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
     />
   );
 
-  // ---- detached composer card -> dark Inbox folder tile ----
+  // ---- detached composer card: lifts, then closes out below the frame ----
   const camDetach = camAt(detach);
   const box0 = {
     x: camDetach.x + COMPOSE_BOX.x * camDetach.s,
@@ -367,7 +409,6 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
     w: COMPOSE_BOX.w * camDetach.s,
     h: COMPOSE_BOX.h * camDetach.s,
   };
-  const morphStart = detach + 14; // 1620
   const liftP = at(f, detach, 14, ease.out);
   const startBox = {
     x: box0.x - (box0.w * 0.035 * liftP) / 2,
@@ -375,24 +416,15 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
     w: box0.w * (1 + 0.035 * liftP),
     h: box0.h * (1 + 0.035 * liftP),
   };
-  // Ease-in-out across 1620–1680: lands exactly on the Graphics tile pose at f1680 (and at
-  // f1679 is within a tenth of a pixel of it) while still moving through the last frames.
-  const morphP = ease.inOut(clamp((f - morphStart) / (T.compose.to - morphStart)));
-  const cardCx = mix(morphP, startBox.x + startBox.w / 2, TILE.x);
-  const cardCy = mix(morphP, startBox.y + startBox.h / 2, TILE.y);
-  const cardW = mix(morphP, startBox.w, TILE_FRAME.w);
-  const cardH = mix(morphP, startBox.h, TILE_FRAME.h);
-  const whiteOpacity = 1 - at(morphP, 0.2, 0.3, ease.inOut);
-  const darkOpacity = at(morphP, 0.4, 0.3, ease.inOut);
-  const whiteScale = cardW / COMPOSE_BOX.w;
+  const cardExitStart = T.compose.focusBack + 16; // 1630
+  const cardExitP = at(f, cardExitStart, 16, ease.in);
+  const whiteScale = startBox.w / COMPOSE_BOX.w;
 
-  // ---- window exit / left-send notice (frame-space toast above the morphing card) ----
-  const exitStart = T.compose.focusBack + 40; // 1654
-  const exitP = at(f, exitStart, 16, ease.in);
-  const windowGone = f >= exitStart + 16;
+  // ---- left-send notice (frame-space toast above the window) ----
   const noticeStart = detach + 22; // 1628
   const noticeP = at(f, noticeStart, 10, ease.out);
-  const noticeExit = at(f, exitStart, 10, ease.in);
+  const noticeExitStart = T.compose.to - 24; // 1656
+  const noticeExit = at(f, noticeExitStart, 10, ease.in);
 
   // ---- keycaps ----
   // Accept: ↵ attached to the active suggestion row (right end), presses at accept, leaves with the list.
@@ -453,16 +485,13 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
           />
         </div>
 
-        {/* the app window (until it slides out under the forming tile) */}
-        {!windowGone && (
-          <AppWindow
+        {/* the app window stays on the ground through f1680 for the handoff to Native */}
+        <AppWindow
             scale={cam.s}
             style={{
               position: 'absolute',
               left: cam.x,
               top: cam.y,
-              transform: `translateY(${exitP * 1000}px) scale(${mix(exitP, 1, 0.96)})`,
-              transformOrigin: '50% 50%',
             }}
             overlay={
               opening ? (
@@ -520,9 +549,8 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
               </div>
             )}
           </AppWindow>
-        )}
 
-        {/* left-send notice (real .undoSendNotice copy/style): a toast above the morphing card */}
+        {/* left-send notice (real .undoSendNotice copy/style): a toast above the window */}
         {detached && f >= noticeStart && noticeExit < 1 && (
           <div
             style={{
@@ -544,86 +572,43 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
           </div>
         )}
 
-        {/* detached composer card morphing into the dark Inbox folder tile (matches Graphics f1680) */}
-        {detached && (
+        {/* detached composer card lifts and closes out below the frame before the handoff */}
+        {detached && f < cardExitStart + 16 && (
           <div
             style={{
               position: 'absolute',
-              left: cardCx - cardW / 2,
-              top: cardCy - cardH / 2,
-              width: cardW,
-              height: cardH,
+              left: startBox.x,
+              top: startBox.y,
+              width: startBox.w,
+              height: startBox.h,
               zIndex: 30,
+              transform: `translateY(${cardExitP * 900}px) scale(${mix(cardExitP, 1, 0.96)})`,
+              transformOrigin: '50% 50%',
             }}
           >
-            {whiteOpacity > 0.001 && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: 8 * whiteScale,
+                overflow: 'hidden',
+                boxShadow: liftP > 0.01 ? softShadow(1 + 3 * liftP, WORLD.ground) : undefined,
+              }}
+            >
               <div
                 style={{
                   position: 'absolute',
-                  inset: 0,
-                  borderRadius: 8 * whiteScale,
-                  overflow: 'hidden',
-                  opacity: clamp(whiteOpacity),
-                  boxShadow: liftP > 0.01 ? softShadow(1 + 3 * liftP, WORLD.ground) : undefined,
+                  left: 0,
+                  top: 0,
+                  width: COMPOSE_BOX.w,
+                  height: COMPOSE_BOX.h,
+                  transformOrigin: '0 0',
+                  transform: `scale(${whiteScale})`,
                 }}
               >
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                    width: COMPOSE_BOX.w,
-                    height: COMPOSE_BOX.h,
-                    transformOrigin: '0 0',
-                    transform: `scale(${whiteScale})`,
-                  }}
-                >
-                  {editor()}
-                </div>
+                {editor()}
               </div>
-            )}
-            {darkOpacity > 0.001 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: '50%',
-                  width: TILE.w,
-                  height: TILE.h,
-                  transform: `translate(-50%, -50%) scale(${cardW / TILE.w})`,
-                  transformOrigin: '50% 50%',
-                  opacity: clamp(darkOpacity),
-                  borderRadius: WORLD.radius.reader,
-                  background: WORLD.side.surface,
-                  border: `1px solid ${WORLD.side.line}`,
-                  boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08), ${WORLD.shadow}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 22,
-                  boxSizing: 'border-box',
-                  color: WORLD.side.ink,
-                  fontFamily: fonts.inter,
-                }}
-              >
-                <div
-                  style={{
-                    width: 92,
-                    height: 92,
-                    borderRadius: 22,
-                    background: 'rgba(255,255,255,0.06)',
-                    border: `1px solid ${WORLD.side.line}`,
-                    display: 'grid',
-                    placeItems: 'center',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  <Icon name="Inbox" size={42} color={WORLD.side.ink} stroke={1.7} />
-                </div>
-                <div style={{ fontSize: 44, fontWeight: 600, letterSpacing: '-0.018em', lineHeight: 1 }}>Inbox</div>
-              </div>
-            )}
+            </div>
           </div>
         )}
 
