@@ -1,0 +1,13 @@
+# Mailsy — launch film brief
+
+**Product:** Mailsy, a fast, keyboard-first Gmail desktop client built with Electron and React.
+**For:** people who live in Gmail all day and want to clear, answer and file mail without a browser tab or a mouse.
+**Promise:** your inbox, sorted by what it means, with every action a key.
+**Input → output:** an undifferentiated Gmail inbox → rows sorted into Open / Waiting / Snoozed / Settled, a thread answered and sent with undo, a reply composed and saved as a draft, with Gmail asked once (0 requests per folder flip, 200 units/sec).
+**Features worth a beat:** triage sections with settle + numbered snooze (`e`, `s`, `2`); the keyboard run (`j j k`, `Enter`, `r`, typed reply, `⌘↵`, Undo, `z`, `#`, `v`, `Shift+U`, `?`); compose with autocomplete, attachment, self-saving draft and undo send; instant folders (`0 requests`) and a flat 200 units/sec request gauge with duplicate calls collapsed to one; native desktop app (macOS, Windows, Linux), OS keychain lock, AGPL-3.0.
+**Format:** launch film, 45 s, 1920×1080 at 60 fps (2700 frames), on-screen lines carry the story.
+**Brand:** Mailsy (`mailsyapp/mailsy`), app icon `build/icon.png` (dark slate squircle, cyan orbit mark; copied to `video/public/mailsy/icon.png`). Link accent `#1a73e8`. Dark monochrome sidebar `#0d0d0d` / `#141414`, ink `#ededed`, soft `#c4c4c4`, muted `#8f8f8f`, white-alpha hairlines (sidebar restyle, commit 938d980). White reading pane `#ffffff` on canvas `#f2f3ef`, ink `#1a1a1a`, muted `#5f6368`, hairline `#e4e6e0`, reader card radius 22. Composer send `#236348`; warning `#955a19` on `#fbf3e8`; error `#b00020`. All tokens live in `src/films/main/world.ts`.
+**Type:** system sans in the app; Inter (`fonts.inter`) in the render environment for statements and UI, weights 450–600, sentence case. Statements 50–78 px, one centred line on the ground (poster line 60 px, weight 520).
+**Adjectives → choices:** "fast" → 60 fps, keyboard-first rhythm, exponential moves with long tails, a flat 200 units/sec gauge and `0 requests` folder flips; "beautiful" → one designed Mailsy surface (dark monochrome sidebar, white reader card, soft top-lit shadow) on a calm neutral ground; "keyboard-first" → every action paired with a keycap that travels to what it causes, never a HUD strip; "open source" → AGPL-3.0 and a keychain lock; "desktop" → a real window on a desktop with macOS / Windows / Linux marks.
+**Pictures:** none — no generated images, no stock, no screen recording; the UI is rebuilt in code from the Cinetic kit and Mailsy's real tokens.
+**Demo mailbox cast:** Ada Lovelace, Alan Turing, Grace Hopper, Morgan Vale, Ivy Everett — all `@example.com`.
