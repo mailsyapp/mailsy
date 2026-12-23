@@ -11,10 +11,10 @@
 // One act per file in acts/<Act>.tsx; every act reads the shared T from timeline.ts. Each act is
 // also registered alone in src/films.ts (fps 60, duration = its window), and receives its global
 // start frame so `useCurrentFrame() + from` is the same global frame in both places.
-// Sound: cues live in sound.ts (CUES, read T); the sound thread places <Music> below.
+// Sound: cues live in sound.ts (CUES, read T); the licensed bed is fetched as public/music/bed.mp3.
 import React from 'react';
 import { AbsoluteFill, Sequence } from 'remotion';
-import { Cues, Ground } from '../../kit';
+import { Cues, Ground, Music } from '../../kit';
 import { Close } from './acts/Close';
 import { ColdOpen } from './acts/ColdOpen';
 import { Compose } from './acts/Compose';
@@ -53,7 +53,18 @@ export const Film: React.FC = () => (
     <Sequence from={T.claim.from} durationInFrames={T.lockupBeat.to - T.claim.from} name="Close">
       <Close />
     </Sequence>
-    {/* Sound seam: CUES is empty in the scaffold; the sound thread fills sound.ts and adds <Music /> here. */}
+    {/* Sound: bed enters with the first idea (f36), lifts on the claim (f2400), rings out under the lockup to f2700.
+        fit: --hit 2400 --len 2700 --enter 36 --fps 60 -> startFrom 165.81 (Autofahren, 117 BPM). */}
+    <Music
+      src="music/bed.mp3"
+      startFrom={165.81}
+      enterAt={T.coldOpen.line}
+      volume={0.55}
+      fadeIn={12}
+      fadeOut={90}
+      breaths={[T.compose.from, T.claim.line]}
+      breathLen={15}
+    />
     <Cues cues={CUES} />
   </AbsoluteFill>
 );
