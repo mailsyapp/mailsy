@@ -1158,15 +1158,29 @@ button {
   color: var(--sidebar-muted);
 }
 
-.folder-menu-labels {
+.folder-menu-labels,
+.folder-menu-triage {
   margin-top: 5px;
   border-top: 1px solid var(--sidebar-line);
 }
 
-.folder-menu-labels p {
+.folder-menu-triage {
+  position: sticky;
+  z-index: 1;
+  bottom: -5px;
+  padding-bottom: 3px;
+  background: var(--sidebar-surface);
+}
+
+.folder-menu-labels p,
+.folder-menu-triage p {
   margin: 7px 7px 3px;
   color: var(--sidebar-muted);
   font-size: 11px;
+}
+
+.folder-menu-triage small {
+  margin-left: auto;
 }
 
 .folder-menu-label {
@@ -1207,9 +1221,17 @@ button {
 }
 
 .triage-sections {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
   gap: 8px;
   padding: 0 12px;
+}
+
+.triage-sections-bottom {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
 }
 
 .triage-section h2 {
@@ -1411,10 +1433,42 @@ button {
   cursor: default;
 }
 
+.reader-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .reader-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+.reader-snooze-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e7d3bb;
+  border-radius: 999px;
+  background: #fbf3e8;
+  color: #955a19;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.reader-snooze-button:hover:not(:disabled) {
+  background: #f6e7d2;
+}
+
+.reader-snooze-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .reader-tool-group {
@@ -1454,7 +1508,6 @@ button {
   color: #236348;
 }
 
-.reader-tool.reader-snooze,
 .reader-star[aria-pressed='true'] {
   color: #955a19;
 }
@@ -1765,6 +1818,68 @@ button {
 
 .triage-picker button:hover {
   background: #eeefeb;
+}
+
+.shortcuts-help {
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 64px));
+  overflow: auto;
+}
+
+.shortcuts-help .shortcuts-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 20px;
+  margin-top: 12px;
+}
+
+.shortcuts-help section h3 {
+  margin: 0 0 6px;
+  color: #666b63;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shortcuts-help dl {
+  margin: 0;
+}
+
+.shortcuts-help dl > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.shortcuts-help dt {
+  margin: 0;
+}
+
+.shortcuts-help kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 5px;
+  border: 1px solid #e4e6e0;
+  border-radius: 4px;
+  color: #666b63;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.shortcuts-help dd {
+  margin: 0;
+  color: #242722;
+  font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .shortcuts-help .shortcuts-groups {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

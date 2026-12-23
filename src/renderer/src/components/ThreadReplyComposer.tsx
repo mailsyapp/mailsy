@@ -23,10 +23,14 @@ type ThreadReplyComposerProps = {
   userEmail: string
   sessionSignal: AbortSignal
   onSent: (threadId: string | undefined) => void
+  onClosed?: () => void
 }
 
 export const ThreadReplyComposer = forwardRef<ThreadReplyComposerHandle, ThreadReplyComposerProps>(
-  function ThreadReplyComposer({ thread, messages, userEmail, sessionSignal, onSent }, ref) {
+  function ThreadReplyComposer(
+    { thread, messages, userEmail, sessionSignal, onSent, onClosed },
+    ref
+  ) {
     const latestMessage: EmailDetailData | null =
       messages.filter((message) => !message.isDraft).pop() ?? null
 
@@ -132,6 +136,7 @@ export const ThreadReplyComposer = forwardRef<ThreadReplyComposerHandle, ThreadR
             onCancel={() => {
               setDraft(null)
               setQuotedContent(null)
+              onClosed?.()
             }}
             onSent={() => {
               if (currentComposerSeq.current === composerSeq) {
@@ -140,6 +145,7 @@ export const ThreadReplyComposer = forwardRef<ThreadReplyComposerHandle, ThreadR
                 setSent(true)
               }
               onSent(latestMessage?.threadId ?? thread.id)
+              onClosed?.()
             }}
           />
         )}

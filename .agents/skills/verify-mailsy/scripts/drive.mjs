@@ -624,6 +624,14 @@ try {
   journeys.set('search', async () => {
     const box = page.getByRole('searchbox', { name: 'Search emails' })
     await box.waitFor({ timeout: 10000 })
+    await page.locator('.search-bar-icon').click()
+    assert(
+      await page.evaluate(
+        () => document.activeElement?.getAttribute('aria-label') === 'Search emails'
+      ),
+      'clicking the search bar focuses the search field',
+      'the search field did not take focus'
+    )
     await box.fill('budget')
     // Debounced commit (800ms) + async fetch: the match may already be
     // visible from the unfiltered list, so wait for the non-match to leave —
@@ -1044,6 +1052,11 @@ try {
     await page.getByRole('button', { name: 'reply', exact: true }).click()
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
     assert(true, 'reply opens composer', 'composer did not open')
+    assert(
+      await page.evaluate(() => document.activeElement?.classList.contains('body-editor')),
+      'reply focuses the body',
+      'reply did not focus the body'
+    )
     const toValue = await page.locator('.composerField input').first().inputValue()
     assert(toValue.includes('ada@example.com'), `reply To prefilled (${toValue})`, 'reply To not prefilled')
     // The quote text stays in the rich body's prefill; typing ahead of it
@@ -1052,6 +1065,9 @@ try {
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await page.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
     assert(true, '"Message sent." status appears', 'send status missing')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'sending a reply returns focus to the thread list', '')
     const sent = await page.evaluate(() => window.__sent)
     assert(sent.length === 1 && sent[0].to.includes('ada@example.com') && sent[0].subject.includes('Launch checklist'),
       `outbox recorded reply ${JSON.stringify(sent)}`, 'outbox missing the reply')
@@ -1070,9 +1086,16 @@ try {
     // Forward path: opens prefilled composer, cancel discards without sending.
     await page.getByRole('button', { name: 'forward', exact: true }).click()
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
+    assert(
+      await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'To'),
+      'forward focuses the empty To field',
+      'forward did not focus To'
+    )
     const fwdSubject = await page.locator('.composerField input').nth(1).inputValue()
     assert(fwdSubject === 'Fwd: Launch checklist', `forward prefills subject (${fwdSubject})`, 'forward subject not prefilled')
     await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'canceling a forward returns focus to the thread list', '')
     const sentAfter = await page.evaluate(() => window.__sent)
     assert(sentAfter.length === 1, 'cancelled forward not sent', 'cancelled forward was sent')
     // Pins the forwarded-html fix for the 2026-10 plain-text-forward bug.
@@ -1080,8 +1103,17 @@ try {
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
     await page.locator('.composerField input').first().fill('ada@example.com')
     await typeAtStart(page.locator('.body-editor'), 'forwarding for the record.\n\n')
-    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    assert(
+      (await page.evaluate(() => window.__sent.length)) === 1,
+      'the forward is unsent before Cmd/Ctrl+Enter',
+      'the forward reached the outbox before the shortcut'
+    )
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Control+Enter')
     await page.getByRole('status').getByText('Message sent.').waitFor({ timeout: 10000 })
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'sending a forward with Cmd/Ctrl+Enter returns focus to the thread list', '')
     const sentForward = await page.evaluate(() => window.__sent)
     assert(sentForward.length === 2, 'forward sent as second outbox record', 'forward was not sent')
     const forwardHtml = String(sentForward[1].bodyHtml ?? '')
@@ -1331,6 +1363,11 @@ try {
     await page.getByRole('button', { name: 'Compose', exact: true }).click()
     const content = page.getByRole('region', { name: 'Email content' })
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    assert(
+      await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'To'),
+      'compose opens with focus in the To field',
+      'compose did not focus the To field'
+    )
     const toValue = await content.locator('.composerField input').first().inputValue()
     assert(toValue === '', `fresh compose opens with a blank To (${toValue})`, 'To not blank on open')
     // While To is blank the Send button is disabled: blocking, not a stuck composer.
@@ -1350,17 +1387,49 @@ try {
       'cancel sent nothing',
       'cancelled compose reached the outbox'
     )
+    assert(
+      await page.evaluate(() => document.activeElement?.classList.contains('mail-row-main')),
+      'canceling compose returns focus to the thread list',
+      'focus stayed in the closed composer'
+    )
     // Reopen: a fresh form, not the discarded fields.
     await page.getByRole('button', { name: 'Compose', exact: true }).click()
     await content.getByRole('heading', { name: 'New email' }).waitFor({ timeout: 10000 })
+    assert(
+      await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'To'),
+      'reopened compose focuses the To field again',
+      'reopened compose lost the To focus'
+    )
     const reopenedTo = await content.locator('.composerField input').first().inputValue()
     assert(reopenedTo === '', `reopened composer starts blank (${reopenedTo})`, 'discarded fields survived into the fresh composer')
+    const sendButton = content.getByRole('button', { name: 'Send', exact: true })
+    const sendTip = await sendButton.getAttribute('data-tooltip')
+    assert(
+      (await sendButton.getAttribute('aria-keyshortcuts')) === 'Control+Enter Meta+Enter' &&
+        sendTip?.includes('Send') &&
+        (sendTip.includes('Ctrl+') || sendTip.includes('⌘')),
+      'the Send button advertises the Cmd/Ctrl+Enter shortcut',
+      `the Send affordance was ${JSON.stringify({ keys: await sendButton.getAttribute('aria-keyshortcuts'), sendTip })}`
+    )
     await content.locator('.composerField input').first().fill('ada@example.com')
     await content.locator('.composerField input').nth(1).fill('Fresh note from Mailsy')
-    await content.locator('.body-editor').fill('First message sent from the fresh composer.')
-    await content.getByRole('button', { name: 'Send', exact: true }).click()
+    await content.locator('.body-editor').fill('First line from the fresh composer.')
+    await content.locator('.body-editor').press('Enter')
+    await content.locator('.body-editor').pressSequentially('Second line stays in the body.')
+    assert(
+      (await page.evaluate(() => (window.__sent ?? []).length)) === 0,
+      'plain Enter in the body does not send',
+      'plain Enter sent the fresh compose'
+    )
+    assert(
+      (await content.locator('.body-editor').innerText()).includes('\n'),
+      'plain Enter inserts a newline in the body',
+      'plain Enter did not insert a newline'
+    )
+    await page.waitForTimeout(100)
+    await page.keyboard.press('Control+Enter')
     await content.getByText('Message sent.').waitFor({ timeout: 10000 })
-    assert(true, '"Message sent." status appears', 'send status missing')
+    assert(true, '"Message sent." status appears after Cmd/Ctrl+Enter', 'send status missing')
     // Boundary proof: read back the mock's recorded outbox after the status.
     const sent = await page.evaluate(() => window.__sent)
     const record = sent[sent.length - 1]
@@ -1368,9 +1437,10 @@ try {
       sent.length === 1 &&
         record.to === 'ada@example.com' &&
         record.subject === 'Fresh note from Mailsy' &&
-        record.body.includes('First message sent from the fresh composer.'),
+        record.body.includes('First line from the fresh composer.') &&
+        record.body.includes('Second line stays in the body.'),
       `outbox recorded the fresh send ${JSON.stringify(record)}`,
-      'outbox missing or wrong fresh-send record'
+      `outbox missing or wrong fresh-send record: ${JSON.stringify(sent)}`
     )
     const freshDraft = await page.evaluate(() => window.__draftSaves.at(-1))
     assert(
@@ -1379,6 +1449,10 @@ try {
       'fresh send consumes its saved draft without carrying reply or thread fields',
       'fresh send did not consume its saved draft or carried reply fields'
     )
+    await content.getByRole('button', { name: 'Close', exact: true }).click()
+    await content.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'closing a sent compose returns focus to the thread list', '')
     await snapshot(page, 'compose-new')
     return 'compose-new'
   })
@@ -2304,7 +2378,13 @@ try {
       `draft To prefilled (${toValue})`,
       'draft To not prefilled'
     )
-    await content.getByRole('button', { name: 'Send', exact: true }).click()
+    await content.locator('.body-editor').click()
+    assert(
+      (await page.evaluate(() => window.__sent.length)) === 0,
+      'the draft is unsent before Cmd/Ctrl+Enter',
+      'the draft reached the outbox before the shortcut'
+    )
+    await page.keyboard.press('Control+Enter')
     await content.getByText('Message sent.').waitFor({ timeout: 10000 })
     const sent = await page.evaluate(() => window.__sent)
     const record = sent[sent.length - 1]
@@ -2512,6 +2592,8 @@ try {
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
     assert(true, 'a confirmed delete removes the draft row', 'row survived a confirmed delete')
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'discarding a draft row returns focus to the thread list', '')
     assert(
       (await page.evaluate(() => window.__draftDiscards?.[0]?.draftId)) === 'draft-1',
       'boundary recorded the discard (draft-1)',
@@ -2571,6 +2653,8 @@ try {
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
     assert(true, 'the deleted draft row left the Drafts list', 'row stayed after the editor delete')
+    await page.waitForFunction(() => document.activeElement?.classList.contains('mail-row-main'))
+    assert(true, 'discarding a draft from the editor returns focus to the thread list', '')
     const lastDiscard = await page.evaluate(() => window.__draftDiscards?.at(-1)?.draftId)
     assert(
       lastDiscard === editorId && editorId !== 'draft-1',
@@ -2754,6 +2838,76 @@ try {
       .getByText('Launch checklist', { exact: true })
       .count()
     assert(backInInbox === 0, 'refetched inbox no longer shows the deleted thread', 'thread reappeared after refetch')
+
+    const modsNow = () => page.evaluate(() => window.__mods)
+    const expectRestoreMod = async (where) => {
+      const last = (await modsNow()).at(-1)
+      assert(
+        last?.id === 'thread-launch' &&
+          (last.addLabelIds ?? []).includes('INBOX') &&
+          (last.removeLabelIds ?? []).includes('TRASH'),
+        `${where} writes INBOX back and removes TRASH`,
+        `${where} wrote ${JSON.stringify(last)}`
+      )
+    }
+    const showInboxThread = async () => {
+      await selectFolder(page, 'Inbox')
+      await inbox.waitFor({ timeout: 10000 })
+      const settled = inbox.getByRole('button', { name: 'Toggle Settled', exact: true })
+      if ((await settled.getAttribute('aria-expanded')) !== 'true') await settled.click()
+      await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    }
+    const trashThread = async () => {
+      await inbox.getByText('Launch checklist', { exact: true }).first().click()
+      await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+      await content.getByRole('button', { name: 'More actions', exact: true }).click()
+      await content.getByRole('button', { name: 'delete', exact: true }).click()
+      await page
+        .getByRole('heading', { name: 'Launch checklist' })
+        .waitFor({ state: 'detached', timeout: 10000 })
+    }
+    const openTrashThread = async () => {
+      await selectFolder(page, 'Trash')
+      await trash.waitFor({ timeout: 10000 })
+      await trash.getByText('Launch checklist', { exact: true }).first().click()
+      await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+    }
+
+    await selectFolder(page, 'Trash')
+    await trash.waitFor({ timeout: 10000 })
+    const trashRow = trash.locator('li', { hasText: 'Launch checklist' }).first()
+    await trashRow.hover()
+    await trashRow.getByRole('button', { name: 'restore', exact: true }).click()
+    await trashRow.waitFor({ state: 'detached', timeout: 10000 })
+    await expectRestoreMod('row restore')
+    await showInboxThread()
+    assert(true, 'row restore brings the thread back to Inbox', 'thread missing from Inbox after row restore')
+    await selectFolder(page, 'All Mail')
+    const allMail = page.getByRole('complementary', { name: 'All Mail' })
+    await allMail.waitFor({ timeout: 10000 })
+    await allMail.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    assert(true, 'row restore brings the thread back to All Mail', 'thread missing from All Mail after row restore')
+
+    await showInboxThread()
+    await trashThread()
+    await openTrashThread()
+    await content.getByRole('button', { name: 'restore', exact: true }).click()
+    await page
+      .getByRole('heading', { name: 'Launch checklist' })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    await expectRestoreMod('detail restore')
+    await showInboxThread()
+    assert(true, 'detail restore brings the thread back to Inbox', 'thread missing after detail restore')
+
+    await trashThread()
+    await openTrashThread()
+    await page.keyboard.press('v')
+    await page
+      .getByRole('heading', { name: 'Launch checklist' })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    await expectRestoreMod('v restore')
+    await showInboxThread()
+    assert(true, 'v restores the selected Trash thread to Inbox', 'thread missing after v restore')
     await snapshot(page, 'delete-to-trash')
     return 'delete-to-trash'
   })
@@ -2976,6 +3130,11 @@ try {
     await page.getByRole('heading', { name: 'Standup notes' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'reply all', exact: true }).click()
     await page.getByRole('heading', { name: 'Compose email' }).waitFor({ timeout: 10000 })
+    assert(
+      await page.evaluate(() => document.activeElement?.classList.contains('body-editor')),
+      'reply-all focuses the body',
+      'reply-all did not focus the body'
+    )
     const toValue = await page.locator('.composerField input').first().inputValue()
     assert(
       toValue.includes('ada@example.com') &&
@@ -3462,10 +3621,14 @@ try {
     // the preset trigger and the write shape is a label pair, not SNOOZED.
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+    const detailSnooze = content.getByRole('button', { name: 'snooze', exact: true })
     assert(
-      (await content.getByRole('button', { name: 'snooze', exact: true }).count()) === 1,
-      'detail pane offers the snooze affordance (parking writes ride the user label)',
-      'detail pane is missing the snooze affordance'
+      (await detailSnooze.count()) === 1 &&
+        (await detailSnooze.textContent())?.trim() === 'Snooze' &&
+        (await detailSnooze.getAttribute('aria-keyshortcuts')) === 'S' &&
+        (await detailSnooze.getAttribute('data-tooltip'))?.includes('Snooze'),
+      'detail pane offers a dedicated Snooze button with the S shortcut',
+      'detail pane is missing the dedicated snooze affordance'
     )
     // The Snoozed view is the in:snoozed query: the mock re-derives the page
     // from the parking marker, and both seeded parked threads are listed.
@@ -4200,6 +4363,11 @@ try {
     const schedule = () => page.evaluate(() => [...window.__snoozeSchedule])
     const selectedSubject = async () =>
       (await inbox.locator('[aria-current="true"] .mail-row-subject').first().textContent())?.trim()
+    const focusState = () =>
+      page.evaluate(() => ({
+        tag: document.activeElement?.tagName,
+        label: document.activeElement?.getAttribute('aria-label')
+      }))
     const first = 'Historical unread inbox'
     await heading(first).waitFor()
     await page.waitForFunction(() =>
@@ -4226,13 +4394,64 @@ try {
       'Open is expanded while Waiting, Snoozed, and Settled start collapsed with their counts and no rows',
       `incorrect initial section state: ${JSON.stringify({ closed })}`
     )
+    assert(
+      await page.evaluate(() => document.activeElement === document.body),
+      'initial app load does not steal focus',
+      'initial load focused an element'
+    )
+    const triageFolders = await openFolders(page)
+    for (const [name, count] of [
+      ['Waiting', 1],
+      ['Snoozed', 2],
+      ['Settled', 17]
+    ]) {
+      const button = triageFolders.getByRole('button', { name: `${name} triage`, exact: true })
+      assert(
+        (await button.count()) === 1 &&
+          Number((await button.textContent())?.replace(/\D/g, '')) === count,
+        `the Folders panel groups the ${name} triage destination with its count`,
+        `${name} triage destination missing or miscounted`
+      )
+    }
+    await triageFolders.getByRole('button', { name: 'Waiting triage', exact: true }).click()
+    await inbox.waitFor()
+    assert(
+      (await toggleFor('Waiting').getAttribute('aria-expanded')) === 'true',
+      'the Waiting triage destination selects Inbox and expands Waiting',
+      'the Waiting triage destination did not expand its section'
+    )
+    const focusBeforeHelp = await focusState()
+    await page.keyboard.press('?')
+    const shortcutsHelp = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    await shortcutsHelp.waitFor()
+    const shortcutsText = await shortcutsHelp.innerText()
+    assert(
+      shortcutsText.includes('Restore from Trash') && shortcutsText.includes('v'),
+      'the shortcuts help documents restore from Trash',
+      'restore is missing from the shortcuts help'
+    )
+    await shortcutsHelp
+      .getByRole('button', { name: 'Close keyboard shortcuts', exact: true })
+      .click()
+    await shortcutsHelp.waitFor({ state: 'detached' })
+    assert(
+      JSON.stringify(await focusState()) === JSON.stringify(focusBeforeHelp),
+      'closing the shortcuts help restores the prior focus',
+      'closing the shortcuts help left focus in the dialog'
+    )
 
+    const focusBeforeSync = await focusState()
     await page.evaluate(() => {
       for (const subject of ['Keyboard first', 'Keyboard second']) {
         window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
       }
     })
     await thread('Open', 'Keyboard second').waitFor()
+    assert(
+      JSON.stringify(await focusState()) === JSON.stringify(focusBeforeSync),
+      'a background sync delta does not steal focus',
+      'a background sync delta moved focus'
+    )
     const openSubjects = (await group('Open').locator('.mail-row-subject').allTextContents()).map(
       (subject) => subject.trim()
     )

@@ -7,6 +7,7 @@ Drafts lets the user work from an unsent message: the Drafts folder lists seeded
 - `drafts-list` lists the seeded draft in the Drafts folder.
 - `draft-open` opens a direct editor prefilling To/Subject/Message from the draft.
 - `draft-send` sends and records the outbox entry with the draft's stored `inReplyTo`/`references` headers (not the draft's own Message-ID).
+- `draft-send-shortcut` sends with Cmd/Ctrl+Enter from the open draft editor through the same submit path as the Send button.
 - `draft-prune` removes the sent row from the list after the `Message sent.` delay, even if the row was re-opened inside the window.
 
 ## How to get to it (user POV)
@@ -22,7 +23,7 @@ Preconditions:
 - `scripts/doctor.sh` exits 0.
 
 - **List + open.** Run `node scripts/drive.mjs --feature drafts --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`. The `Drafts` landmark lists `Draft: Q4 planning notes`, a `Draft` heading appears, and To contains `team@example.com`.
-- **Send.** Choose `Send` (same command). `Message sent.` appears and the recorded outbox holds a `draft-1` entry whose `inReplyTo` is `<q4-plan-parent@example.com>`.
+- **Send.** Click into the draft body and press `Control+Enter` (`Cmd+Enter` on macOS) (same command). `Message sent.` appears and the recorded outbox holds a `draft-1` entry whose `inReplyTo` is `<q4-plan-parent@example.com>`.
 - **Prune.** The row disappears even after re-opening it inside the delay, and a folder round-trip refetch shows the Drafts folder without the draft.
 - **Edit a search result.** Rename a draft so it no longer matches; the editor stays open and accepts a second local save. Replace the draft in the mailbox and try autosaving and sending from the old editor. Both preserve the newer remote draft and leave the local text visible; leaving the pane with pending edits saves a separate copy. Delete the now off-list draft in the mailbox and push a deletion delta; the editor closes and keeps only pending edits in a new draft.
 - **Proof.** The driver writes `drafts`, `drafts-search-edit-conflict`, and `drafts-search-remote-delete` ARIA snapshots and screenshots and the `drafts.log` transcript.

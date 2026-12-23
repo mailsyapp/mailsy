@@ -4,7 +4,7 @@ A draft the user no longer wants can now be deleted for real: the boundary verb 
 
 ## Sub-features
 
-- `delete-draft` the journey: the Drafts row's `delete draft` button confirms and refuses cleanly, a confirmed row delete prunes the row and the Drafts refetch shows it gone, a compose autosaved into a real draft is deleted from its open editor, which closes cleanly and records the right draft id at the boundary.
+- `delete-draft` the journey: the Drafts row's `delete draft` button confirms and refuses cleanly, a confirmed row delete prunes the row and the Drafts refetch shows it gone, a compose autosaved into a real draft is deleted from its open editor, which closes cleanly and records the right draft id at the boundary, and both delete paths return focus to the thread list.
 
 ## How to get to it (user POV)
 
@@ -23,8 +23,8 @@ Preconditions:
 Run `node scripts/drive.mjs --feature delete-draft --run-id "$RUN_ID" --port "$VERIFY_MAILSY_PORT"`.
 
 - **Refuse.** Click the row's `delete draft`; the confirm dialog is read (message must name the permanent cost) and dismissed; the boundary records zero discards and the row stays listed.
-- **Delete from the row.** Accept the confirm; the row leaves, `__draftDiscards[0]` is `draft-1`, and an Inbox→Drafts round trip proves the server-side exclusion survives a refetch.
-- **Delete from the editor.** Compose until `__draftSaves` records a save, open Drafts, edit the new draft, and confirm `delete draft` before autosave. The editor and row disappear, the last discard id is the editor's draft id, and a refetch shows no recovery copy.
+- **Delete from the row.** Accept the confirm; the row leaves, `__draftDiscards[0]` is `draft-1`, focus returns to a remaining thread row, and an Inbox→Drafts round trip proves the server-side exclusion survives a refetch.
+- **Delete from the editor.** Compose until `__draftSaves` records a save, open Drafts, edit the new draft, and confirm `delete draft` before autosave. The editor and row disappear, focus returns to the thread list, the last discard id is the editor's draft id, and a refetch shows no recovery copy.
 
 ## Gotchas
 

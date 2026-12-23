@@ -44,28 +44,30 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Sign in](./sign-in.md) covers the signed-out entry point and the sign-in bridge call.
 - [Sign out](./sign-out.md) covers the signed-in sign-out button, the flip to the signed-out screen, and the clearing of mail and search state.
 - [Inbox](./inbox.md) covers conversation list rendering, thread grouping, selecting a thread, and pagination state.
-- [Search](./search.md) covers debounced server search, filtering, empty states, and clear.
+- [Search](./search.md) covers debounced server search, filtering, empty states, clear, and click-to-focus.
 - [Search state](./search-state.md) covers cached star/unread flags, plain operator membership, and rejected writes.
 - [Read thread](./read-thread.md) covers conversation view, message count, and expand/collapse.
-- [Compose send](./compose-send.md) covers reply, forward, cancel, and send with outbox proof.
+- [Compose send](./compose-send.md) covers reply, forward, cancel, send with outbox proof, Cmd/Ctrl+Enter send, and the focus each composer takes and returns.
 - [Undo send](./undo-send.md) covers the five-second hold, Undo across composers, draft recovery on leave, and delivery after expiry.
 - [Reply all](./reply-all.md) covers the whole-participant reply from the detail pane: author plus To/Cc recipients with the own address excluded, and the unchanged single reply.
-- [Compose new](./compose-new.md) covers the toolbar Compose entry point: blank composer, blank-To send blocking, cancel-discard, and fresh send with no threading fields.
+- [Compose new](./compose-new.md) covers the toolbar Compose entry point: blank composer with To focused, blank-To send blocking, cancel-discard with focus return, Cmd/Ctrl+Enter send, and fresh send with no threading fields.
 - [Contact autocomplete](./contact-autocomplete.md) covers ranked contact suggestions in To, Cc, and Bcc with keyboard and mouse selection, preserved manual recipients, multiple recipients, and coverage across new compose, draft editing, reply, and forward.
 - [All Mail](./all-mail.md) covers the All Mail rail entry listing every thread (archived included) and browsing/selecting from it.
-- [Drafts](./drafts.md) covers the Drafts folder, the direct draft editor, draft send with threading headers, and row pruning.
+- [Drafts](./drafts.md) covers the Drafts folder, the direct draft editor, draft send with threading headers and Cmd/Ctrl+Enter, and row pruning.
 - [Draft autosave](./draft-autosave.md) covers compose/draft-edit autosave through the boundary, restore via the Drafts folder, cancel-discard, and the atomic send consuming the autosaved draft.
 - [Archive](./archive.md) covers archiving the open inbox thread, list removal, and persistence across a folder refetch.
 - [Starred](./starred.md) covers row and detail star toggles plus the Starred view and unstar removal.
 - [Category views](./category-views.md) covers the Important view and the Social, Promotions, Updates, Forums category views, each listing its own system-label mail and sharing Inbox's list behavior.
 - [Spam](./spam.md) covers the Spam rail view, report spam, not spam, and the All Mail exclusion.
+- [Snooze](./snooze.md) covers the dedicated detail Snooze button, the row hover snooze action, the Snoozed view, and unsnooze.
 - [Snooze emulation](./snooze-emulation.md) covers Mailsy's own snooze: park via presets, the wake schedule, fast-forwarded wakes, and the restore pair on row and detail.
 - [Snooze wake selection](./snooze-wake.md) covers selected woken-row removal, conversation closure, and preserving an unrelated parked selection.
-- [Folder menu](./sidebar.md) covers the collapsed Folders control and its thirteen destinations.
-- [Triage sidebar](./triage-sidebar.md) covers the four Inbox groups, j/k keyboard navigation, settle and snooze shortcuts with numbered presets, undo, and thread movement between groups.
-- [Expanded folder menu](./sidebar-expanded.md) covers the overlay, its Labels section, and keyboard dismissal.
+- [Folder menu](./sidebar.md) covers the collapsed Folders control, its thirteen mail destinations, and the bottom Triage group.
+- [Triage sidebar](./triage-sidebar.md) covers the four Inbox groups, j/k keyboard navigation, settle and snooze shortcuts with numbered presets, undo, thread movement between groups, restore with `v`, and the `?` shortcuts help.
+- [Expanded folder menu](./sidebar-expanded.md) covers the overlay, its Labels and Triage sections, and keyboard dismissal.
 - [User labels](./labels.md) covers the open thread's `Labels` menu apply/remove with a refetch round trip and labels hidden until Folders opens.
-- [Delete draft](./delete-draft.md) covers the draft-row delete affordance and the confirm gate around the boundary call.
+- [Delete draft](./delete-draft.md) covers the draft-row delete affordance, the confirm gate around the boundary call, and focus returning to the thread list.
+- [Delete to Trash](./delete-to-trash.md) covers delete, Trash persistence, and restore from the row, the detail pane, and the `v` key.
 - [Attachments](./attachments.md) covers attaching files in all three composers (picker and drag-drop as two entrances into one set) with chips, removal, sends and autosaves carrying bytes, the stored-draft round trip, and the message's own files in the read view: image previews inline, non-image chips with native-dialog saving.
 - [Safe draft attachments](./draft-attachments-safe.md) covers loading and failure protection, explicit Retry/Remove recovery, and atomic cumulative limits for concurrent additions.
 - [Forward attachments](./forward-attachments.md) covers original-file chips and bytes, explicit removal, loading/failure recovery, and isolation from reply/reply-all.

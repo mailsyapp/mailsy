@@ -9,13 +9,15 @@ type RecipientAutocompleteInputProps = {
   label: string
   value: string
   onChange: (value: string) => void
+  autoFocus?: boolean
 }
 
 export function RecipientAutocompleteInput({
   id,
   label,
   value,
-  onChange
+  onChange,
+  autoFocus
 }: RecipientAutocompleteInputProps): React.JSX.Element {
   const generatedId = useId()
   const inputId = id ?? generatedId
@@ -93,6 +95,7 @@ export function RecipientAutocompleteInput({
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open && active ? `${listboxId}-${activeIndex}` : undefined}
+        autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
         value={value}

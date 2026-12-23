@@ -19,10 +19,11 @@ import { leftSends } from './lib/pendingSend'
 import type { MailSyncDelta, SyncResult } from '../../shared/sync'
 import { DraftEditor } from './components/DraftEditor'
 import { ComposeEditor } from './components/ComposeEditor'
-import { FolderMenu } from './components/FolderMenu'
+import { FolderMenu, type TriageDestination } from './components/FolderMenu'
 import { MailListRow } from './components/MailListRow'
 import { TriageSection } from './components/TriageSection'
 import { TriageSnoozePicker } from './components/TriageSnoozePicker'
+import { ShortcutsHelp } from './components/ShortcutsHelp'
 import { Tooltips } from './components/Tooltips'
 import { OAuthCredentialsSetup } from './components/OAuthCredentialsSetup'
 import { LeftSendNotices } from './components/UndoSendNotice'
@@ -49,7 +50,7 @@ function formatFetchError(e: unknown): string {
 }
 type QuietFold = 'sync' | 'reset' | 'recheck'
 type FirstPageMode = 'load' | 'wake' | QuietFold
-type ThreadAction = 'settle' | 'snooze' | 'unsnooze' | 'trash'
+type ThreadAction = 'settle' | 'snooze' | 'unsnooze' | 'trash' | 'restore'
 type SnoozeChoice = { subject: string; resolve: (at: number | null) => void }
 type ReaderGroup = 'Open' | 'Waiting' | 'Settled'
 type LastTriageAction = {
@@ -82,6 +83,11 @@ function App(): React.JSX.Element {
   const [activeLabel, setActiveLabel] = useState<MailLabel | null>(null)
   const [labels, setLabels] = useState<MailLabel[]>([])
   const [composing, setComposing] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [focusListRequest, setFocusListRequest] = useState<{
+    key: string | null
+    nonce: number
+  } | null>(null)
   const [draftDiscard, setDraftDiscard] = useState<{
     rowKey: string
     error: string | null
@@ -97,6 +103,7 @@ function App(): React.JSX.Element {
   const selectedSnoozedByMailsyRef = useRef(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const sidebarRef = useRef<HTMLDivElement | null>(null)
+  const searchRef = useRef<HTMLInputElement | null>(null)
   const requestIdRef = useRef(0)
   const lastFetchedRef = useRef<{
     folder: MailFolder
@@ -203,6 +210,24 @@ function App(): React.JSX.Element {
     setReaderQueue(null)
     queuedPage.current = null
   }
+  function returnFocusToList(key: string | null = null): void {
+    setFocusListRequest((prev) => ({ key, nonce: (prev?.nonce ?? 0) + 1 }))
+  }
+  useReaction([focusListRequest], () => {
+    if (!focusListRequest) return
+    const id = focusListRequest.key?.replace(/^(thread|draft):/, '') ?? null
+    const rows = [
+      ...(sidebarRef.current?.querySelectorAll<HTMLButtonElement>('.mail-row-main') ?? [])
+    ]
+    const match = id
+      ? rows.find(
+          (button) => button.closest<HTMLElement>('[data-thread-id]')?.dataset.threadId === id
+        )
+      : undefined
+    const target = match ?? rows[0]
+    if (target) target.focus({ preventScroll: true })
+    else sidebarRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+  })
   const displayedThreads = useMemo(() => {
     const pending = searchInput.trim()
     const fallbackPool = unfilteredByFolder.get(activeFolder) ?? []
@@ -358,7 +383,10 @@ function App(): React.JSX.Element {
   function handleDraftSent(rowKey: string): void {
     if (draftPruneTimers.isPending(rowKey)) return
     invalidatePageCursor()
-    draftPruneTimers.start(rowKey, DRAFT_PRUNE_DELAY_MS, () => removeListRow(rowKey))
+    draftPruneTimers.start(rowKey, DRAFT_PRUNE_DELAY_MS, () => {
+      removeListRow(rowKey)
+      returnFocusToList()
+    })
   }
   function handleDraftDiscard(row: ThreadSummary): void {
     const confirmed = window.confirm(
@@ -377,6 +405,7 @@ function App(): React.JSX.Element {
         invalidatePageCursor()
         leftSends.forgetDraft(row.draftId)
         removeListRow(rowKey)
+        returnFocusToList()
       })
       .catch((e: unknown) => {
         if (sessionSignal.aborted) return
@@ -408,6 +437,10 @@ function App(): React.JSX.Element {
       firstPageCache.current.delete('inbox')
       dirtyViews.current.delete('inbox')
     }
+    if (action === 'restore') {
+      firstPageCache.current.delete('all')
+      dirtyViews.current.delete('all')
+    }
     removeListRow(listRowKey({ id: threadId }))
     if (action === 'unsnooze') {
       firstPageCache.current.delete('inbox')
@@ -435,6 +468,14 @@ function App(): React.JSX.Element {
   const waiting = triage.groups.Waiting.rows.filter((row) => !snoozedIds.has(row.id))
   const unsettledIds = new Set([...snoozed, ...open, ...waiting].map((row) => row.id))
   const settled = triage.groups.Settled.rows.filter((row) => !unsettledIds.has(row.id))
+  const triageCounts: Record<TriageDestination, number> = {
+    Waiting: waiting.length,
+    Snoozed: snoozed.length,
+    Settled:
+      triage.groups.Settled.total !== undefined
+        ? Math.max(triage.groups.Settled.total, settled.length)
+        : settled.length
+  }
   const readerGroups = { Open: open, Waiting: waiting, Settled: settled }
   const readerGroup =
     showTriage && selectedThread && !snoozedIds.has(selectedThread.id)
@@ -496,6 +537,14 @@ function App(): React.JSX.Element {
     setTriageExpanded((prev) => ({ ...prev, [name]: !prev[name] }))
     if (name === 'Settled' && expanding) triage.load('Settled')
   }
+  function openTriageDestination(name: TriageDestination): void {
+    if (activeFolder !== 'inbox' || activeLabel) handleFolderSelect('inbox')
+    else if (isSearchActive || hasPendingInput) handleClearSearch()
+    if (!triageExpanded[name]) {
+      setTriageExpanded((prev) => ({ ...prev, [name]: true }))
+      if (name === 'Settled') triage.load('Settled')
+    }
+  }
 
   async function runThreadAction(
     row: ThreadSummary,
@@ -529,6 +578,13 @@ function App(): React.JSX.Element {
           id: row.id,
           addLabelIds: ['TRASH'],
           removeLabelIds: ['INBOX']
+        })
+      } else if (action === 'restore') {
+        await window.api.modifyLabels({
+          kind: 'thread',
+          id: row.id,
+          addLabelIds: ['INBOX'],
+          removeLabelIds: ['TRASH']
         })
       } else {
         await window.api.modifyLabels({
@@ -601,7 +657,8 @@ function App(): React.JSX.Element {
   ): Promise<void> {
     const session = sessionAbort.signal
     try {
-      await runThreadAction(row, action, restoreAt, advanceReader)
+      const moved = await runThreadAction(row, action, restoreAt, advanceReader)
+      if (moved && action === 'restore') returnFocusToList()
     } catch (error) {
       if (!session.aborted) recordError(error)
     }
@@ -675,6 +732,11 @@ function App(): React.JSX.Element {
     if (['trash', 'drafts', 'spam', 'snoozed'].includes(selectedFolder)) return
     void handleThreadAction(row, 'trash')
   }
+  function restoreSelected(): void {
+    const row = selectedThread
+    if (!row || selectedFolder !== 'trash') return
+    void handleThreadAction(row, 'restore')
+  }
 
   function updateThreadLists(
     update: (rows: ThreadSummary[], query: string, view: string) => ThreadSummary[],
@@ -737,22 +799,24 @@ function App(): React.JSX.Element {
       !event.metaKey &&
       event.key.toLowerCase() === 'u'
     const deleteKey = event.key === '#'
+    const helpKey = event.key === '?'
+    const restoreKey = event.key === 'v'
     if (
       event.defaultPrevented ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      (event.shiftKey && !markUnreadKey && !deleteKey) ||
+      (event.shiftKey && !markUnreadKey && !deleteKey && !helpKey) ||
       event.isComposing ||
       event.repeat
     )
       return
-    if (composing || snoozePicker) return
+    if (composing || snoozePicker || shortcutsOpen) return
     const target = event.target
     if (
       target instanceof Element &&
       target.closest(
-        'input, textarea, select, [contenteditable], dialog, .folder-menu, .reader-popover'
+        'input, textarea, select, [contenteditable], dialog, .folder-menu[data-open="true"], .reader-popover'
       )
     )
       return
@@ -762,6 +826,12 @@ function App(): React.JSX.Element {
       target.closest('button, a, summary, label, [role="button"], [role="link"]')
     )
       return
+    if (helpKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      setShortcutsOpen(true)
+      return
+    }
     if (event.key === 'j' || event.key === 'k') {
       if (visibleRows.length === 0) return
       event.preventDefault()
@@ -821,6 +891,13 @@ function App(): React.JSX.Element {
       event.preventDefault()
       event.stopPropagation()
       trashSelected()
+      return
+    }
+    if (restoreKey) {
+      if (!selectedThread || selectedFolder !== 'trash') return
+      event.preventDefault()
+      event.stopPropagation()
+      restoreSelected()
       return
     }
     if (event.key === 'r' || event.key === 'a' || event.key === 'f') {
@@ -1529,6 +1606,7 @@ function App(): React.JSX.Element {
         onStarToggle={handleRowStarToggle}
         onNotSpam={handleRowNotSpam}
         onUnsnooze={handleRowUnsnooze}
+        onRestore={(entry) => void handleThreadAction(entry, 'restore')}
         onDeleteDraft={handleDraftDiscard}
         onTriageAction={withActions ? (action) => void handleThreadAction(row, action) : undefined}
         waiting={waiting}
@@ -1573,6 +1651,7 @@ function App(): React.JSX.Element {
       {snoozePicker && (
         <TriageSnoozePicker subject={snoozePicker.subject} onChoose={closeSnoozePicker} />
       )}
+      {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
 
       <main className="mail-layout">
         <aside
@@ -1583,6 +1662,9 @@ function App(): React.JSX.Element {
             <form
               className="search-bar"
               role="search"
+              onClick={(event) => {
+                if (!(event.target instanceof HTMLButtonElement)) searchRef.current?.focus()
+              }}
               onSubmit={(e) => {
                 e.preventDefault()
                 handleSearchSubmit()
@@ -1590,6 +1672,7 @@ function App(): React.JSX.Element {
             >
               <Search className="search-bar-icon" size={15} strokeWidth={1.8} aria-hidden="true" />
               <input
+                ref={searchRef}
                 type="search"
                 placeholder="Search emails…"
                 aria-label="Search emails"
@@ -1680,37 +1763,39 @@ function App(): React.JSX.Element {
                   {open.map((row) => renderMailRow(row, 'inbox', true))}
                 </TriageSection>
                 <div ref={sentinelRef} aria-hidden="true" />
-                {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
-                  const { loading, nextPageToken, total } = triage.groups[name]
-                  const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
-                  const counted =
-                    name === 'Settled' && total !== undefined
-                      ? Math.max(total, rows.length)
-                      : rows.length
-                  return (
-                    <TriageSection
-                      key={name}
-                      name={name}
-                      count={counted}
-                      partial={
-                        name === 'Settled' && total !== undefined ? false : nextPageToken !== null
-                      }
-                      expanded={triageExpanded[name]}
-                      onToggle={() => toggleTriageSection(name)}
-                      loading={loading}
-                      more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
-                    >
-                      {rows.map((row) =>
-                        renderMailRow(
-                          row,
-                          name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
-                          true,
-                          name === 'Waiting'
-                        )
-                      )}
-                    </TriageSection>
-                  )
-                })}
+                <div className="triage-sections-bottom">
+                  {(['Waiting', 'Snoozed', 'Settled'] as const).map((name) => {
+                    const { loading, nextPageToken, total } = triage.groups[name]
+                    const rows = { Waiting: waiting, Snoozed: snoozed, Settled: settled }[name]
+                    const counted =
+                      name === 'Settled' && total !== undefined
+                        ? Math.max(total, rows.length)
+                        : rows.length
+                    return (
+                      <TriageSection
+                        key={name}
+                        name={name}
+                        count={counted}
+                        partial={
+                          name === 'Settled' && total !== undefined ? false : nextPageToken !== null
+                        }
+                        expanded={triageExpanded[name]}
+                        onToggle={() => toggleTriageSection(name)}
+                        loading={loading}
+                        more={nextPageToken ? () => triage.load(name, nextPageToken) : undefined}
+                      >
+                        {rows.map((row) =>
+                          renderMailRow(
+                            row,
+                            name === 'Snoozed' ? 'snoozed' : row.inInbox ? 'inbox' : 'all',
+                            true,
+                            name === 'Waiting'
+                          )
+                        )}
+                      </TriageSection>
+                    )
+                  })}
+                </div>
               </div>
             ) : (
               <ul className="emails">
@@ -1746,8 +1831,10 @@ function App(): React.JSX.Element {
                 activeFolder={activeFolder}
                 activeLabelId={activeLabel?.id ?? null}
                 labels={labels}
+                triageCounts={triageCounts}
                 onSelect={handleFolderSelect}
                 onSelectLabel={handleLabelSelect}
+                onSelectTriage={openTriageDestination}
                 onCreateLabel={handleCreateLabel}
                 onDeleteLabel={handleDeleteLabel}
               />
@@ -1766,7 +1853,13 @@ function App(): React.JSX.Element {
 
         <section className="email-content" aria-label="Email content">
           {composing ? (
-            <ComposeEditor onClose={closeEmail} sessionSignal={sessionAbort.signal} />
+            <ComposeEditor
+              onClose={() => {
+                closeEmail()
+                returnFocusToList()
+              }}
+              sessionSignal={sessionAbort.signal}
+            />
           ) : selectedThread ? (
             selectedIsDraft ? (
               <DraftEditor
@@ -1794,6 +1887,8 @@ function App(): React.JSX.Element {
                 labels={labels}
                 sessionSignal={sessionAbort.signal}
                 onThreadRemoved={handleThreadRemoved}
+                onRestore={() => void handleThreadAction(selectedThread, 'restore')}
+                onComposerClosed={() => returnFocusToList(selectionRef.current)}
                 onTriageAction={(action, at) =>
                   handleThreadAction(selectedThread, action, at, true)
                 }

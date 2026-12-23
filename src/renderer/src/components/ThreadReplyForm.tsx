@@ -10,7 +10,12 @@ import {
 import { useDraftAutosave } from './useDraftAutosave'
 import { useUndoSend } from './useUndoSend'
 import { UndoSendNotice } from './UndoSendNotice'
-import { blockImplicitSubmit } from '../lib/composerForm'
+import {
+  blockImplicitSubmit,
+  handleComposerSendShortcut,
+  SEND_SHORTCUT_KEYS,
+  SEND_SHORTCUT_LABEL
+} from '../lib/composerForm'
 
 type ThreadReplyFormProps = {
   draft: SendEmailRequest
@@ -66,6 +71,7 @@ export function ThreadReplyForm({
       className={`composer${attach.dropping ? ' composer-dragging' : ''}`}
       onSubmit={handleSend}
       onKeyDown={blockImplicitSubmit}
+      onKeyDownCapture={handleComposerSendShortcut}
       {...(send.busy ? BLOCKED_DROP : attach.drop)}
     >
       <h2 id="composer-title">Compose email</h2>
@@ -75,6 +81,7 @@ export function ThreadReplyForm({
           cc={draft.cc ?? ''}
           bcc={draft.bcc ?? ''}
           onChange={onChange}
+          autoFocus={!draft.to.trim()}
         />
         <label className="composerField">
           <span>Subject</span>
@@ -90,6 +97,7 @@ export function ThreadReplyForm({
           onBodyChange={(content) =>
             onChange({ body: content.text, bodyHtml: content.html || undefined })
           }
+          autoFocus={Boolean(draft.to.trim())}
         />
       </div>
       {send.error && <p role="alert">{send.error}</p>}
@@ -102,6 +110,9 @@ export function ThreadReplyForm({
         <button
           type="submit"
           disabled={send.busy || !attach.ready || attach.adding || !hasRecipient(draft)}
+          aria-keyshortcuts={SEND_SHORTCUT_KEYS}
+          title={`Send (${SEND_SHORTCUT_LABEL})`}
+          data-tooltip={`Send · ${SEND_SHORTCUT_LABEL}`}
         >
           {send.buttonLabel}
         </button>
