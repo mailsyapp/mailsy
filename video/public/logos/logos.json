@@ -2789,6 +2789,144 @@
     "licence": "CC0-1.0",
     "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/obsidian-icon.svg"
    }
+  },
+  "windows": {
+   "name": "Windows",
+   "owner": "Microsoft Corporation",
+   "site": "https://www.microsoft.com/windows",
+   "hex": null,
+   "guidelines": null,
+   "tone": "colour",
+   "tile": "none",
+   "files": {
+    "mark": {
+     "path": "logos/windows.svg",
+     "aspect": 1,
+     "from": "gilbarbara",
+     "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/microsoft-windows-icon.svg",
+     "file": "microsoft-windows-icon.svg"
+    },
+    "wordmark": {
+     "path": "logos/windows.wordmark.svg",
+     "aspect": 4.733,
+     "from": "gilbarbara",
+     "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/microsoft-windows.svg",
+     "file": "microsoft-windows.svg",
+     "trimmed": true
+    },
+    "white": {
+     "path": "logos/windows.white.svg",
+     "aspect": 1,
+     "from": "gilbarbara",
+     "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/microsoft-windows-icon.svg",
+     "file": "microsoft-windows-icon.svg",
+     "derived": "a silhouette of the full-colour mark (no matching one-colour file in the open collections)"
+    },
+    "black": {
+     "path": "logos/windows.black.svg",
+     "aspect": 1,
+     "from": "gilbarbara",
+     "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/microsoft-windows-icon.svg",
+     "file": "microsoft-windows-icon.svg",
+     "derived": "a silhouette of the full-colour mark (no matching one-colour file in the open collections)"
+    }
+   },
+   "sources": {
+    "gilbarbara": {
+     "collection": "SVG Logos (gilbarbara/logos)",
+     "page": "https://github.com/gilbarbara/logos",
+     "licence": "CC0-1.0",
+     "licenceUrl": "https://github.com/gilbarbara/logos/blob/main/LICENSE.txt",
+     "seen": {
+      "quote": "CC0 1.0 Universal",
+      "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/LICENSE.txt"
+     }
+    }
+   },
+   "trademark": "Windows is a trademark of Microsoft Corporation. Shown only for what the product works with, imports from, runs on or names; no endorsement or partnership implied. Colours and proportions as published.",
+   "fetched": "2026-12-23",
+   "keys": [
+    "windows"
+   ],
+   "licence": {
+    "file": "logos/windows.svg",
+    "from": "SVG Logos (gilbarbara/logos)",
+    "licence": "CC0-1.0",
+    "url": "https://raw.githubusercontent.com/gilbarbara/logos/main/logos/microsoft-windows-icon.svg"
+   }
+  },
+  "linux": {
+   "name": "Linux",
+   "owner": "Linus Torvalds",
+   "site": "https://www.linux.org/",
+   "hex": "#FCC624",
+   "guidelines": null,
+   "tone": "dark",
+   "tile": "none",
+   "files": {
+    "mark": {
+     "path": "logos/linux.svg",
+     "aspect": 0.84,
+     "from": "svgl",
+     "url": "https://svgl.app/library/linux.svg",
+     "trimmed": true
+    },
+    "mono": {
+     "path": "logos/linux.mono.svg",
+     "aspect": 0.824,
+     "from": "simple-icons",
+     "url": "https://cdn.jsdelivr.net/npm/simple-icons@16/icons/linux.svg",
+     "trimmed": true
+    },
+    "white": {
+     "path": "logos/linux.white.svg",
+     "aspect": 0.824,
+     "from": "simple-icons",
+     "url": "https://cdn.jsdelivr.net/npm/simple-icons@16/icons/linux.svg",
+     "trimmed": true
+    },
+    "black": {
+     "path": "logos/linux.black.svg",
+     "aspect": 0.824,
+     "from": "simple-icons",
+     "url": "https://cdn.jsdelivr.net/npm/simple-icons@16/icons/linux.svg",
+     "trimmed": true
+    }
+   },
+   "sources": {
+    "svgl": {
+     "collection": "svgl",
+     "page": "https://svgl.app",
+     "licence": "MIT",
+     "licenceUrl": "https://github.com/pheralb/svgl/blob/main/LICENSE",
+     "seen": {
+      "quote": "ensure you have the right to use it and that its license permits adding it to svgl",
+      "url": "https://github.com/pheralb/svgl#readme"
+     },
+     "terms": "the API asks for cached responses and for no copy of svgl built from it"
+    },
+    "simple-icons": {
+     "collection": "Simple Icons",
+     "page": "https://simpleicons.org",
+     "licence": "CC0-1.0",
+     "licenceUrl": "https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md",
+     "seen": {
+      "quote": "Please see individual licenses where available.",
+      "url": "https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md"
+     }
+    }
+   },
+   "trademark": "Linux is a trademark of Linus Torvalds. Shown only for what the product works with, imports from, runs on or names; no endorsement or partnership implied. Colours and proportions as published.",
+   "fetched": "2026-12-23",
+   "keys": [
+    "linux"
+   ],
+   "licence": {
+    "file": "logos/linux.svg",
+    "from": "svgl",
+    "licence": "MIT",
+    "url": "https://svgl.app/library/linux.svg"
+   }
   }
  }
 }
