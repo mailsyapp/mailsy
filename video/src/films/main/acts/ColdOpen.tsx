@@ -378,9 +378,10 @@ const ColdOpenBody: React.FC<{ f: number; from: number }> = ({ f, from }) => {
                       {rowDefs.map((row, i) => {
                         const target = layout.rows[row.id];
                         const pIn = at(f, ROWS_IN_START + i * 3, ROWS_IN_DUR, ease.out);
-                        const p = at(f, T.coldOpen.regroup + i * 1.2, REGROUP_DUR, ease.out);
+                        // one shared progress for the regroup: staggered starts let the lower rows overtake the upper ones
+                        const p = at(f, T.coldOpen.regroup, REGROUP_DUR, ease.out);
                         const x = mix(p, 24 + looseX[i], target.x) - 24 * (1 - pIn);
-                        const y = mix(p, 104 + i * 36, target.y);
+                        const y = mix(p, 104 + i * target.h, target.y);
                         const rot = mix(p, looseRot[i], 0);
                         const scale = mix(p, 0.98, 1);
                         const selected = row.id === 'deploy' && p > 0.82;
