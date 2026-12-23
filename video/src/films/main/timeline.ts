@@ -73,7 +73,8 @@ export const T = {
     restoreKey: 1086,
     unreadKey: 1122,
     sheetKey: 1158,
-    line2: 972,
+    // The shortcut-sheet line arrives 8 f after the sheet opens (T.keyboard.sheetKey + 8).
+    line2: 1166,
   },
 
   // 0:21–0:28 — Compose: "ada" autocomplete, subject, attachment, Draft saved, ⌘↵, focus returns.
@@ -142,7 +143,7 @@ export const JOINS: { at: number; len: number }[] = [
   { at: T.states.to, len: 16 },
   { at: T.keyboard.to, len: 18 },
   { at: T.compose.to, len: 20 },
-  { at: T.graphics.to, len: 20 },
+  { at: T.graphics.to, len: 52 },
   { at: T.native.keychain, len: 18 },
   { at: T.native.license - 26, len: 20 },
   { at: T.native.to, len: 30 },

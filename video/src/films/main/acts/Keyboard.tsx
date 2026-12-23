@@ -22,8 +22,7 @@
 //          window): backdrop dims, the four groups land, line "The whole app on one screen."
 //          arrives, the Compose row lights for the join into Compose.
 //
-// Note: T.keyboard.line2 (972) sits inside the undo countdown, so the sheet line is timed from
-// T.keyboard.sheetKey + 8 (it is the line that belongs on the shortcut sheet).
+// Note: T.keyboard.line2 (1166) is the shortcut-sheet line, 8 f after the sheet opens.
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { at, clamp, ease, fonts, Ground, live, logMix, mix, Words } from '../../../kit';
@@ -92,7 +91,7 @@ const TRASH_OUT_DUR = 16;
 const RESTORE_DUR = 18;
 const RESTORE_LAND = K.restoreKey + RESTORE_DUR; // 1104
 const MORPH_DUR = 22;
-const SHEET_LINE = K.sheetKey + 8; // 1166
+const SHEET_LINE = K.line2; // 1166
 
 type Cam = { s: number; x: number; y: number };
 
@@ -605,7 +604,7 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
     at(f, K.sheetKey + 12, 12, ease.out),
   ];
   const highlightCompose = at(f, K.to - 34, 18, ease.inOut);
-  const line2Idle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 13, start: K.sheetKey });
+  const line2Idle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 13, start: K.line2 });
   const dimP = at(f, K.sheetKey, 12, ease.out);
 
   const readerLayer = readerShow ? (

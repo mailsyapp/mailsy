@@ -45,9 +45,20 @@ export const LINE_STYLE: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-/** Idle shared by Native and Close so the window is continuous across the 2400 cut. */
-const windowIdle = (f: number) =>
-  live(f, { fps: T.fps, drift: 2, push: 0.003, roll: 0.03, start: T.native.window, seed: 11 });
+/** Idle shared by Native and Close so the window is continuous across the 2400 cut.
+ *  The base idle starts at T.native.window; an extra slow push starts as the window returns at
+ *  T.native.license - 26 so the license and claim holds keep moving (~1.6 %/s extra, ~11 % by the lockup). */
+const WINDOW_PUSH_START = T.native.license - 26;
+const windowIdle = (f: number) => {
+  const base = live(f, { fps: T.fps, drift: 2, push: 0.003, roll: 0.03, start: T.native.window, seed: 11 });
+  const licensePush = Math.exp(0.016 * Math.max(0, (f - WINDOW_PUSH_START) / T.fps));
+  const scale = base.scale * licensePush;
+  return {
+    ...base,
+    scale,
+    transform: `translate3d(${base.x}px, ${base.y}px, 0) scale(${scale}) rotate(${base.rotate}deg)`,
+  };
+};
 
 export type WindowKeyState = {
   /** 0 window, 1 keychain lock body (the dark sidebar plane morphing). */
@@ -557,7 +568,8 @@ export const Native: React.FC<{ from?: number }> = ({ from = T.native.from }) =>
   const lockRim = clamp((morph - 0.55) / 0.4);
   const keyState: WindowKeyState = { morph, readerOut, sidebarOn, token, shackleClose, shackleRise, glow, lockRim };
 
-  // platform row exits down as the lock takes over
+  // platform row rises in as the marks land, then exits down as the lock takes over
+  const platIn = at(f, N.platforms + PLATFORMS[0].offset, 30, ease.out);
   const platOut = at(f, N.keychain - 8, 24, ease.in);
   const showPlatforms = f >= N.platforms + PLATFORMS[0].offset && f < N.keychain + 18;
 
@@ -574,9 +586,13 @@ export const Native: React.FC<{ from?: number }> = ({ from = T.native.from }) =>
   const licW = useTextLayout('AGPL-3.0-only', licStyle);
   const underlineW = licW.ready ? Math.min(340, licW.width) : 260;
 
+  // slow camera drift across the window hold and platform marks, easing back to zero by T.native.to
+  const panStart = N.window + 28;
+  const pan = 28 * (at(f, panStart, N.keychain - panStart, ease.glide) - at(f, N.keychain, N.to - N.keychain, ease.glide));
+
   return (
     <Ground color={WORLD.ground}>
-      <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink }}>
+      <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink, transform: `translate3d(${pan.toFixed(2)}px, 0, 0)` }}>
         {/* act line */}
         <div style={{ position: 'absolute', left: 0, right: 0, top: LINE_TOP }}>
           <Words text="A real desktop app. Open source. Yours." start={local(N.line)} arrive="slide" dur={22} gap={0} style={LINE_STYLE} />
@@ -599,14 +615,26 @@ export const Native: React.FC<{ from?: number }> = ({ from = T.native.from }) =>
               justifyContent: 'center',
               alignItems: 'center',
               gap: 76,
-              transform: `translateY(${mix(platOut, 0, 330)}px) scale(${mix(platOut, 1, 0.94)})`,
+              transform: `translateY(${mix(platOut, 0, 330) + mix(platIn, 200, 0)}px) scale(${mix(platOut, 1, 0.94) * mix(platIn, 0.94, 1)})`,
               transformOrigin: '960px 916px',
             }}
           >
             {PLATFORMS.map((p) => {
-              if (f < N.platforms + p.offset) return null;
+              const start = N.platforms + p.offset;
+              if (f < start) return null;
+              const pIn = at(f, start, 26, ease.out);
               return (
-                <div key={p.mark} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div
+                  key={p.mark}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    opacity: clamp(pIn * 2.2),
+                    transform: `translateY(${mix(pIn, 64, 0)}px) scale(${mix(pIn, 0.82, 1)})`,
+                    transformOrigin: '50% 50%',
+                  }}
+                >
                   <Brand name={p.mark} size={64} />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.012em', lineHeight: 1.15, color: WORLD.ink, whiteSpace: 'nowrap' }}>{p.name}</span>

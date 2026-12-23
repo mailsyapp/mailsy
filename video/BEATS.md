@@ -4,8 +4,8 @@
 
 1. **Who:** you, clearing a Monday-morning Gmail inbox before a launch.
 2. **Want and cost:** you want the launch mail handled and the inbox to mean something; today it is one long pile of rows under stray browser chrome, and every action costs a tab and a mouse trip.
-3. **Turn (0:04–0:10, f240–600):** Mailsy wipes its dark sidebar in and sorts the pile into Open / Waiting / Snoozed / Settled; `e` settles "Deploy window" and `s` `2` snoozes it to Tue 9:00 AM while both counts move.
-4. **Steps (0:10–0:28):** the same inbox is driven entirely from the keyboard — focus, open, reply, send, undo, trash, restore, mark unread, shortcut sheet — then a new reply is composed for Ada with autocomplete, an attachment, a self-saving draft and an undoable send; 0:28–0:40 proves why it is fast (0 requests per folder flip, a flat 200 units/sec Gmail rate, duplicate calls collapsed to one) and where it lives (a real desktop window on macOS, Windows and Linux, keychain lock, AGPL-3.0).
+3. **Turn (0:04–0:10, f240–600):** Mailsy wipes its dark sidebar in and sorts the pile into Open / Waiting / Snoozed / Settled; `e` settles "Deploy window" and `s` `2` snoozes it to Fri 8:00 AM while both counts move.
+4. **Steps (0:10–0:28):** the same inbox is driven entirely from the keyboard — focus, open, reply, send, undo, trash, restore, mark unread, shortcut sheet — then a new reply is composed for Ada with autocomplete, an attachment, a self-saving draft and an undoable send; 0:28–0:40 proves why it is fast (`listCache.ts` serves folder flips from a 60 s cache at 0 requests, `resilience.ts` holds a flat 200 units/sec Gmail rate, and `threadCache.ts` collapses duplicate `threads.get` calls within 5 s into one 20-unit request) and where it lives (a real desktop window on macOS, Windows and Linux, keychain lock, AGPL-3.0).
 5. **Payoff (0:40–0:45):** the window returns as the hero under the claim "Fast, beautiful, keyboard-first email.", and the lockup grows out of it: Mailsy icon, wordmark, download line. The opening pile returns sorted and owned.
 
 **One-sentence test:** You start with a full, unsorted Gmail inbox, until Mailsy's dark sidebar wipes in and sorts every row into Open, Waiting, Snoozed and Settled, then you run the whole inbox from the keyboard — settle, snooze, open, reply, send, undo, trash, restore, compose — with Gmail asked once, so the same inbox becomes a calm native desktop app you own.
@@ -18,7 +18,7 @@ Concept: one artefact, many verbs, because the film runs on one inbox and one "D
 
 - **signature:** the dark sidebar plane. It wipes in from the left at f72, holds the left edge of every inbox frame, becomes the desktop window's dark body in Native (f2004), and the window grows into the lockup (f2550). Each return is a different move: wipe, hold, window body, lockup.
 - **opening:** hero and the cost — full inbox already moving at frame 0; stray browser chrome slides out (f24); dark sidebar wipes in (f72); rows regroup under Open / Waiting / Snoozed / Settled while counts tick (f120); poster hold f150–240.
-- **text arrivals:** masked rise (`Words arrive="rise"`) for the cold-open and states lines; cut-on / slide for the keyboard, compose, graphics and native lines; the claim arrives on a push (`scale`/rise once). No line arrival used more than twice. Every line is one centred Inter line on the ground (50–78 px, weight 450–550), never on a plate.
+- **text arrivals:** masked rise (`Words arrive="rise"`) for the cold-open, states and compose lines; slide for the keyboard and native lines (including the keychain caption and license); cut for the graphics line and the close claim/lockup; the claim lands on a cut inside a push (scale 1.06→1). Every line is one centred Inter line on the ground (50–78 px, weight 450–550), never on a plate.
 - **type treatment:** sentence case, Inter 450–600, 7:1 ink `#1a1a1a` on `#f2f3ef`; accent `#1a73e8` only for links, focus rings and the selected autocomplete row. Keycaps are real UI chips that travel to the control the key causes; no HUD strip.
 - **joins:** carry the row (ColdOpen → States, f240); carry the list and sidebar plane (States → Keyboard, f600); the shortcut sheet's Compose row opens the composer (cause and effect, `WindowOpen`, f1260); the sent composer card becomes the first folder tile (match on shape / `MorphBox`, f1680); the collapsed Gmail call card becomes the desktop window (`GrowIris` / `MorphBox`, f1980); the window is carried into the claim (f2400, hard cut on the beat with the window in the same place); the window grows into the lockup (f2550, cause and effect, carry the subject).
 - **spectacle:** the shortcut sheet (`?`) unfolding over the whole app, f1158–1260 (1.7 s), `panels`: every shortcut group on one screen, camera pulls back to the full app, smallest label ≥ 28 px.
@@ -45,7 +45,7 @@ Source: `src/renderer/src/assets/main.css` + dark monochrome sidebar restyle (co
 
 ## Poster frame
 
-**Frame 180 (3.0 s), `T.poster.at`** — the settled cold-open inbox, built for real in `src/films/main/Poster.tsx` and registered as composition `poster` (90 f = 1.5 s). Dark monochrome sidebar with Open 12 / Waiting 3 / Snoozed 2 / Settled 8 and the demo cast; white reader card on "Deploy window" (Alan Turing) with inline link and Reply focus ring in `#1a73e8`; line "Your inbox, sorted by what it means." on the ground above the window. Held f150–240 (1.5 s) in the cold open; live idle (slow push + drift, breathing unread dot).
+**Frame 180 (3.0 s), `T.poster.at`** — the settled cold-open inbox, built for real in `src/films/main/Poster.tsx` and registered as composition `poster` (90 f = 1.5 s). Dark monochrome sidebar with Open 12 / Waiting 3 / Snoozed 2 / Settled 8 and the demo cast; white reader card on "Deploy window" (Alan Turing) with inline link and Reply focus ring in `#1a73e8`; line "Your inbox, sorted by what it means." on the ground above the window. Held f150–240 (1.5 s) in the cold open; live idle (slow push + drift).
 
 ## Timeline (60 fps, global frames; single source `T` in `src/films/main/timeline.ts`)
 
@@ -58,9 +58,9 @@ Source: `src/renderer/src/assets/main.css` + dark monochrome sidebar restyle (co
 | 150–240 | 0:02.5–0:04 | ColdOpen | `full-ui` | Poster hold: sorted inbox + reading pane; **poster frame 180** | live idle only (push, drift, dot breath) | carry "Deploy window" row into States | music bed carries |
 | 240–282 | 0:04–0:04.7 | States | `macro` | "Deploy window" row selected in Open (12 / 3 / 2 / 8); line arrives; `e` keycap travels to the row | keycap travel, row lift, counts breathe | key lands on row | line "Open. Waiting. Snoozed. Settled." (f252) |
 | 282–354 | 0:04.7–0:05.9 | States | `full-ui` | `e` settles it: row arcs Open → Settled, Open 12→11 and Settled 8→9, row lands in Settled | row arc (macro→full), both counts move, land tail | row is selected in Settled | quiet key tick, row land |
-| 354–414 | 0:05.9–0:06.9 | States | `split` | `s` opens the numbered snooze picker (1–4); `2` picks Tue 9:00 AM | picker unfolds, keycap `s`/`2` travel, selection highlight | picker closes into row | line held; soft tick |
-| 414–462 | 0:06.9–0:07.7 | States | `full-ui` | Row lands in Snoozed with "Tue 9:00 AM"; Settled 9→8, Snoozed 2→3 | row lands, counts move, timestamp arrives | macro on Snoozed row | soft land |
-| 462–600 | 0:07.7–0:10 | States | `macro` | Snoozed row "Tue 9:00 AM" held, line read, idle | slow push, row breath | carry list into Keyboard | line held to read; breath gap |
+| 354–414 | 0:05.9–0:06.9 | States | `split` | `s` opens the numbered snooze picker (1–4); `2` picks Fri 8:00 AM | picker unfolds, keycap `s`/`2` travel, selection highlight | picker closes into row | line held; soft tick |
+| 414–462 | 0:06.9–0:07.7 | States | `full-ui` | Row lands in Snoozed with "Fri 8:00 AM"; Settled 9→8, Snoozed 2→3 | row lands, counts move, timestamp arrives | macro on Snoozed row | soft land |
+| 462–600 | 0:07.7–0:10 | States | `macro` | Snoozed row "Fri 8:00 AM" held, line read, idle | slow push, row breath | carry list into Keyboard | line held to read; breath gap |
 | 600–642 | 0:10–0:10.7 | Keyboard | `full-ui` | Inbox with next Open thread (Launch checklist / Ada) focused; line arrives | focus ring, list idle | j moves focus | line "Every action is a key." (f612) |
 | 642–718 | 0:10.7–0:12 | Keyboard | `macro` | `j j k` move focus across Open rows | focus ring travels row to row, keycaps ride with it | Enter opens | three dry key ticks (f642/664/686) |
 | 718–762 | 0:12–0:12.7 | Keyboard | `full-ui` | Enter opens the thread; row expands into the reading pane (`RowExpand`) | row→reader morph, avatar/subject travel | r puts cursor in body | Enter tick, panel swell |
@@ -79,10 +79,10 @@ Source: `src/renderer/src/assets/main.css` + dark monochrome sidebar restyle (co
 | 1476–1506 | 0:24.6–0:25.1 | Compose | `full-ui` | Attachment chip + filled fields; "Draft saved" begins | chip settles, badge grows in | output-big badge | soft badge pop |
 | 1506–1584 | 0:25.1–0:26.4 | Compose | `output-big` | "Draft saved" cut big in the composer's clean space and settles into its badge; body text present | big type settles into badge, caret idles | ⌘↵ sends | line held; no chime on send |
 | 1584–1680 | 0:26.4–0:28 | Compose | `full-ui` | `⌘↵` sends; Undo toast catches it; focus ring returns to the list (f1614) | composer leaves (`SendLaunch`), toast counts, focus ring lands on list | composer card → first folder tile | dry press, soft land |
-| 1680–1758 | 0:28–0:29.3 | Graphics | `panels` | Folder tiles flip in sequence (Inbox, Sent, Labels, Archive…), each tagged "0 requests"; line arrives | tiles flip, tags pop, camera glide | tags gather | line "Folders flip instantly. Gmail is asked once." (f1692) |
+| 1680–1758 | 0:28–0:29.3 | Graphics | `panels` | Folder tiles flip in sequence (Inbox, Sent, Labels, All Mail), each tagged "0 requests" and "60 s cache" (`listCache.ts`); line arrives | tiles flip, tags pop, camera glide | tags gather | line "Folders flip instantly. Gmail is asked once." (f1692) |
 | 1758–1800 | 0:29.3–0:30 | Graphics | `quantity` | All flipped tiles read "0 requests" together; one camera pull-back | tags stack, pull-back | gauge | soft tag ticks |
-| 1800–1884 | 0:30–0:31.4 | Graphics | `macro` | 200 units/sec gauge holds flat; readout 200 units/sec | flat trace draws, value rolls in whole digits and holds flat, no overshoot | three calls arrive | flat tone, no rise |
-| 1884–1980 | 0:31.4–0:33 | Graphics | `stack` | Three duplicate Gmail calls (threads.list ×3) collapse into one card | three cards stack, two collapse into the middle, one card lands | card becomes desktop window | three soft ticks, one land |
+| 1800–1884 | 0:30–0:31.4 | Graphics | `macro` | 200 units/sec gauge (`resilience.ts` shared token bucket) holds flat; readout 200 units/sec | flat trace draws, value rolls in whole digits and holds flat, no overshoot | three calls arrive | flat tone, no rise |
+| 1884–1980 | 0:31.4–0:33 | Graphics | `stack` | Three duplicate `threads.get` calls (20 units each) collapse into one card (`threadCache.ts`, 5 s dedupe, 1 request) | three cards stack, two collapse into the middle, one card lands | card becomes desktop window | three soft ticks, one land |
 | 1980–2088 | 0:33–0:34.8 | Native | `object` | Mailsy window sits on a designed desktop (ground returns); line arrives | window settles on surface, soft shadow, slow drift | platform marks arrive | line "A real desktop app. Open source. Yours." (f1992) |
 | 2088–2202 | 0:34.8–0:36.7 | Native | `panels` | macOS / Windows / Linux marks land round the window | three real marks arrive in turn, window holds | keychain lock | soft mark lands |
 | 2202–2298 | 0:36.7–0:38.3 | Native | `macro` | Keychain lock closes on the refresh token ("encrypted with your OS keychain") | lock shackle closes, token seats, soft accent light | license | lock click (dry) |
@@ -97,7 +97,7 @@ Source: `src/renderer/src/assets/main.css` + dark monochrome sidebar restyle (co
 | 72 | Loose inbox rows | Dark sidebar plane | The inbox under the wiping sidebar | Carry the subject / wipe | no |
 | 120 | Rows under dark sidebar | Four triage sections | Rows + counts | Cause and effect | no |
 | 240 | "Deploy window" row in Open (poster) | Same row, closer (macro) | The row and dark sidebar (≥ 1/6 frame) | Carry the subject | no |
-| 600 | Snoozed row "Tue 9:00 AM" | Focused Open list | The inbox list + sidebar plane | Carry the subject | no |
+| 600 | Snoozed row "Fri 8:00 AM" | Focused Open list | The inbox list + sidebar plane | Carry the subject | no |
 | 1260 | Shortcut sheet, Compose row | Composer opened from it | Compose row → composer | Cause and effect (`WindowOpen`) | no |
 | 1680 | Sent composer card | First folder tile | Composer card → tile | Match on shape (`MorphBox`) | no |
 | 1980 | One collapsed Gmail call card | Desktop window | The card → window | Cause and effect (`GrowIris` / `MorphBox`) | no |
@@ -132,8 +132,19 @@ Every change of ground (none planned; one world `#f2f3ef` + product surfaces) ha
 
 ## Motion pass (act + render threads)
 
-_To fill after the acts are built: `frame | move | what is not smooth | the change | re-checked on`._
+| frame | move | what is not smooth | the change | re-checked on |
+|---|---|---|---|---|
+| 150 | ColdOpen → poster hold | 79.7 % one-frame pop: the shared 1082×806 ColdOpen window switched to Poster's 1612×806 layout | rebuilt Poster from the same shared 900×670 UI and geometry as ColdOpen's settled state | out/final-strip-150.jpg |
+| 2032–2160 | Native window hold + platform marks | 3.0 s near-still run at 33.5–36.0 s; marks appeared on one frame | slow whole-scene camera drift (28 px out and back by `T.native.to`) and staggered platform row/mark entrances | out/final-strip-33.jpg |
+| 2272–2550 | Native license → Close claim hold | 3.5 s near-still run at 38.5–42.0 s | base window idle from `T.native.window` plus a layered slow push (~1.6 %/s) from the window's return at 2272, shared across the 2400 cut | out/final-strip-38.jpg |
+| 462–600 | States Snoozed-row macro hold | full-res check crowded (28 % vs 27 % gate); first pull-back clipped the reader card's right edge | pulled `CAM_MACRO1` to `s: 2.0, x: 160, y: 300` so the card fits and detail drops below 35 % | out/final-strip-8.jpg |
 
 ## Polish passes (act + render threads)
 
-_To fill after the first cut: `frame | what is wrong | the fix | re-checked on`._
+| frame | what is wrong | the fix | re-checked on |
+|---|---|---|---|
+| 150 | one-frame pop at the ColdOpen → Poster handoff | Poster rebuilt from the shared 900×670 UI and geometry | out/final-strip-150.jpg |
+| 2032–2160 | 3.0 s sparse stretch through the Native window hold/platform marks; marks popped on one frame | camera drift + staggered mark/row entrances | out/final-strip-33.jpg |
+| 2272–2550 | 3.5 s sparse stretch across the Native license and Close claim holds | layered window push from 2272, continuous across 2400 | out/final-strip-38.jpg |
+| 462–600 | full-res crowd gate over 27 %; reader card edge clipped in first framing | `CAM_MACRO1` pulled to s 2.0, x 160, y 300 | out/final-strip-8.jpg |
+| 1980 | Graphics → Native join ended at 20 f before the window settled (~2032) | raised `JOINS` graphics.to length 20 → 52 | out/joins-final/main-final-join-1980.png |

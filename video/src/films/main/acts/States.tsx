@@ -46,7 +46,7 @@ type Cam = { s: number; x: number; y: number; scroll: number };
 const CAM_MACRO0: Cam = { s: 2.35, x: 222.6, y: 170, scroll: 0 };
 const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178, scroll: 0 };
 const CAM_SPLIT: Cam = { s: 2.0, x: 110, y: 170, scroll: 150 };
-const CAM_MACRO1: Cam = { s: 2.45, x: 240, y: 170, scroll: 342 };
+const CAM_MACRO1: Cam = { s: 2.0, x: 160, y: 300, scroll: 342 };
 
 const mixCam = (a: Cam, b: Cam, p: number): Cam => ({
   s: logMix(p, a.s, b.s),
