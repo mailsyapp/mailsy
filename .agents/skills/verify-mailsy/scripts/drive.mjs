@@ -3260,7 +3260,7 @@ try {
       .getByRole('heading', { name: 'New email', exact: true })
       .waitFor({ state: 'detached', timeout: 10000 })
 
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
@@ -3289,11 +3289,11 @@ try {
       'draft autocomplete autosaves the multi-recipient To line',
       'draft autosave missing recipients'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await content
       .getByRole('heading', { name: 'Draft', exact: true })
       .waitFor({ state: 'detached', timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
@@ -3303,7 +3303,7 @@ try {
       'draft recipient autocomplete survives close and reopen'
     )
 
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist', { exact: true }).first().click()
     await content.getByRole('button', { name: 'reply', exact: true }).click()
