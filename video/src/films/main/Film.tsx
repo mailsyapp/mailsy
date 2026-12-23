@@ -58,8 +58,6 @@ export const Film: React.FC = () => (
       volume={0.55}
       fadeIn={12}
       fadeOut={90}
-      breaths={[T.compose.from, T.claim.line]}
-      breathLen={15}
     />
     <Cues cues={CUES} />
   </AbsoluteFill>
