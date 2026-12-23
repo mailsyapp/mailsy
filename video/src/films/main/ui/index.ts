@@ -8,6 +8,8 @@ export * from './FolderDrawer';
 export * from './Sidebar';
 export * from './ReaderThreadCard';
 export * from './SnoozePicker';
+export * from './ReplyComposer';
+export * from './ShortcutsSheet';
 export * from './AppWindow';
 export * from './mailbox';
 export * from './ComposeEditor';
