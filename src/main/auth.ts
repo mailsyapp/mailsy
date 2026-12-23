@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type { OAuthCredentials, OAuthCredentialsStatus } from '../shared/types'
+import { startQuotaLog } from './quotaLog'
+import { withQuotaRetry } from './mail/resilience'
 const CLIENT_ID = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID as string
 const CLIENT_SECRET = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET as string
 const SCOPES = [
@@ -85,6 +87,7 @@ export function signIn(): Promise<void> {
             const { tokens } = await client.getToken({ code, codeVerifier })
             if (!tokens.refresh_token) throw new Error('Google sent no refresh token')
             saveRefreshToken(tokens.refresh_token)
+            startQuotaLog()
             res.end('Signed in! You can close this tab and go back to the app.')
             resolve()
           } catch (err) {
@@ -159,7 +162,11 @@ export function getAccountEmail(): Promise<string> {
     accountEmailPromise = (async () => {
       try {
         const gmail = getGmailClient()
-        const profile = await gmail.users.getProfile({ userId: 'me' })
+        const profile = await withQuotaRetry(
+          () => gmail.users.getProfile({ userId: 'me' }),
+          undefined,
+          { method: 'users.getProfile', cost: 1, site: 'getAccountEmail' }
+        )
         const email = profile.data.emailAddress
         if (!email) throw new Error('Could not determine the signed-in Gmail address')
         return email

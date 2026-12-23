@@ -74,13 +74,18 @@ export async function sendEmail(request: SendEmailRequest): Promise<void> {
     const gmail = getGmailClient()
     const from = await getAccountEmail()
     const raw = await buildRawMessage(from, request)
-    await gmail.users.messages.send({
-      userId: 'me',
-      requestBody: {
-        raw,
-        ...(request.threadId ? { threadId: request.threadId } : {})
-      }
-    })
+    await withQuotaRetry(
+      () =>
+        gmail.users.messages.send({
+          userId: 'me',
+          requestBody: {
+            raw,
+            ...(request.threadId ? { threadId: request.threadId } : {})
+          }
+        }),
+      getMailSession(),
+      { method: 'messages.send', cost: 100, site: 'sendEmail' }
+    )
   } catch (e) {
     rethrowDeadGrant(e)
     throw e
@@ -98,15 +103,19 @@ export async function sendDraft(request: SendDraftRequest): Promise<void> {
     const from = await getAccountEmail()
     const raw = await buildRawMessage(from, request)
     const { draftId, expectedMessageId, threadId } = request
-    await withQuotaRetry(async () => {
-      if (!(await isCurrentDraftVersion(gmail, draftId, expectedMessageId, session))) {
-        throw draftConflict()
-      }
-      return gmail.users.drafts.send({
-        userId: 'me',
-        requestBody: { id: draftId, message: { raw, ...(threadId ? { threadId } : {}) } }
-      })
-    }, session)
+    await withQuotaRetry(
+      async () => {
+        if (!(await isCurrentDraftVersion(gmail, draftId, expectedMessageId, session))) {
+          throw draftConflict()
+        }
+        return gmail.users.drafts.send({
+          userId: 'me',
+          requestBody: { id: draftId, message: { raw, ...(threadId ? { threadId } : {}) } }
+        })
+      },
+      session,
+      { method: 'drafts.send', cost: 100, site: 'sendDraft' }
+    )
   } catch (e) {
     rethrowDeadGrant(e)
     throw e
@@ -127,7 +136,11 @@ async function isCurrentDraftVersion(
   session: symbol
 ): Promise<boolean> {
   if (expectedMessageId === undefined) return true
-  const current = await gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'minimal' })
+  const current = await withQuotaRetry(
+    () => gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'minimal' }),
+    session,
+    { method: 'drafts.get', cost: 20, site: 'draftVersion' }
+  )
   if (getMailSession() !== session) throw new Error('Mail account changed')
   return current.data.message?.id === expectedMessageId
 }
@@ -177,30 +190,34 @@ export async function saveDraft(request: SaveDraftRequest): Promise<SaveDraftRes
     const raw = await buildRawMessage(from, fields)
     const { draftId, expectedMessageId, threadId, copyOnConflict } = request
     const requestBody = { message: { raw, ...(threadId ? { threadId } : {}) } }
-    const saved = await withQuotaRetry(async () => {
-      if (draftId) {
-        try {
-          if (await isCurrentDraftVersion(gmail, draftId, expectedMessageId, session)) {
-            return await gmail.users.drafts.update({ userId: 'me', id: draftId, requestBody })
+    const saved = await withQuotaRetry(
+      async () => {
+        if (draftId) {
+          try {
+            if (await isCurrentDraftVersion(gmail, draftId, expectedMessageId, session)) {
+              return await gmail.users.drafts.update({ userId: 'me', id: draftId, requestBody })
+            }
+            if (copyOnConflict !== true) throw draftConflict()
+          } catch (e) {
+            if (copyOnConflict !== true || !isNotFoundError(e)) throw e
           }
-          if (copyOnConflict !== true) throw draftConflict()
-        } catch (e) {
-          if (copyOnConflict !== true || !isNotFoundError(e)) throw e
-        }
-        if (getMailSession() !== session) throw new Error('Mail account changed')
-        const discard = discardsFor(session).get(draftId)
-        if (discard) {
-          const discarded = await discard.then(
-            () => true,
-            () => false
-          )
-          if (discarded) throw new Error('Draft was discarded')
           if (getMailSession() !== session) throw new Error('Mail account changed')
+          const discard = discardsFor(session).get(draftId)
+          if (discard) {
+            const discarded = await discard.then(
+              () => true,
+              () => false
+            )
+            if (discarded) throw new Error('Draft was discarded')
+            if (getMailSession() !== session) throw new Error('Mail account changed')
+          }
+          return gmail.users.drafts.create({ userId: 'me', requestBody: { message: { raw } } })
         }
-        return gmail.users.drafts.create({ userId: 'me', requestBody: { message: { raw } } })
-      }
-      return gmail.users.drafts.create({ userId: 'me', requestBody })
-    }, session)
+        return gmail.users.drafts.create({ userId: 'me', requestBody })
+      },
+      session,
+      { method: 'drafts.save', cost: 20, site: 'saveDraft' }
+    )
     if (!saved.data.id || !saved.data.message?.id)
       throw new Error('Gmail returned no draft version')
     const committedId = saved.data.id
@@ -212,7 +229,8 @@ export async function saveDraft(request: SaveDraftRequest): Promise<SaveDraftRes
             id: committedId,
             format: 'full'
           }),
-        session
+        session,
+        { method: 'drafts.get', cost: 20, site: 'saveDraft:readback' }
       )
       if (!readback.data.message?.id || !readback.data.message.payload)
         throw new Error('Gmail returned no saved message')
@@ -253,7 +271,8 @@ export async function discardDraft(draftId: string): Promise<void> {
   const gmail = getGmailClient()
   const discard = withQuotaRetry(
     () => gmail.users.drafts.delete({ userId: 'me', id: draftId }),
-    session
+    session,
+    { method: 'drafts.delete', cost: 10, site: 'discardDraft' }
   ).then(
     () => undefined,
     (e: unknown) => {
@@ -269,8 +288,10 @@ export async function draftExists(draftId: string): Promise<boolean> {
   if (typeof draftId !== 'string' || !draftId.trim()) throw new Error('Draft ID is required')
   const gmail = getGmailClient()
   try {
-    await withQuotaRetry(() =>
-      gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'minimal' })
+    await withQuotaRetry(
+      () => gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'minimal' }),
+      undefined,
+      { method: 'drafts.get', cost: 20, site: 'draftExists' }
     )
     return true
   } catch (e) {

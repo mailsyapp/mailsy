@@ -64,7 +64,7 @@ const TIMER_MESSAGE =
   'Imperative timers are banned outside src/renderer/src/hooks. A timer that waits for React to render or the DOM to settle is hiding a state problem: move the work to the event handler or derive it from state. For real delays use useTimers, useInterval, useSettledValue (debounce), or useAfterCurrentTask (macrotask boundary); they cancel on unmount.'
 
 export default defineConfig(
-  { ignores: ['**/node_modules', '**/dist', '**/out', '.agents/**'] },
+  { ignores: ['**/node_modules', '**/dist', '**/out', '.agents/**', '.amp/**'] },
   tseslint.configs.recommended,
   eslintPluginReact.configs.flat.recommended,
   eslintPluginReact.configs.flat['jsx-runtime'],

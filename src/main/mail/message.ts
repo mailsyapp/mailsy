@@ -104,6 +104,7 @@ export function threadToSummary(
   const messages = thread.messages ?? []
   const first = messages[0] ?? {}
   const last = messages[messages.length - 1] ?? {}
+  const lastDelivered = messages.findLast((message) => !message.labelIds?.includes('DRAFT'))
   const headersOf = (m: gmail_v1.Schema$Message): gmail_v1.Schema$MessagePartHeader[] =>
     m.payload?.headers ?? []
 
@@ -128,6 +129,8 @@ export function threadToSummary(
     unreadCount: messages.filter((m) => (m.labelIds ?? []).includes('UNREAD')).length,
     starred: messages.some((m) => (m.labelIds ?? []).includes('STARRED')),
     hasDraft: messages.some((m) => (m.labelIds ?? []).includes('DRAFT')),
+    inInbox: messages.some((m) => m.labelIds?.includes('INBOX')),
+    lastMessageSent: lastDelivered?.labelIds?.includes('SENT') ?? false,
     ...(snoozeLabelId && messages.some((m) => (m.labelIds ?? []).includes(snoozeLabelId))
       ? { snoozedByMailsy: true }
       : {})

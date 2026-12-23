@@ -2,14 +2,13 @@ body {
   font-family: system-ui, sans-serif;
   margin: 0;
   color: #1a1a1a;
-  padding: 24px;
   background: #fff;
 }
 
 .app {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 48px);
+  height: 100dvh;
 }
 
 .app h1 {
@@ -20,6 +19,13 @@ body {
   display: flex;
   gap: 8px;
   margin-bottom: 16px;
+}
+
+/* The sidebar owns Compose, Refresh and Sign out; the strip above the
+   layout is only for the signed-out call to action, transient status,
+   and outgoing-send notices, so it leaves no empty band when idle. */
+.actions:empty {
+  display: none;
 }
 
 button {
@@ -54,8 +60,8 @@ button {
 }
 
 .emails li {
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
+  padding: 0;
+  border-bottom: 0;
 }
 
 /* Unread rows read as bold text, the same weight signal Gmail gives
@@ -130,424 +136,144 @@ button {
 }
 
 .email-sidebar {
-  border: 2px solid black;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 0 10px;
+  border-right: 1px solid var(--sidebar-line);
+  background: var(--sidebar-bg);
+  color: var(--sidebar-ink);
 }
 
 .email-content {
-  border: 2px solid black;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
 }
 
-.search-bar {
-  position: sticky;
-  top: 0;
-  padding: 10px 0;
-  background: #fff;
-}
-
-.search-bar input {
-  display: block;
-  width: 100%;
-  padding: 10px 12px;
-  font: inherit;
-  border-radius: 8px;
-  border: 1px solid #ccc;
-  background: #fff;
-  outline: none;
-}
-
-.search-bar input:focus {
-  border-color: #000;
-  box-shadow: 0 0 0 2px #000;
-}
-
-.mail-layout {
+.reader-empty {
   display: grid;
+  justify-items: center;
+  align-content: center;
   flex: 1;
-  /* The track stays 56px even while the rail is expanded: the expanded
-     rail is an overlay in that column (it draws wider into the list
-     column, see .folder-rail.expanded below), so pushing the mail ever
-     wider or resetting the list on every open/close never happens. */
-  grid-template-columns: 56px minmax(220px, 32%) minmax(0, 1fr);
-  gap: 12px;
-  min-height: 0;
+  color: var(--sidebar-muted);
+  text-align: center;
 }
 
-.folder-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 0;
-  border: 2px solid black;
-  /* Collapsed, the rail fills exactly the 56px track the grid reserves
-     (border included). */
-  box-sizing: border-box;
-  width: 56px;
+.reader-empty > svg {
+  box-sizing: content-box;
+  padding: 12px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 12px;
+  background: var(--sidebar-bg);
 }
 
-.folder-rail-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-}
-
-.folder-rail-button:hover {
-  background: #f0f0f0;
-}
-
-.folder-rail-button.active {
-  background: #000;
-  color: #fff;
-}
-
-/* Expanded rail: an overlay drawer — the same box the collapsed rail
-   occupies, drawn wider into the list column. Its grid track stays 56px,
-   so the mail never reflows: opening the drawer covers the list's left
-   edge instead of pushing it. Expanding above the list is why the drawer
-   carries its own background and stacking. contain: size keeps the
-   drawer's own content (the labels section it adds) from inflating the
-   auto row that also sizes the mail column — without it, opening the
-   drawer taller than the layout stretches the whole row. */
-.folder-rail.expanded {
-  width: 220px;
-  z-index: 3;
-  background: #fff;
-  align-items: stretch;
-  contain: size;
-  overflow-y: auto;
-}
-
-/* The drawer's children are flex items in a sized, scrollable column: at
-   default flex-shrink they squeeze to fit (a 40px row can end up 31px),
-   which is exactly the icon drift this section forbids. Content taller
-   than the rail scrolls instead. */
-.folder-rail.expanded > * {
-  flex-shrink: 0;
-}
-
-/* The highlight pill keeps the collapsed drawing, not a full-bleed bar:
-   the rows inset 6px each side, the exact air the 40px square sits in
-   inside the 56px column, so active black, hover grey and the rows all
-   end where the collapsed pill's edges are. The inset also starts the
-   row box at the collapsed button's exact x, which is what lets the
-   pinned icon and the pill line up. */
-.folder-rail.expanded .folder-rail-button {
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  /* 40px: the collapsed square's height, so each icon stays vertically
-     centered exactly where it sat before the drawer opened. */
-  height: 40px;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 4px;
-}
-
-/* The collapse control stays the icon-only pill it renders collapsed:
-   a full-width pill behind one icon would be a third highlight shape.
-   It keeps the rule's 6px inset so its box starts where the collapsed
-   toggle sits (x=32), and centers the glyph exactly as the square did. */
-.folder-rail.expanded .rail-toggle {
-  width: 40px;
-  justify-content: center;
-  padding: 0;
-}
-
-/* Each icon keeps its exact collapsed centered slot while the drawer is
-   open: the insets above restart the row at the collapsed button's x, so
-   the row's 1px border, 4px padding and this margin put a 22px glyph
-   back at its collapsed spot (measured against live rects). Text
-   reveals to its right instead of re-anchoring anything. The Plus icon
-   is 18px wide and centered in a 32px collapsed control, so the New
-   label row carries its own offset. */
-.folder-rail.expanded .folder-rail-button > svg {
-  margin-left: 4px;
-}
-
-/* The toggle is centered again (it kept the square's geometry), so this
-   offset is folder-row-only: leaving it on the toggle would add the 4px
-   to an already centered glyph. */
-.folder-rail.expanded .rail-toggle > svg {
-  margin-left: 0;
-}
-
-.folder-rail.expanded .user-label-create > svg {
-  margin-left: 7px;
-}
-
-.folder-rail-button-text {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-rail-heading {
-  margin: 8px 10px 0;
-  font-size: 11px;
+.reader-empty h2 {
+  margin: 13px 0 4px;
+  color: var(--sidebar-ink);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.folder-rail.expanded .user-label-chips {
-  width: 100%;
-  align-items: stretch;
+.reader-empty p {
+  margin: 0;
+  font-size: 13px;
 }
 
-.folder-rail.expanded .user-label-chip {
-  /* Same 6px inset as the folder rows: the chip row and the folder
-     highlight pill draw from one shared shape, so the labels surface
-     reads as the same object the collapsed rail shows. */
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  height: 40px;
-}
-
-/* Expanded rows go Gmail-style: no color plate. A small tab in the
-   label's color sits in the icon column, the name reads in the text
-   column, and the thread count sits at the row's right edge. The 1px
-   border and the plate background just fall away (the collapsed chip
-   keeps its full-color square). */
-.folder-rail.expanded .user-label-chip-open {
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 0;
-  border-color: transparent;
+.search-bar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 8px;
   background: transparent;
-  color: inherit;
 }
 
-/* The count pins to the row's right edge; the name always sits right
-   after the tab, with or without a count (space-between would fling a
-   name to the edge on countless labels). */
-.folder-rail.expanded .user-label-chip-count {
-  margin-left: auto;
+.search-bar:focus-within {
+  background: var(--sidebar-hover);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
 }
 
-/* The tab: 12x14 with a notch at the bottom, like a folded label end.
-   Centered in the 22px icon column (its box starts 13px into the row),
-   so the tab's middle sits on the same vertical as the folder icons. */
-.user-label-chip-dot {
+.search-bar-icon {
   flex: none;
-  width: 12px;
-  height: 14px;
-  margin-left: 13px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+  color: var(--sidebar-muted);
 }
 
-.user-label-chip-name {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.search-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  caret-color: var(--sidebar-ink);
 }
 
-/* The active label reads bold, not painted: rows have no plate here,
-   and the collapsed square's outline has no open-drawer counterpart. */
-.folder-rail.expanded .user-label-chip.active .user-label-chip-name {
-  font-weight: 700;
+.search-bar input::placeholder {
+  color: var(--sidebar-muted);
 }
 
-.user-label-chip-count {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.search-bar input::-webkit-search-cancel-button {
+  display: none;
 }
 
-.folder-rail.expanded .user-label-create {
-  width: calc(100% - 12px);
-  margin-inline: 6px;
-  height: 40px;
-  justify-content: flex-start;
-  gap: 10px;
-  padding: 0 10px 0 4px;
-}
-
-.user-label-create-text {
-  font-size: 13px;
-}
-
-/* Rail tooltips, native titles replaced: Electron's title tooltips lag a
-   second and vary with the OS, while these match the app's type. The tip
-   lives on data-tip (the same text the element's aria-label announces),
-   so hover and focus-visible alike reveal it: keyboard users get the
-   hint too, at identical strength.
-   Timing is the native-tooltip standard, carried partly by CSS and
-   partly by FolderRail's hover handling: show waits for the pointer to
-   dwell TOOLTIP_DWELL_MS on an affordance, then the .tips-active class
-   ends the wait for the whole rail — moving down the rail shows each
-   neighbor's tip instantly, one tooltip gliding instead of a fresh 0.5s
-   stall per icon. Leaving the rail revokes the class, so a fresh visit
-   pays the wait again. Hide is always instant, so a skim never leaves a
-   parade of labels mid-fade. */
-.folder-rail [data-tip] {
-  position: relative;
-}
-
-.folder-rail [data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: calc(100% + 10px);
-  top: 50%;
-  translate: 0 -50%;
-  z-index: 10;
-  padding: 5px 9px;
+.search-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
   border-radius: 6px;
-  background: #1a1a1a;
-  color: #fff;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s ease,
-    visibility 0.12s ease;
+  background: transparent;
+  color: var(--sidebar-muted);
 }
 
-.folder-rail [data-tip]:hover::after,
-.folder-rail [data-tip]:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0.5s;
+.search-clear:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
 }
 
-.folder-rail.tips-active [data-tip]:hover::after,
-.folder-rail.tips-active [data-tip]:focus-visible::after {
-  transition-delay: 0s;
-}
-
-@media (max-width: 700px) {
-  /* The rail is a horizontal row here, so a tip to the right would sit
-     over the neighbor icon; below the row is where the eye already is. */
-  .folder-rail [data-tip]::after {
-    left: 50%;
-    top: calc(100% + 8px);
-    translate: -50% 0;
-  }
+.mail-layout {
+  --sidebar-bg: #f7f7f5;
+  --sidebar-surface: #fff;
+  --sidebar-ink: #242722;
+  --sidebar-ink-soft: #41463f;
+  --sidebar-muted: #666b63;
+  --sidebar-line: #e4e6e0;
+  --sidebar-line-strong: #c8ccc2;
+  --sidebar-hover: #eeefeb;
+  --sidebar-active: #e6e8e2;
+  display: grid;
+  flex: 1;
+  grid-template-columns: clamp(275px, 29vw, 360px) minmax(0, 1fr);
+  min-height: 0;
 }
 
 @media (max-width: 700px) {
   .mail-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(120px, 35%) minmax(0, 1fr);
+    grid-template-rows: minmax(148px, 42%) minmax(0, 1fr);
   }
 
-  /* Three grid children now: the rail becomes a compact horizontal row
-     instead of a 35%-height column block. */
-  .folder-rail {
-    /* The 56px collapsed width is the vertical column's; the row sizes
-       itself like it always did. */
-    width: auto;
-    flex-direction: row;
-    justify-content: center;
-    padding: 6px 0;
-  }
-
-  /* Expanded mode reverts to this row's icon spacing: rail width, row
-     stretching and the text spans are all collapsed-rail-only concepts
-     (the toggle stays 40px, the label section falls back from its named
-     rows to the icon-sized chips the regular layout shows — the thread
-     count span stays visible so an expanded narrow-window chip still
-     means something). contain: size is a vertical-layout rule: the
-     horizontal row must size itself by its content again. Every folder
-     row plus the labels surface is wider than a narrow window, so the
-     row starts flex-start at the left edge and scrolls horizontally —
-     centered content would clip off-screen at both ends alike. */
-  .folder-rail.expanded {
-    width: auto;
-    align-items: center;
-    justify-content: flex-start;
-    contain: none;
-    overflow-y: visible;
-    overflow-x: auto;
-  }
-
-  .folder-rail.expanded .rail-toggle {
-    /* Kept visible, not display-none: the state must stay round-trippable
-       if the user expands on desktop and narrows the window. In the row
-       layout it renders as the plain 40px icon button, and clicking it
-       flips back to the collapsed icon set. The one expanded rule that
-       must go is the vertical column's margin below the toggle. */
-    margin-bottom: 0;
-  }
-
-  .folder-rail.expanded .folder-rail-button {
-    width: 40px;
-    height: 40px;
-    justify-content: center;
-    padding: 0;
-    margin: 0;
-  }
-
-  /* The drawer's icon margins exist to pin icons in the vertical
-     column's collapsed slots; this row centers icons again, so the
-     margins go back to nothing or every glyph would sit off-center. */
-  .folder-rail.expanded .folder-rail-button > svg,
-  .folder-rail.expanded .user-label-create > svg {
-    margin-left: 0;
-  }
-
-  .folder-rail.expanded .user-label-chip-name,
-  .folder-rail.expanded .user-label-chip-dot {
-    display: none;
-  }
-
-  .folder-rail.expanded .user-label-chips {
-    width: auto;
-    align-items: center;
-  }
-
-  .folder-rail.expanded .user-label-chip {
-    width: 32px;
-    height: 32px;
-    margin: 0;
-  }
-
-  /* Back to the collapsed plate in the row: the dot-less square carries
-     the label's own color again (the desktop drawer's transparent row
-     background is a vertical-column rule). */
-  .folder-rail.expanded .user-label-chip-open {
-    justify-content: center;
-    padding: 0;
-    border-color: #000;
-    background: var(--chip-bg);
-    color: var(--chip-text);
-  }
-
-  /* The drawer's hover-revealed row control goes back to the pinned
-     corner badge here: touch has no hover to reveal it with, and the
-     32px chips are the collapsed surface's look again. */
-  .folder-rail.expanded .user-label-chip-remove {
-    top: -4px;
-    right: -4px;
-    translate: none;
-    width: 14px;
-    height: 14px;
-    opacity: 1;
-  }
-
-  .folder-rail.expanded .user-label-create {
-    width: 32px;
-    height: 32px;
-    justify-content: center;
-    padding: 0;
-    margin: 0;
+  .email-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--sidebar-line);
   }
 }
 
@@ -1042,189 +768,6 @@ button {
   overflow-y: auto;
 }
 
-/* User-label rail section: one chip per label in the Gmail label color,
-   the body carrying the count that opens the view. */
-.user-label-chips {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.user-label-chip {
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-
-.user-label-chip.active {
-  outline: 2px solid #000;
-  outline-offset: 1px;
-  border-radius: 8px;
-}
-
-.user-label-chip-open {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 1px solid #000;
-  border-radius: 8px;
-  background: var(--chip-bg);
-  color: var(--chip-text);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The tooltip anchor rule above (`[data-tip]` → position: relative) is an
-   equal-strength override for this button: restating absolute keeps its
-   corner badge a badge instead of an in-flow button poking out past the
-   chip's 32px box. */
-.user-label-chip-remove,
-.user-label-chip-remove[data-tip] {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 1px solid #999;
-  border-radius: 50%;
-  background: #fff;
-  color: #555;
-}
-
-/* In the expanded rail the badge would sit on the boundary the 40px rows
-   share, half over the neighbor chip, so it moves into the row: right
-   edge, hover-revealed like Gmail's label rows, focus-visible for the
-   keyboard at the same visibility. */
-.folder-rail.expanded .user-label-chip-remove {
-  top: 50%;
-  right: 8px;
-  translate: 0 -50%;
-  width: 20px;
-  height: 20px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.folder-rail.expanded .user-label-chip:hover .user-label-chip-remove,
-.folder-rail.expanded .user-label-chip-remove:focus-visible {
-  opacity: 1;
-}
-
-.user-label-chip-remove:hover {
-  color: #b00020;
-  border-color: #b00020;
-}
-
-/* The collapsed rail's answer to a selected label: a 32px white tile
-   where the Tag toggle sits when no label is active, the label's tab
-   glyph rising out of it with the label's short name knocked into the
-   tab's body — an app icon for the label, neutral plate so the label's
-   own color stays on the icon. */
-.active-label-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
-  background: #fff;
-}
-
-/* The glyph is the folded-label tab the drawer rows draw, at tile
-   scale: the tile stays neutral (a white plate like the app's inputs —
-   the label's color belongs to the tab, not the tile), the tab rises in
-   the label's color pair, and the short name is knocked into the tab's
-   body, like an app icon. */
-.active-label-tile-glyph {
-  flex: none;
-  width: 20px;
-  height: 26px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
-}
-
-.active-label-tile-text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 10px;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
-  line-height: 1;
-  text-align: center;
-}
-
-.user-label-create {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 1px transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-}
-
-.user-label-create:hover {
-  background: #f0f0f0;
-}
-
-/* The inline name entry for New label: Electron has no window.prompt,
-   so create takes its name from this one-line rail form instead. */
-.user-label-create-form {
-  margin: 2px 0;
-}
-
-.user-label-create-input {
-  width: 100%;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid #d0d0d0;
-  border-radius: 6px;
-  background: #fff;
-  color: #202124;
-  font-size: 11px;
-}
-
-.user-label-create-input:focus {
-  outline: none;
-  border-color: #1a73e8;
-}
-
-/* The open thread's Labels menu: the apply/remove affordance. */
-.labels-menu {
-  margin: 12px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.labels-menu-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  max-width: 420px;
-}
-
 .labels-menu-item {
   display: flex;
   align-items: center;
@@ -1237,28 +780,6 @@ button {
   border-radius: 3px;
   flex: none;
   border: 1px solid rgba(0, 0, 0, 0.25);
-}
-
-/* The detail snooze affordance: the alarm glyph the rail's Snoozed entry
-   carries, inline with the row's text actions, so the park verb reads as
-   a first-class action row member like archive and delete. */
-.snooze-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  vertical-align: middle;
-}
-
-/* The preset choices open boxed like the Labels menu, one per row. */
-.snooze-menu-list {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
 }
 
 /* The label view heading, mirroring Gmail's label-name heading above the
@@ -1278,4 +799,976 @@ button {
 .user-label-heading button {
   padding: 2px 8px;
   font-size: 12px;
+}
+
+.sidebar-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 10px 10px 14px;
+}
+
+.sidebar-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.sidebar-icon-button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.sidebar-icon-button:focus-visible,
+.sidebar-footer-button:focus-visible,
+.folder-menu-item:focus-visible,
+.mail-row-action:focus-visible,
+.search-clear:focus-visible {
+  outline: 2px solid var(--sidebar-ink-soft);
+  outline-offset: 1px;
+}
+
+/* The list scrolls inside the column so the search row and footer stay
+   put; the pagination sentinel observes this box, not the aside. */
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 2px 0 10px;
+  scrollbar-color: var(--sidebar-line-strong) transparent;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: contain;
+}
+
+.email-sidebar .user-label-heading {
+  margin: 0;
+  padding: 6px 14px 10px;
+}
+
+.email-sidebar .user-label-heading h2 {
+  color: var(--sidebar-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.email-sidebar .user-label-heading button {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.email-sidebar .user-label-heading button:hover {
+  color: var(--sidebar-ink);
+}
+
+/* Result counts, empty states, and the end-of-list line are quiet status
+   text, never a second row of chrome. */
+.email-sidebar .snippet {
+  margin: 0;
+  padding: 8px 14px 4px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.sidebar-scroll > p[role='status'] {
+  margin: 0;
+  padding: 8px 14px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.sidebar-scroll > button {
+  display: block;
+  width: calc(100% - 28px);
+  margin: 8px 14px;
+  padding: 9px 10px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sidebar-ink-soft);
+  font-size: 12px;
+}
+
+.sidebar-scroll > button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.mail-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mail-row:hover {
+  background: var(--sidebar-hover);
+}
+
+.mail-row.selected {
+  background: var(--sidebar-active);
+}
+
+.mail-row.selected::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--sidebar-ink);
+}
+
+.mail-row-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 4px 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mail-row-main:focus-visible {
+  outline: 2px solid var(--sidebar-ink-soft);
+  outline-offset: -2px;
+}
+
+.mail-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mail-row-subject {
+  color: var(--sidebar-ink-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.mail-row-from {
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.mail-row.unread .mail-row-subject {
+  color: var(--sidebar-ink);
+}
+
+.mail-row.unread .mail-row-from {
+  color: var(--sidebar-ink-soft);
+}
+
+/* The snippet stays in the row for assistive tech and for the row's
+   hover title; the visual list keeps to two lines. */
+.email-sidebar .mail-row-snippet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.email-sidebar .mail-row-unread {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mail-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 1px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mail-row-meta svg {
+  flex: none;
+}
+
+.mail-row-count {
+  color: var(--sidebar-ink-soft);
+  font-size: 10px;
+}
+
+.mail-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding-right: 8px;
+}
+
+.mail-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  opacity: 0.3;
+  transition:
+    opacity 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.mail-row:hover .mail-row-action,
+.mail-row:focus-within .mail-row-action,
+.mail-row-actions .star-toggle.starred {
+  opacity: 1;
+}
+
+.mail-row-action:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.email-sidebar .mail-row-actions .star-toggle.starred {
+  color: var(--sidebar-ink);
+}
+
+.sidebar-footer {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.sidebar-footer-button,
+.folder-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.sidebar-footer-button:hover,
+.folder-menu-toggle[aria-expanded='true'],
+.folder-menu-item:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.folder-menu {
+  position: relative;
+}
+
+.folder-menu-toggle[aria-expanded='true'] svg:last-child {
+  rotate: 180deg;
+}
+
+.folder-menu-panel {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: min(230px, calc(100vw - 24px));
+  max-height: min(420px, calc(100dvh - 80px));
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 9px;
+  background: var(--sidebar-surface);
+  box-shadow: 0 8px 30px #1a211721;
+}
+
+@media (max-width: 700px) {
+  .folder-menu-panel {
+    bottom: auto;
+    top: calc(100% + 10px);
+    max-height: min(370px, calc(55dvh - 14px));
+  }
+}
+
+.folder-menu-item {
+  width: 100%;
+  color: var(--sidebar-ink-soft);
+}
+
+.folder-menu-item[aria-current='page'] {
+  background: var(--sidebar-active);
+  color: var(--sidebar-ink);
+}
+
+.folder-menu-item > svg,
+.folder-menu-label-dot {
+  flex: none;
+  color: var(--sidebar-muted);
+}
+
+.folder-menu-labels {
+  margin-top: 5px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.folder-menu-labels p {
+  margin: 7px 7px 3px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.folder-menu-label {
+  display: flex;
+  align-items: center;
+}
+
+.folder-menu-label .folder-menu-item {
+  min-width: 0;
+}
+
+.folder-menu-label .folder-menu-item span:not(.folder-menu-label-dot) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-menu-label small {
+  margin-left: auto;
+}
+
+.folder-menu-label-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--sidebar-line-strong);
+}
+
+.folder-menu-labels input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--sidebar-line-strong);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.triage-sections {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.triage-section h2 {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0;
+  background: var(--sidebar-bg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.triage-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 9px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-ink-soft);
+  font: inherit;
+  text-align: left;
+}
+
+.triage-section-toggle:hover,
+.triage-more:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.triage-section-toggle svg,
+.triage-section-toggle small {
+  flex: none;
+  color: var(--sidebar-muted);
+}
+
+.triage-section-toggle small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.triage-chevron {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.triage-section-toggle[aria-expanded='false'] .triage-chevron {
+  transform: rotate(-90deg);
+}
+
+.triage-section p,
+.triage-more {
+  margin: 0;
+  padding: 4px 8px 5px 25px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.triage-more {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.mail-row-surface {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.triage-section .mail-row {
+  isolation: isolate;
+  overflow: hidden;
+  margin: 1px 0 1px 12px;
+  border-radius: 6px;
+}
+
+.triage-section .mail-row.selected::before {
+  display: none;
+}
+
+.triage-section .mail-row-surface {
+  box-sizing: border-box;
+  background: var(--sidebar-bg);
+}
+
+.triage-section .mail-row:hover .mail-row-surface,
+.triage-section .mail-row:focus-within .mail-row-surface {
+  background: var(--sidebar-hover);
+}
+
+.triage-section .selected .mail-row-surface {
+  background: var(--sidebar-active);
+}
+
+.triage-section .mail-row-main {
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 4px 9px 4px 13px;
+}
+
+.triage-section .mail-row.unread .mail-row-main::before {
+  position: absolute;
+  top: 11px;
+  left: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--sidebar-ink-soft);
+  content: '';
+}
+
+.triage-section .mail-row-body {
+  gap: 1px;
+}
+
+.triage-section .mail-row-from {
+  font-size: 11px;
+}
+
+.triage-section .mail-row-actions {
+  position: absolute;
+  right: 5px;
+  gap: 0;
+  padding: 0 1px;
+  border-radius: 5px;
+  background: var(--sidebar-hover);
+  opacity: 0;
+}
+
+.triage-section .mail-row:hover .mail-row-actions,
+.triage-section .mail-row:focus-within .mail-row-actions {
+  opacity: 1;
+}
+
+.triage-section .mail-row-action {
+  width: 23px;
+  height: 24px;
+}
+
+.email-content:has(.reader-stage),
+.email-content:has(.reader-empty) {
+  overflow-x: hidden;
+  background: #f2f3ef;
+}
+
+.reader-stage {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 790px;
+  margin: clamp(0px, calc(7vh - 24px), 64px) auto 24px;
+}
+
+.reader-card {
+  box-sizing: border-box;
+  min-height: clamp(330px, 55vh, 540px);
+  padding: clamp(20px, 3vw, 36px);
+  border: 1px solid var(--sidebar-line);
+  border-radius: 22px;
+  background: var(--sidebar-surface);
+  box-shadow:
+    0 2px 4px #252c1c08,
+    0 16px 44px #252c1c0c;
+  color: var(--sidebar-ink);
+}
+
+.reader-card-header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding-bottom: 21px;
+  border-bottom: 1px solid var(--sidebar-line);
+}
+
+.reader-card-header h2 {
+  flex: 1 1 208px;
+  margin: 0;
+  color: var(--sidebar-ink);
+  font-size: clamp(23px, 2.4vw, 30px);
+  line-height: 1.13;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.reader-tools-wrap {
+  position: relative;
+  max-width: 100%;
+  cursor: default;
+}
+
+.reader-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.reader-tool-group {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 10px;
+  background: var(--sidebar-bg);
+}
+
+.reader-tool {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sidebar-ink-soft);
+  cursor: pointer;
+}
+
+.reader-tool:hover:not(:disabled),
+.reader-tool[aria-expanded='true'] {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.reader-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reader-tool.reader-settle {
+  color: #236348;
+}
+
+.reader-tool.reader-snooze,
+.reader-star[aria-pressed='true'] {
+  color: #955a19;
+}
+
+.reader-star[aria-pressed='true'] svg {
+  fill: #f4d98f;
+}
+
+.reader-card button:focus-visible,
+.reader-card-header:focus-visible {
+  outline: 2px solid #4b7358;
+  outline-offset: 2px;
+}
+
+.reader-popover {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 8px) 0 auto auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(180px, 85vw);
+  max-height: 220px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 10px;
+  background: var(--sidebar-surface);
+  box-shadow: 0 8px 26px #252c1c20;
+  font-size: 13px;
+}
+
+.reader-popover p {
+  margin: 6px;
+  color: var(--sidebar-muted);
+}
+
+.reader-popover button,
+.reader-popover label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.reader-popover button:first-letter {
+  text-transform: uppercase;
+}
+
+.reader-popover button:hover,
+.reader-popover label:hover {
+  background: var(--sidebar-hover);
+}
+
+.reader-status,
+.reader-thread-count {
+  margin: 16px 0 4px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+}
+
+.reader-thread-count {
+  margin-bottom: 8px;
+}
+
+.reader-message + .reader-message {
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.reader-message-toggle {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reader-message.latest .reader-message-toggle {
+  margin-top: 8px;
+}
+
+.reader-message-toggle:hover {
+  background: var(--sidebar-bg);
+}
+
+.reader-avatar {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e5ede1;
+  color: #355943;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.reader-message-summary {
+  overflow: hidden;
+  color: var(--sidebar-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-message time,
+.reader-message-chevron {
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.reader-message-toggle[aria-expanded='true'] .reader-message-chevron {
+  rotate: 180deg;
+}
+
+.reader-message-content {
+  padding: 2px 4px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.reader-recipients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 18px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.reader-message-content iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.reader-message-content pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reader-card .composer {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sidebar-line);
+}
+
+.reader-card
+  .composer
+  :is(.composerActions, .undoSendNotice, .signatureBar, .linkEdit-actions)
+  button,
+.reader-card .composer .attachmentBar > button {
+  padding: 6px 10px;
+  border: 1px solid var(--sidebar-line-strong);
+  border-radius: 7px;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-ink);
+  font: inherit;
+}
+
+.reader-card
+  .composer
+  :is(.composerActions, .undoSendNotice, .signatureBar, .linkEdit-actions)
+  button:hover:not(:disabled),
+.reader-card .composer .attachmentBar > button:hover:not(:disabled) {
+  background: var(--sidebar-hover);
+}
+
+.reader-card .composer .composerActions button[type='submit']:not(:disabled) {
+  border-color: #236348;
+  background: #236348;
+  color: white;
+}
+
+.reader-card .composer .composerActions button:disabled {
+  opacity: 0.5;
+}
+
+.app-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  max-width: min(230px, calc(100vw - 12px));
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: #29332c;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 3px 12px #1a21172e;
+  animation: tooltip-in 130ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tooltip {
+    animation: none;
+  }
+}
+
+.triage-picker {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid #e4e6e0;
+  border-radius: 12px;
+  background: #fff;
+  color: #242722;
+  box-shadow: 0 16px 56px #0005;
+}
+
+.triage-picker::backdrop {
+  background: #20251f40;
+}
+
+.triage-picker header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.triage-picker h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+}
+
+.triage-picker p {
+  margin: 5px 0 13px;
+  overflow: hidden;
+  color: #666b63;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.triage-picker button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.triage-picker header button {
+  display: grid;
+  padding: 4px;
+}
+
+.triage-picker > button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.triage-picker kbd {
+  border: 1px solid #e4e6e0;
+  border-radius: 4px;
+  color: #666b63;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.triage-picker time {
+  color: #666b63;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.triage-picker button:hover {
+  background: #eeefeb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .triage-chevron {
+    transition: none;
+  }
 }

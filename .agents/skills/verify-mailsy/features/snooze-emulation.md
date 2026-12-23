@@ -4,7 +4,7 @@ Mailsy's own snooze: because the Gmail API cannot write the SNOOZED pseudo-label
 
 ## Sub-features
 
-- `snooze-park` snoozes the open thread from the detail pane through the preset choices (`snooze` opens `Tomorrow` / `Later this week` / `Next week`); the row leaves the Inbox list, the pane closes, and the boundary records the label pair with `Snoozed by Mailsy` added and `INBOX` removed plus the future wake time in the schedule.
+- `snooze-park` snoozes the open thread from the detail pane through the preset choices (`Tomorrow`, a day-dependent middle choice, and `Next week`); the row leaves the Inbox list, the pane closes, and the boundary records the label pair with `Snoozed by Mailsy` added and `INBOX` removed plus the future wake time in the schedule.
 - `snooze-union` lists the emulated row beside the native parked rows in the Snoozed view, and All Mail keeps all parked mail (neither parking side removes from All Mail).
 - `snooze-wake` restores the parked thread at its wake time: under fast-forwarded clock time the periodic sweeps restore the pair and the thread reappears in the Inbox with the schedule record cleared and the reverse mod recorded.
 - `restore-row` unsnoozes an emulated row directly, clearing the schedule record before its wake and recording the reverse pair.

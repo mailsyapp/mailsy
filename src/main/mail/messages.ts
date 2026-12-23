@@ -9,14 +9,18 @@ export async function fetchMessage(id: string, draftId?: string): Promise<EmailD
   const gmail = getGmailClient()
   if (draftId !== undefined) {
     if (typeof draftId !== 'string' || !draftId.trim()) throw new Error('Draft ID is required')
-    const draft = await withQuotaRetry(() =>
-      gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'full' })
+    const draft = await withQuotaRetry(
+      () => gmail.users.drafts.get({ userId: 'me', id: draftId, format: 'full' }),
+      undefined,
+      { method: 'drafts.get', cost: 20, site: 'fetchMessage:draft' }
     )
     if (!draft.data.message?.id) throw new Error('Gmail returned no draft message')
     return toEmailDetail(gmail, draft.data.message)
   }
-  const msg = await withQuotaRetry(() =>
-    gmail.users.messages.get({ userId: 'me', id, format: 'full' })
+  const msg = await withQuotaRetry(
+    () => gmail.users.messages.get({ userId: 'me', id, format: 'full' }),
+    undefined,
+    { method: 'messages.get', cost: 20, site: 'fetchMessage' }
   )
   return toEmailDetail(gmail, msg.data)
 }
@@ -28,8 +32,10 @@ export async function fetchAttachment(messageId: string, attachmentId: string): 
     if (path.shift() !== '0' || path.some((index) => !/^(0|[1-9]\d*)$/.test(index))) {
       throw new Error('Invalid attachment ID')
     }
-    const message = await withQuotaRetry(() =>
-      gmail.users.messages.get({ userId: 'me', id: messageId, format: 'full' })
+    const message = await withQuotaRetry(
+      () => gmail.users.messages.get({ userId: 'me', id: messageId, format: 'full' }),
+      undefined,
+      { method: 'messages.get', cost: 20, site: 'fetchAttachment:inline' }
     )
     let part = message.data.payload
     for (const index of path) part = part?.parts?.[Number(index)]
@@ -38,8 +44,10 @@ export async function fetchAttachment(messageId: string, attachmentId: string): 
     }
     return base64UrlToBuffer(part.body.data).toString('base64')
   }
-  const attachment = await withQuotaRetry(() =>
-    gmail.users.messages.attachments.get({ userId: 'me', messageId, id: attachmentId })
+  const attachment = await withQuotaRetry(
+    () => gmail.users.messages.attachments.get({ userId: 'me', messageId, id: attachmentId }),
+    undefined,
+    { method: 'messages.attachments.get', cost: 20, site: 'fetchAttachment' }
   )
   return base64UrlToBuffer(attachment.data.data ?? '').toString('base64')
 }
@@ -47,12 +55,15 @@ export async function fetchThread(threadId: string): Promise<EmailThread> {
   if (!threadId.trim()) throw new Error('Thread ID is required')
   const gmail = getGmailClient()
   const session = getMailSession()
-  const thread = await withQuotaRetry(() =>
-    gmail.users.threads.get({
-      userId: 'me',
-      id: threadId,
-      format: 'full'
-    })
+  const thread = await withQuotaRetry(
+    () =>
+      gmail.users.threads.get({
+        userId: 'me',
+        id: threadId,
+        format: 'full'
+      }),
+    session,
+    { method: 'threads.get', cost: 20, site: 'fetchThread' }
   )
   noteHistoryId(thread.data.historyId, session)
   const [messages, userEmail] = await Promise.all([

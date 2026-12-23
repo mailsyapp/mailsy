@@ -22,6 +22,7 @@ import {
   fetchFolder,
   fetchMessage,
   fetchThread,
+  forgetSnoozeLabel,
   listLabels,
   modifyLabels,
   restoreThread,
@@ -104,7 +105,10 @@ app.whenReady().then(() => {
   ipcMain.handle('gmail:modify', (_event, request: ModifyLabelsRequest) => modifyLabels(request))
   ipcMain.handle('gmail:list-labels', () => listLabels())
   ipcMain.handle('gmail:create-label', (_event, name: string) => createUserLabel(name))
-  ipcMain.handle('gmail:delete-label', (_event, id: string) => deleteUserLabel(id))
+  ipcMain.handle('gmail:delete-label', async (_event, id: string) => {
+    const name = await deleteUserLabel(id)
+    forgetSnoozeLabel(name)
+  })
   ipcMain.handle('gmail:snooze', (_event, threadId: string, restoreAt: number) =>
     snoozeThread(threadId, restoreAt)
   )

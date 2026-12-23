@@ -316,6 +316,17 @@ async function snapshot(page, name) {
   log(`evidence: ${name}.aria.txt + ${name}.png`)
 }
 
+async function openFolders(page) {
+  const toggle = page.getByRole('button', { name: 'Folders', exact: true })
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  return page.getByRole('navigation', { name: 'Mail folders' })
+}
+
+async function selectFolder(page, name) {
+  const folders = await openFolders(page)
+  await folders.getByRole('button', { name, exact: true }).click()
+}
+
 async function activateLoadMore(page, view) {
   await view.getByRole('button', { name: 'Load more', exact: true }).evaluate(
     (button) => button.focus({ preventScroll: true }), undefined, { timeout: 5000 }
@@ -329,9 +340,9 @@ async function holdContinuations(page) {
     window.__heldContinuations = []
     ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => {
       const result = await listFolder(options)
-      if (options.pageToken) {
+      if (options.pageToken && ['inbox', 'drafts', 'label'].includes(options.folder)) {
         await new Promise((release) => window.__heldContinuations.push({
-          release, subjects: result.threads.map(({ subject }) => subject)
+          release, folder: options.folder, subjects: result.threads.map(({ subject }) => subject)
         }))
       }
       return result
@@ -357,14 +368,14 @@ async function startOrObserveLoadMore(page, view, heldCount) {
     return true
   }, undefined, { timeout: 5000 })
   if (focusedButton) await page.keyboard.press('Enter')
-  await page.waitForFunction((n) => window.__heldContinuations.length === n, heldCount, { timeout: 5000 })
+  await page.waitForFunction((n) => window.__heldContinuations.length === n, heldCount, { timeout: 5000 }).catch(async () => {
+    const folders = await page.evaluate(() => window.__heldContinuations.map(({ folder }) => folder))
+    throw new Error(`ASSERT: expected ${heldCount} held page request(s), got ${folders.join(', ')}`)
+  })
 }
 
 async function switchDuringPagination(page) {
   const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
-  const rail = page.getByRole('navigation', { name: 'Mail folders' })
-  const labels = rail.getByRole('button', { name: 'Labels', exact: true })
-  if (await labels.count()) await labels.click()
   await page.evaluate(async () => {
     const labels = await (window.__packagedFixtureApi ?? window.api).listLabels()
     const receipts = labels.find(({ name }) => name === 'Receipts')
@@ -378,11 +389,11 @@ async function switchDuringPagination(page) {
   await holdContinuations(page)
 
   for (const [index, name, lastSubject] of [[0, 'Drafts', 'Later draft 30'], [2, 'Receipts', 'Label paging 35']]) {
-    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await inbox.getByRole('listitem').nth(29).waitFor({ timeout: 5000 })
+    await selectFolder(page, 'Inbox')
+    await inbox.getByRole('button', { name: 'Load more', exact: true }).waitFor({ timeout: 5000 })
     await startOrObserveLoadMore(page, inbox, index + 1)
 
-    await rail.getByRole('button', { name, exact: true }).click()
+    await selectFolder(page, name)
     const destination = page.getByRole('complementary', { name, exact: true })
     await destination.getByRole('listitem').nth(29).waitFor({ timeout: 5000 })
     await startOrObserveLoadMore(page, destination, index + 2).catch(() => {
@@ -425,9 +436,11 @@ async function signInWithPendingMail(page) {
   await page.evaluate(() => {
     const subjects = Array.from({ length: 32 }, (_, i) => `New account ${i + 1}`)
     const rows = subjects.map((subject) => window.__deliverMail({ subject }).delta.threads[0])
-    ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => options.pageToken
-      ? { threads: rows.slice(30), nextPageToken: null }
-      : { threads: rows.slice(0, 30), nextPageToken: '30' }
+    ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => options.folder !== 'inbox'
+      ? { threads: [], nextPageToken: null }
+      : options.pageToken
+        ? { threads: rows.slice(30), nextPageToken: null }
+        : { threads: rows.slice(0, 30), nextPageToken: '30' }
   })
   await page.getByRole('button', { name: 'Sign in with Google' }).click()
   const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
@@ -482,10 +495,7 @@ async function signInWithPendingMail(page) {
   )
   await snapshot(page, 'sign-in-pending-mail')
 
-  const rail = page.getByRole('navigation', { name: 'Mail folders' })
-  const labels = rail.getByRole('button', { name: 'Labels', exact: true })
-  if (await labels.count()) await labels.click()
-  await rail.getByRole('button', { name: 'Receipts', exact: true }).click()
+  await selectFolder(page, 'Receipts')
   await page.getByRole('complementary', { name: 'Receipts', exact: true }).waitFor({ timeout: 5000 })
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByRole('button', { name: 'Sign in with Google' }).click()
@@ -521,7 +531,9 @@ try {
     // Fast-forwarding journeys need fake timers installed before the app's
     // intervals exist; other features run on real time, unchanged.
     if (CLOCK_FEATURES.has(FEATURE)) await page.clock.install()
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' })
+    const triageHistory = FEATURE === 'triage-sidebar'
+    if (triageHistory) await page.clock.setFixedTime(new Date(2026, 11, 17, 12))
+    await page.goto(`http://127.0.0.1:${PORT}/${triageHistory ? '?triage-history' : ''}`, { waitUntil: 'domcontentloaded' })
   }
 
   const journeys = new Map()
@@ -731,7 +743,7 @@ try {
         deletedThreadIds: []
       })
     })
-    await content.getByRole('button', { name: 'starred', exact: true }).waitFor({ timeout: 5000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: true }).waitFor({ timeout: 5000 })
     assert((await bodyTextOf(body)).includes('Keep this unsent reply.'), 'the open reply reflects Gmail star changes', 'the star update lost the reply')
     await snapshot(page, 'search-open-reply')
 
@@ -769,7 +781,7 @@ try {
       'the missed cache would not exercise selection ownership'
     )
     assert(
-      (await content.getByText('Nothing open yet :P').count()) === 1 && (await body.count()) === 0,
+      (await content.getByText('No conversation selected').count()) === 1 && (await body.count()) === 0,
       'reopening a cached search does not carry a conversation over from another search',
       'the old conversation stayed open when switching to an unrelated cached query'
     )
@@ -800,7 +812,7 @@ try {
         window.__searchCalls = []
         const listFolder = (window.__packagedFixtureApi ?? window.api).listFolder
         ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => {
-          if (options?.q) window.__searchCalls.push(options.q)
+          if (options?.q && options.folder === 'inbox') window.__searchCalls.push(options.q)
           return listFolder(options)
         }
       })
@@ -809,19 +821,16 @@ try {
       if (scenario === 'selected-starred-folder') {
         await row.getByRole('button', { name: 'Star', exact: true }).click()
         await row.getByRole('button', { name: 'Unstar', exact: true }).waitFor()
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Starred', exact: true })
-          .click()
+        await selectFolder(page, 'Starred')
         const starredRow = page
           .getByRole('complementary', { name: 'Starred' })
           .locator('li', { hasText: 'Q3 budget draft' })
           .first()
         await starredRow.getByText('Q3 budget draft', { exact: true }).click()
         await content.getByRole('heading', { name: 'Q3 budget draft', exact: true }).waitFor()
-        await content.getByRole('button', { name: 'starred', exact: true }).click()
+        await content.getByRole('button', { name: 'Star conversation', pressed: true }).click()
         await starredRow.waitFor({ state: 'detached' })
-        await content.getByText('Nothing open yet :P', { exact: true }).waitFor()
+        await content.getByText('No conversation selected', { exact: true }).waitFor()
         assert(
           true,
           'unstar of the selected Starred-folder row closes its conversation',
@@ -910,7 +919,7 @@ try {
         if (selectedStarred) {
           await row.getByText('Q3 budget draft', { exact: true }).click()
           await content.getByRole('heading', { name: 'Q3 budget draft', exact: true }).waitFor()
-          await content.getByRole('button', { name: 'starred', exact: true }).click()
+          await content.getByRole('button', { name: 'Star conversation', pressed: true }).click()
         } else {
           await row.getByRole('button', { name: 'Unstar', exact: true }).click()
         }
@@ -922,7 +931,7 @@ try {
             'is:starred: the nonmatching row remained in active results'
           )
           if (selectedStarred)
-            await content.getByText('Nothing open yet :P', { exact: true }).waitFor()
+            await content.getByText('No conversation selected', { exact: true }).waitFor()
           await snapshot(page, `search-state-${scenario}-empty`)
         } else {
           await row.getByRole('button', { name: 'Star', exact: true }).waitFor()
@@ -960,7 +969,7 @@ try {
           )
           if (selectedStarred)
             assert(
-              (await content.getByText('Nothing open yet :P', { exact: true }).count()) === 1,
+              (await content.getByText('No conversation selected', { exact: true }).count()) === 1,
               'the deliberately closed selection does not reopen on re-star',
               're-star resurrected a stale selection'
             )
@@ -1005,6 +1014,7 @@ try {
     return 'search-state'
   })
   journeys.set('read-thread', async () => {
+    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 760 })
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
     await page.getByText('Deploy window').first().click()
     const content = page.getByRole('region', { name: 'Email content' })
@@ -1014,6 +1024,16 @@ try {
     const first = content.getByText('Can we move the deploy window to Thursday?')
     await first.first().waitFor({ timeout: 10000 })
     assert(true, 'thread messages readable', 'thread body missing')
+    const messages = content.locator('.reader-message')
+    const earlier = messages.first().getByRole('button', { expanded: false })
+    const latest = messages.last().getByRole('button', { expanded: true })
+    assert(await earlier.count() === 1 && await latest.count() === 1 &&
+      await messages.first().locator('iframe').count() === 0 &&
+      await messages.last().locator('iframe').count() === 1,
+    'the earlier message is compact and the latest body is expanded', 'unexpected message expansion')
+    await snapshot(page, 'v4-multi-message')
+    await earlier.click()
+    await messages.first().locator('iframe').waitFor()
     await snapshot(page, 'read-thread')
     return 'read-thread'
   })
@@ -1182,7 +1202,7 @@ try {
     const outgoing = page.getByRole('region', { name: 'Outgoing messages' })
     const outgoingUndo = outgoing.getByRole('button', { name: 'Undo', exact: true })
     await hold()
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     await outgoingUndo.click({ timeout: 5000 })
     await outgoing.getByText('Sending undone. The message is in Drafts.').waitFor({ timeout: 5000 })
     assert(
@@ -1202,7 +1222,7 @@ try {
     await editor.fill('Keep this draft edit')
     await undoHold('draft', 'Undo a new message')
 
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.getByText('Launch checklist', { exact: true }).click()
     await content.getByRole('button', { name: 'reply', exact: true }).click()
     await editor.fill('Keep this reply edit')
@@ -1239,7 +1259,7 @@ try {
       'Undo after leaving a reply keeps it unsent and reopens it as a draft',
       'app-wide Undo sent the reply or did not reopen its draft'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.getByText('Launch checklist', { exact: true }).click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 5000 })
     await content.getByRole('button', { name: 'reply', exact: true }).click()
@@ -1323,7 +1343,7 @@ try {
     // pane falls back to the idle state.
     await content.locator('.composerField input').first().fill('ada@example.com')
     await content.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
+    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
     assert(true, 'cancel closes the composer back to the idle pane', 'composer stayed open after cancel')
     assert(
       (await page.evaluate(() => (window.__sent ?? []).length)) === 0,
@@ -1593,10 +1613,7 @@ try {
           },
           scenario === 'loading' ? 'hold' : 'fail'
         )
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Drafts', exact: true })
-          .click()
+        await selectFolder(page, 'Drafts')
         await page
           .getByRole('complementary', { name: 'Drafts' })
           .getByRole('button', {
@@ -1786,10 +1803,7 @@ try {
         await page.waitForFunction(() => typeof window.__releaseSavedDraft === 'function')
         await content.getByRole('button', { name: 'Remove first.bin', exact: true }).click()
         await content.getByLabel('Subject', { exact: true }).fill('Dismissed queued edit')
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Inbox', exact: true })
-          .click()
+        await selectFolder(page, 'Inbox')
         await page.evaluate(() => window.__releaseSavedDraft())
         await page.waitForFunction(() => window.__draftSaves.length === 2)
         assert(
@@ -1810,10 +1824,7 @@ try {
       } else if (scenario === 'edit') {
         await content.getByRole('alert').filter({ hasText: 'Could not load: q4.xlsx' }).waitFor()
         await content.getByLabel('Subject', { exact: true }).fill('Edits survive failed originals')
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Inbox', exact: true })
-          .click()
+        await selectFolder(page, 'Inbox')
         await page.clock.fastForward(1800)
         assert(
           await page.evaluate(() =>
@@ -1829,10 +1840,7 @@ try {
         await page.evaluate(() => {
           window.__attachmentMode = 'ok'
         })
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Drafts', exact: true })
-          .click()
+        await selectFolder(page, 'Drafts')
         await page
           .getByRole('complementary', { name: 'Drafts' })
           .getByRole('button', { name: /^Edits survive failed originals/ })
@@ -1864,14 +1872,8 @@ try {
           'removing every failed original saves without any other edit',
           'removing every failed original did not trigger a save'
         )
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Inbox', exact: true })
-          .click()
-        await page
-          .getByRole('navigation', { name: 'Mail folders' })
-          .getByRole('button', { name: 'Drafts', exact: true })
-          .click()
+        await selectFolder(page, 'Inbox')
+        await selectFolder(page, 'Drafts')
         await page
           .getByRole('complementary', { name: 'Drafts' })
           .getByRole('button', { name: /^Draft: Q4 attachments/ })
@@ -1956,10 +1958,7 @@ try {
         if (scenario === 'limit') {
           await page.getByRole('button', { name: 'Compose', exact: true }).click()
         } else if (scenario === 'limit-draft') {
-          await page
-            .getByRole('navigation', { name: 'Mail folders' })
-            .getByRole('button', { name: 'Drafts', exact: true })
-            .click()
+          await selectFolder(page, 'Drafts')
           await page
             .getByRole('complementary', { name: 'Drafts' })
             .getByRole('button', { name: /^Draft: Q4 planning notes/ })
@@ -2105,7 +2104,7 @@ try {
     )
     // Draft round trip: the seeded draft carries a ref, so reopening
     // resolves it through getAttachment before the autosave arms.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 attachments').first().click()
@@ -2129,7 +2128,7 @@ try {
     )
     // Read view: the message's own files render under the body of the
     // conversation view, listed from the refs a boundary fetch carries.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     const inboxRows = page.getByRole('complementary', { name: 'Inbox' })
     await inboxRows.waitFor({ timeout: 10000 })
     await inboxRows.getByText('Receipts for March travel').first().click()
@@ -2253,7 +2252,7 @@ try {
     // carrier. A row click walks away the way an accidental close does.
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Inline shot draft', { exact: true }).first().click()
@@ -2268,7 +2267,7 @@ try {
     )
     // Read view: a received image attachment previews inline, not as a
     // save dialog, while the non-image chips keep their save affordance.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Receipts for March travel').first().click()
     const preview = content.locator('.readAttachment-preview img')
@@ -2290,7 +2289,7 @@ try {
     return 'inline-images'
   })
   journeys.set('drafts', async () => {
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     const draftRow = drafts.getByText('Draft: Q4 planning notes')
@@ -2322,9 +2321,9 @@ try {
     await drafts.getByText('Draft: Q4 planning notes').first().waitFor({ state: 'detached', timeout: 10000 })
     assert(true, 'sent draft row pruned despite re-selection inside the window', 'row not pruned')
     // And the folder round-trip refetch confirms the mock consumed the draft.
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await page.getByRole('complementary', { name: 'Drafts' }).waitFor({ timeout: 10000 })
     const leftover = await page
       .getByRole('complementary', { name: 'Drafts' })
@@ -2355,8 +2354,8 @@ try {
         attachments: [{ filename: 'preloaded.txt', size: 3, data: 'dHh0' }]
       })
     }, uneditedDraftId)
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Inbox')
+    await selectFolder(page, 'Drafts')
     await drafts.getByText('Remote revision', { exact: true }).waitFor({ timeout: 5000 })
     assert(
       (await page.evaluate(() => window.__draftSaves.length)) === savesBeforeOpening + 1,
@@ -2422,7 +2421,7 @@ try {
     await snapshot(page, 'drafts-search-edit-conflict')
     const leavingSubject = 'Pending edits when leaving the draft'
     await subjectField.fill(leavingSubject)
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await page.waitForFunction((subject) =>
       window.__draftSaves.some((d) => d.draftId !== 'draft-q4' && d.subject === subject),
       leavingSubject,
@@ -2430,7 +2429,7 @@ try {
     ).catch(() => {
       throw new Error('ASSERT: navigating away silently lost the conflicting local edits')
     })
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.getByText(leavingSubject, { exact: true }).waitFor({ timeout: 5000 })
     log('pass: navigation preserves the pending local edit as a separate draft')
     await draftSearch.fill('Remote edit')
@@ -2466,8 +2465,8 @@ try {
     ).catch(() => {
       throw new Error('ASSERT: remote deletion silently lost pending local edits')
     })
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Inbox')
+    await selectFolder(page, 'Drafts')
     await drafts.getByText(deletedDraftEdit, { exact: true }).waitFor({ timeout: 5000 })
     log('pass: pending local edits survive remote deletion as a separate draft')
     return 'drafts'
@@ -2475,7 +2474,7 @@ try {
   journeys.set('delete-draft', async () => {
     // Row surface: the confirm gates the delete. Dismiss it first —
     // deleting a draft is irreversible, so refusing must be a full no-op.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     const rowDelete = drafts.getByRole('button', { name: 'delete draft' }).first()
@@ -2518,9 +2517,9 @@ try {
       'boundary recorded the discard (draft-1)',
       `discard record wrong or missing: ${JSON.stringify(await page.evaluate(() => window.__draftDiscards))}`
     )
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     assert(
       (await drafts.getByText('Q4 planning notes').count()) === 0,
@@ -2543,9 +2542,9 @@ try {
     // Close the compose through a folder switch while the Drafts view is
     // NOT behind it — selecting Drafts again would hit the same-folder
     // guard that skips both the close and the refetch.
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     await drafts
       .getByText('Deleted mid-edit', { exact: true })
@@ -2578,8 +2577,8 @@ try {
       `boundary recorded the editor discard (${lastDiscard})`,
       `editor discard record wrong or the wrong draft died: last=${lastDiscard} editor=${editorId}`
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Inbox')
+    await selectFolder(page, 'Drafts')
     await drafts.getByText('Draft: Q4 attachments', { exact: true }).first().waitFor({ timeout: 5000 })
     const pendingWrites = await page.evaluate((subject) =>
       window.__draftSaves.filter((draft) => draft.subject === subject), unsavedSubject)
@@ -2618,7 +2617,7 @@ try {
     )
     // The restore surface is the Drafts folder: the autosaved compose is a
     // real draft row whose editor opens prefilled with the typed content.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     const autosavedRow = drafts.getByText('Autosaved while typing', { exact: true })
@@ -2656,7 +2655,7 @@ try {
     await page.waitForFunction(() => (window.__draftSaves ?? []).length >= 2, undefined, { timeout: 10000 })
     assert(true, 'second compose autosaved before cancel', 'cancel case had no autosave to discard')
     await content.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
+    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
     const discards = await page.evaluate(() => window.__draftDiscards)
     assert(
       discards.length === 1 && typeof discards[0].draftId === 'string' && discards[0].draftId !== firstSaveDraftId,
@@ -2683,11 +2682,11 @@ try {
       'reopening from the still-loaded draft row reads the current Gmail message',
       'the still-loaded row opened an older draft message'
     )
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
@@ -2716,6 +2715,7 @@ try {
     const content = page.getByRole('region', { name: 'Email content' })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'delete', exact: true }).click()
     // Row leaves the inbox list and the detail pane closes in one step.
     await inbox
@@ -2723,7 +2723,7 @@ try {
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
     assert((await inbox.getByText('Launch checklist', { exact: true }).count()) === 0, 'deleted row left the inbox list', 'row still listed')
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
+    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
     assert(true, 'detail pane closed after delete', 'detail pane stayed open')
     const mods = await page.evaluate(() => window.__mods)
     assert(
@@ -2738,16 +2738,16 @@ try {
     // The thread now carries the TRASH label, so the Trash folder refetch
     // lists it and the Inbox refetch does not: the mutation is label state,
     // not the client filter.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await page.getByRole('complementary', { name: 'Drafts' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Trash' }).click()
+    await selectFolder(page, 'Trash')
     const trash = page.getByRole('complementary', { name: 'Trash' })
     await trash.waitFor({ timeout: 10000 })
     await trash.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
     assert(true, 'Trash folder lists the deleted thread', 'thread missing from Trash refetch')
     const untouchable = await trash.getByText('Q3 budget draft', { exact: true }).count()
     assert(untouchable === 0, 'Trash folder still hides untouched mail', 'Trash refetch shows other mail')
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
     const backInInbox = await page
       .getByRole('complementary', { name: 'Inbox' })
@@ -2759,23 +2759,26 @@ try {
   })
   journeys.set('archive', async () => {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     const content = page.getByRole('region', { name: 'Email content' })
     await page.getByText('Deploy window', { exact: true }).first().click()
     // The Email content region exists before any selection; the detail
     // heading is the real gate that the row click landed.
     await page.getByRole('heading', { name: 'Deploy window' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'archive', exact: true }).click()
+    await content.getByRole('button', { name: 'settle', exact: true }).click()
     // Both rows of the thread are removed together by App's thread filter,
     // so the exact subject match leaving the list is the archive proof.
-    await inbox
+    await open
       .getByText('Deploy window', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
-    const retired = await inbox.getByText('Deploy window', { exact: true }).count()
+    const retired = await open.getByText('Deploy window', { exact: true }).count()
     assert(retired === 0, 'Deploy window rows left the inbox list', 'thread rows still listed')
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
-    assert(true, 'detail pane closed after archive', 'detail pane stayed open')
+    await content
+      .getByRole('heading', { name: 'Deploy window', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    assert(true, 'detail pane moved past the archived conversation', 'detail pane stayed on the archived conversation')
     const mods = await page.evaluate(() => window.__mods)
     assert(
       mods.length === 1 &&
@@ -2787,12 +2790,11 @@ try {
     )
     // Persistence: a folder round-trip refetches the list through listFolder,
     // so the rows staying gone proves the mock's label state, not the client filter.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await page.getByRole('complementary', { name: 'Drafts' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    const afterRefetch = await page
-      .getByRole('complementary', { name: 'Inbox' })
+    const afterRefetch = await open
       .getByText('Deploy window', { exact: true })
       .count()
     assert(afterRefetch === 0, 'refetched inbox still hides the archived thread', 'archived thread reappeared after refetch')
@@ -2825,9 +2827,9 @@ try {
     )
     // Folder round-trip refetches through listFolder, so the row staying
     // unread proves the mock's label state, not the client filter.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await page.getByRole('complementary', { name: 'Drafts' }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
     const refetched = inbox.locator('li.unread', { hasText: 'Launch checklist' })
     await refetched.waitFor({ timeout: 10000 })
@@ -2875,7 +2877,7 @@ try {
     )
     // The Starred view lists the mail because the mock re-derived the page
     // from label state, not from a client-side filter.
-    await page.getByRole('button', { name: 'Starred' }).click()
+    await selectFolder(page, 'Starred')
     const starred = page.getByRole('complementary', { name: 'Starred' })
     await starred.getByText('Launch checklist').first().waitFor({ timeout: 10000 })
     assert(true, 'Starred view lists the starred mail', 'starred mail missing from the Starred view')
@@ -2897,9 +2899,9 @@ try {
     await refetchedInbox.waitFor({ timeout: 10000 })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     const content = page.getByRole('region', { name: 'Email content' })
-    await content.getByRole('button', { name: 'not starred' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'not starred' }).click()
-    await content.getByRole('button', { name: 'starred' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: false }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'Star conversation', pressed: false }).click()
+    await content.getByRole('button', { name: 'Star conversation', pressed: true }).waitFor({ timeout: 10000 })
     assert(true, 'detail star toggle flips to starred', 'detail star toggle did not flip')
     const detailMods = await page.evaluate(() => window.__mods)
     assert(
@@ -2917,11 +2919,12 @@ try {
     // lives in Inbox details only, and All Mail exists to surface rows the
     // Inbox has dropped.
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     await page.getByText('Deploy window', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Deploy window' }).waitFor({ timeout: 10000 })
-    await content.getByRole('button', { name: 'archive', exact: true }).click()
-    await inbox
+    await content.getByRole('button', { name: 'settle', exact: true }).click()
+    await open
       .getByText('Deploy window', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
@@ -2937,7 +2940,7 @@ try {
     // The All Mail rail entry lists every thread regardless of label. The
     // archived row surviving a fresh refetch is the label-state proof, not
     // a client filter, and mail still carrying INBOX stays listed.
-    await page.getByRole('button', { name: 'All Mail' }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     await allMail.waitFor({ timeout: 10000 })
     await allMail.getByText('Deploy window', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -2951,10 +2954,10 @@ try {
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     assert(true, 'selecting from All Mail opens the detail', 'detail did not open from All Mail')
     // Inbox round trip: the label filter keeps the archived row gone for good.
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     assert(
-      (await inbox.getByText('Deploy window', { exact: true }).count()) === 0,
+      (await open.getByText('Deploy window', { exact: true }).count()) === 0,
       'refetched Inbox still hides the archived thread',
       'archived thread reappeared in Inbox'
     )
@@ -3092,7 +3095,7 @@ try {
     // A Gmail draft carrying Cc restores it, a typed Bcc autosaves through
     // the same payload as the rest of the composer state and survives
     // close/reopen, and the draft send carries all three lists.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
@@ -3116,11 +3119,11 @@ try {
     assert(true, 'bcc autosaved through the shared draft payload', 'bcc never reached the draft save')
     // Switch folders to close the draft editor: the Drafts list has no
     // thread rows to click, so the away step is the rail's Inbox button.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await content
       .getByRole('heading', { name: 'Draft', exact: true })
       .waitFor({ state: 'detached', timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
@@ -3257,7 +3260,7 @@ try {
       .getByRole('heading', { name: 'New email', exact: true })
       .waitFor({ state: 'detached', timeout: 10000 })
 
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
@@ -3286,11 +3289,11 @@ try {
       'draft autocomplete autosaves the multi-recipient To line',
       'draft autosave missing recipients'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await content
       .getByRole('heading', { name: 'Draft', exact: true })
       .waitFor({ state: 'detached', timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
@@ -3300,7 +3303,7 @@ try {
       'draft recipient autocomplete survives close and reopen'
     )
 
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist', { exact: true }).first().click()
     await content.getByRole('button', { name: 'reply', exact: true }).click()
@@ -3356,6 +3359,7 @@ try {
     // from the Inbox list and the detail pane closes in one step.
     await page.getByText('Q3 budget draft', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'report spam', exact: true }).click()
     await inbox
       .getByText('Q3 budget draft', { exact: true })
@@ -3366,7 +3370,7 @@ try {
       'reported row left the inbox list',
       'reported row still listed in the inbox'
     )
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
+    await content.getByText('No conversation selected').waitFor({ timeout: 10000 })
     assert(true, 'detail pane closed after report spam', 'detail pane stayed open')
     const mods = await page.evaluate(() => window.__mods)
     assert(
@@ -3380,7 +3384,7 @@ try {
     )
     // The Spam view lists the reported thread (the mock re-derived the page
     // from label state) next to the seeded spam mail.
-    await page.getByRole('button', { name: 'Spam' }).click()
+    await selectFolder(page, 'Spam')
     const spam = page.getByRole('complementary', { name: 'Spam' })
     await spam.waitFor({ timeout: 10000 })
     await spam.getByText('Q3 budget draft', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -3389,7 +3393,7 @@ try {
     assert(true, 'seeded spam mail is listed in the Spam view', 'seeded spam row missing')
     // All Mail still hides spam and lists the untouched mail: wait for the
     // refetch to land with the inbox thread, then assert the partition.
-    await page.getByRole('button', { name: 'All Mail' }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     await allMail.waitFor({ timeout: 10000 })
     await allMail.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -3401,10 +3405,11 @@ try {
     )
     // Not spam from the detail view restores the thread to the Inbox: the
     // row clears from the Spam list and the boundary gets the reverse pair.
-    await page.getByRole('button', { name: 'Spam' }).click()
+    await selectFolder(page, 'Spam')
     await spam.waitFor({ timeout: 10000 })
     await spam.getByText('Q3 budget draft', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
+    await content.getByRole('button', { name: 'More actions', exact: true }).click()
     await content.getByRole('button', { name: 'not spam', exact: true }).click()
     await spam
       .getByText('Q3 budget draft', { exact: true })
@@ -3420,11 +3425,11 @@ try {
       `not-spam mod recorded ${JSON.stringify(unspamMods)}`,
       'not-spam modifyLabels side effect not recorded'
     )
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Q3 budget draft', { exact: true }).first().waitFor({ timeout: 10000 })
     assert(true, 'not spam restored the thread to the Inbox', 'thread missing from the Inbox refetch')
-    await page.getByRole('button', { name: 'Spam' }).click()
+    await selectFolder(page, 'Spam')
     await spam.waitFor({ timeout: 10000 })
     const cruiseLi = spam.locator('li', { hasText: 'You won a free cruise' }).first()
     await cruiseLi.getByRole('button', { name: 'not spam', exact: true }).click()
@@ -3440,7 +3445,7 @@ try {
       `row not-spam mod recorded ${JSON.stringify(rowMods)}`,
       'row-level not-spam modifyLabels side effect not recorded'
     )
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('You won a free cruise', { exact: true }).first().waitFor({ timeout: 10000 })
     assert(true, 'row-level not spam restored the seeded mail to the Inbox', 'spam mail missing from the Inbox after restore')
@@ -3464,7 +3469,7 @@ try {
     )
     // The Snoozed view is the in:snoozed query: the mock re-derives the page
     // from the parking marker, and both seeded parked threads are listed.
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     const snoozed = page.getByRole('complementary', { name: 'Snoozed' })
     await snoozed.waitFor({ timeout: 10000 })
     await snoozed.getByText('Vendor pricing follow-up', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -3473,7 +3478,7 @@ try {
     assert(true, 'second seeded parked thread is listed in the Snoozed view', 'second seeded snoozed row missing')
     // All Mail keeps parked mail visible: the Gmail API's no-label default
     // excludes only SPAM and TRASH, so parking is not an All Mail removal.
-    await page.getByRole('button', { name: 'All Mail', exact: true }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     await allMail.waitFor({ timeout: 10000 })
     await allMail.getByText('Vendor pricing follow-up', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -3482,7 +3487,7 @@ try {
     // clears from the Snoozed list and the boundary gets an INBOX add only —
     // SNOOZED is not a writable label, and Gmail ends the parking state on
     // the move-to-Inbox itself.
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     await snoozed.waitFor({ timeout: 10000 })
     await snoozed.getByText('Vendor pricing follow-up', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Vendor pricing follow-up' }).waitFor({ timeout: 10000 })
@@ -3502,11 +3507,11 @@ try {
       `unsnooze mod recorded ${JSON.stringify(mods)}`,
       'unsnooze modifyLabels side effect not recorded'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Vendor pricing follow-up', { exact: true }).first().waitFor({ timeout: 10000 })
     assert(true, 'unsnooze restored the thread to the Inbox', 'thread missing from the Inbox refetch')
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     await snoozed.waitFor({ timeout: 10000 })
     // Row-level unsnooze on the second seeded parked row mirrors the Spam
     // view's row-level not spam.
@@ -3524,7 +3529,7 @@ try {
       `row unsnooze mod recorded ${JSON.stringify(rowMods)}`,
       'row-level unsnooze modifyLabels side effect not recorded'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Newsletter backlog cleanup', { exact: true }).first().waitFor({ timeout: 10000 })
     assert(true, 'row-level unsnooze restored the second thread to the Inbox', 'parked mail missing from the Inbox after restore')
@@ -3543,21 +3548,24 @@ try {
       await page.reload({ waitUntil: 'domcontentloaded' })
       const inbox = page.getByRole('complementary', { name: 'Inbox' })
       const content = page.getByRole('region', { name: 'Email content' })
+      const snoozePicker = page.getByRole('dialog', { name: 'Snooze until' })
       if (scenario === 'selected') {
-        await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+        await selectFolder(page, 'Snoozed')
         const parked = page.getByRole('complementary', { name: 'Snoozed' })
         for (const subject of ['Vendor pricing follow-up', 'Newsletter backlog cleanup']) {
           const row = parked.locator('li', { hasText: subject }).first()
           await row.getByRole('button', { name: 'unsnooze', exact: true }).click()
           await row.waitFor({ state: 'detached' })
         }
-        await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+        await selectFolder(page, 'Inbox')
       }
       await inbox.getByText('Launch checklist', { exact: true }).click()
       await content.getByRole('button', { name: 'snooze', exact: true }).click()
-      await content.getByRole('button', { name: 'Tomorrow', exact: true }).click()
-      await content.getByText('Nothing open yet :P').waitFor()
-      await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+      await snoozePicker.getByRole('button', { name: /Tomorrow/ }).click()
+      await content
+        .getByRole('heading', { name: 'Launch checklist', exact: true })
+        .waitFor({ state: 'detached' })
+      await selectFolder(page, 'Snoozed')
       const snoozed = page.getByRole('complementary', { name: 'Snoozed' })
       const waking = snoozed.getByText('Launch checklist', { exact: true })
       await waking.waitFor()
@@ -3678,7 +3686,7 @@ try {
         'the selected woken thread remained in Snoozed after the refetch'
       )
       if (selected === 'Launch checklist') {
-        await content.getByText('Nothing open yet :P').waitFor()
+        await content.getByText('No conversation selected').waitFor()
         assert(true, 'the selected woken conversation closes', 'the woken conversation stayed open')
       } else {
         assert(
@@ -3695,9 +3703,9 @@ try {
         )
       else await snoozed.getByText(freshTitle, { exact: true }).waitFor()
       await snapshot(page, `snooze-wake-${scenario}-after`)
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+      await selectFolder(page, 'Inbox')
       await inbox.getByText('Launch checklist', { exact: true }).waitFor()
-      await content.getByText('Nothing open yet :P').waitFor()
+      await content.getByText('No conversation selected').waitFor()
       assert(
         true,
         'Inbox lists the woken thread without reopening a stale selection',
@@ -3713,25 +3721,30 @@ try {
     // the Inbox. The mock holds the schedule; the clock makes the wake
     // deterministic without waiting real 24-hour presets out.
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
     await inbox.waitFor({ timeout: 10000 })
     const content = page.getByRole('region', { name: 'Email content' })
+    const snoozePicker = page.getByRole('dialog', { name: 'Snooze until' })
     // Park from the detail pane through the Tomorrow preset.
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
+    await snoozePicker.waitFor()
     assert(
-      (await content.getByRole('button', { name: 'Next week', exact: true }).count()) === 1,
+      (await snoozePicker.getByRole('button', { name: /Next week/ }).count()) === 1,
       'snooze opens the preset choices',
       'preset choices did not open'
     )
-    await content.getByRole('button', { name: 'Tomorrow', exact: true }).click()
-    await inbox
+    await snoozePicker.getByRole('button', { name: /Tomorrow/ }).click()
+    await open
       .getByText('Launch checklist', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
     assert(true, 'snoozed row left the Inbox list', 'row stayed listed')
-    await content.getByText('Nothing open yet :P').waitFor({ timeout: 10000 })
-    assert(true, 'detail pane closed after snooze', 'detail pane stayed open')
+    await content
+      .getByRole('heading', { name: 'Launch checklist', exact: true })
+      .waitFor({ state: 'detached', timeout: 10000 })
+    assert(true, 'detail pane moved past the snoozed conversation', 'detail pane stayed on the snoozed conversation')
     // The wake of record is the schedule entry, not the label alone.
     const schedule = await page.evaluate(() => [...(window.__snoozeSchedule ?? [])])
     assert(
@@ -3753,7 +3766,7 @@ try {
     )
     // The Snoozed rail is the union: the emulated row lists beside the
     // native parked mail, deduped to one entry per concept.
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     const snoozed = page.getByRole('complementary', { name: 'Snoozed' })
     await snoozed.waitFor({ timeout: 10000 })
     await snoozed.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -3764,7 +3777,7 @@ try {
       .waitFor({ timeout: 10000 })
     assert(true, 'native parked thread still lists in the Snoozed view', 'native row missing')
     // All Mail keeps parked mail visible regardless of which side parked it.
-    await page.getByRole('button', { name: 'All Mail', exact: true }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     await allMail.waitFor({ timeout: 10000 })
     await allMail
@@ -3792,7 +3805,7 @@ try {
     })
     await page.clock.fastForward(48 * 60 * 60 * 1000)
     await page.waitForFunction(() => Boolean(window.__releaseSnoozeTick), undefined, { timeout: 5000 })
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.getByText('Wake pagination 1', { exact: true }).waitFor({ timeout: 5000 })
     const query = page.getByRole('searchbox', { name: 'Search emails' })
     await query.fill('Launch checklist')
@@ -3874,12 +3887,12 @@ try {
       .click()
     await page.getByRole('heading', { name: 'Q3 budget draft' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
-    await content.getByRole('button', { name: 'Next week', exact: true }).click()
-    await inbox
+    await snoozePicker.getByRole('button', { name: /Next week/ }).click()
+    await open
       .getByText('Q3 budget draft', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     await snoozed.waitFor({ timeout: 10000 })
     const parkedLi = snoozed.locator('li', { hasText: 'Q3 budget draft' }).first()
     await parkedLi.waitFor({ timeout: 10000 })
@@ -3904,17 +3917,19 @@ try {
     )
     // Restore from the detail pane: re-park and unsnooze through the open
     // thread, the same verb the row button reaches.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
     await content.getByRole('button', { name: 'snooze', exact: true }).click()
-    await content.getByRole('button', { name: 'Later this week', exact: true }).click()
-    await inbox
+    await snoozePicker
+      .getByRole('button', { name: /(Later this week|This weekend|In two days)/ })
+      .click()
+    await open
       .getByText('Launch checklist', { exact: true })
       .first()
       .waitFor({ state: 'detached', timeout: 10000 })
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     await snoozed.waitFor({ timeout: 10000 })
     await page.evaluate(async () => {
       const api = window.__packagedFixtureApi ?? window.api
@@ -3958,7 +3973,7 @@ try {
       'detail restore cleared the schedule record',
       'schedule record survived the detail restore'
     )
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox
       .getByText('Launch checklist', { exact: true })
@@ -3971,7 +3986,7 @@ try {
       const api = window.__packagedFixtureApi ?? window.api
       await api.snoozeThread('thread-launch', Date.now() + 1000)
     })
-    await page.getByRole('button', { name: 'All Mail', exact: true }).click()
+    await selectFolder(page, 'All Mail')
     await allMail.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 5000 })
     await activateLoadMore(page, allMail)
     const allMailTail = allMail.getByText('Wake pagination 31', { exact: true })
@@ -4019,7 +4034,7 @@ try {
   journeys.set('category-views', async () => {
     // The Important view is the IMPORTANT label: it lists the seeded
     // important mail and nothing labeled for a category tab.
-    await page.getByRole('button', { name: 'Important', exact: true }).click()
+    await selectFolder(page, 'Important')
     const important = page.getByRole('complementary', { name: 'Important' })
     await important.waitFor({ timeout: 10000 })
     await important
@@ -4041,7 +4056,7 @@ try {
       ['Forums', 'New reply in your thread']
     ]
     for (const [rail, subject] of views) {
-      await page.getByRole('button', { name: rail, exact: true }).click()
+      await selectFolder(page, rail)
       const view = page.getByRole('complementary', { name: rail })
       await view.waitFor({ timeout: 10000 })
       await view.getByText(subject, { exact: true }).first().waitFor({ timeout: 10000 })
@@ -4055,7 +4070,7 @@ try {
       }
     }
     // Selecting from a category view opens the normal detail, like Inbox.
-    await page.getByRole('button', { name: 'Social', exact: true }).click()
+    await selectFolder(page, 'Social')
     await page
       .getByRole('complementary', { name: 'Social' })
       .getByText('Weekend meetup photos', { exact: true })
@@ -4066,7 +4081,7 @@ try {
     // A category label is not an All Mail removal: the Gmail API's no-label
     // default excludes only SPAM and TRASH, so category and important mail
     // still lists there.
-    await page.getByRole('button', { name: 'All Mail', exact: true }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     await allMail.waitFor({ timeout: 10000 })
     await allMail.getByText('Weekend meetup photos', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -4120,7 +4135,7 @@ try {
     assert(folded === 1, 'bold survives the refetch fold-in', 'unread state lost in the fold')
     assert((await subjectWeightOf(row)) === '700', 'folded row still renders bold', 'folded row lost the bold weight')
     // Same thread, same bold state, different folder view: All Mail.
-    await page.getByRole('button', { name: 'All Mail' }).click()
+    await selectFolder(page, 'All Mail')
     const allMail = page.getByRole('complementary', { name: 'All Mail' })
     const allRow = allMail.locator('li', { hasText: 'Launch checklist' }).first()
     await allRow.waitFor({ timeout: 10000 })
@@ -4128,7 +4143,7 @@ try {
     const allReadRow = allMail.locator('li', { hasText: 'Q3 budget draft' }).first()
     assert((await subjectWeightOf(allReadRow)) === '400', 'read row is normal weight in All Mail', 'read row bold in All Mail')
     // Snoozed view: one row toggled unread next to a read parked row.
-    await page.getByRole('button', { name: 'Snoozed', exact: true }).click()
+    await selectFolder(page, 'Snoozed')
     const snoozed = page.getByRole('complementary', { name: 'Snoozed' })
     await snoozed.waitFor({ timeout: 10000 })
     const parkedRow = snoozed.locator('li', { hasText: 'Vendor pricing follow-up' }).first()
@@ -4138,7 +4153,7 @@ try {
     const parkedReadRow = snoozed.locator('li', { hasText: 'Newsletter backlog cleanup' }).first()
     assert((await subjectWeightOf(parkedReadRow)) === '400', 'read parked row stays normal in Snoozed', 'read parked row bold in Snoozed')
     // Category view: the same treatment on a Promotions row.
-    await page.getByRole('button', { name: 'Promotions', exact: true }).click()
+    await selectFolder(page, 'Promotions')
     const promotions = page.getByRole('complementary', { name: 'Promotions' })
     await promotions.waitFor({ timeout: 10000 })
     const promoRow = promotions.locator('li', { hasText: 'Trail shoes flash sale' }).first()
@@ -4147,7 +4162,7 @@ try {
     assert((await subjectWeightOf(promoRow)) === '700', 'unread row renders bold in Promotions', 'unread row not bold in Promotions')
     // Opening the unread thread marks it read automatically: the bold
     // affordance clears the moment the mutation lands.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     const autoReadMods = () => page.evaluate(() => window.__mods)
     await page.getByText('Launch checklist', { exact: true }).first().click()
     await page.getByRole('heading', { name: 'Launch checklist' }).waitFor({ timeout: 10000 })
@@ -4167,255 +4182,779 @@ try {
     await snapshot(page, 'unread-bold')
     return 'unread-bold'
   })
-  journeys.set('sidebar', async () => {
-    // The folder rail: every affordance renders once and opens its view.
-    // The rail's labels surface stays hidden in the default view; the
-    // `labels` journey proves that absence too.
-    const rail = page.getByRole('navigation', { name: 'Mail folders' })
-    await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    const FOLDERS = [
-      'Inbox',
-      'Starred',
-      'Snoozed',
-      'Important',
-      'Social',
-      'Promotions',
-      'Updates',
-      'Forums',
-      'Drafts',
-      'Sent',
-      'Spam',
-      'Trash',
-      'All Mail'
-    ]
-    for (const name of FOLDERS) {
-      const count = await rail.getByRole('button', { name, exact: true }).count()
-      assert(
-        count === 1,
-        `the ${name} rail affordance is unique`,
-        `rail affordance for ${name} missing or duplicated (count ${count})`
-      )
+  journeys.set('triage-sidebar', async () => {
+    if (!EXECUTABLE) await page.setViewportSize({ width: 1440, height: 1240 })
+    await page.clock.setFixedTime(await page.evaluate(() => new Date(2026, 11, 17, 12).getTime()))
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    const group = (name) => inbox.getByRole('region', { name, exact: true })
+    const thread = (name, subject) => group(name).getByRole('listitem').filter({ hasText: subject })
+    const reader = page.getByRole('region', { name: 'Email content' })
+    const heading = (subject) => reader.getByRole('heading', { name: subject, exact: true })
+    const toggleFor = (name) =>
+      inbox.getByRole('button', { name: `Toggle ${name}`, exact: true })
+    const expand = async (name) => {
+      const button = toggleFor(name)
+      if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+    }
+    const mods = () => page.evaluate(() => window.__mods)
+    const schedule = () => page.evaluate(() => [...window.__snoozeSchedule])
+    const selectedSubject = async () =>
+      (await inbox.locator('[aria-current="true"] .mail-row-subject').first().textContent())?.trim()
+    const first = 'Historical unread inbox'
+    await heading(first).waitFor()
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.triage-section-toggle small')]
+        .slice(1)
+        .every((count) => Number(count.textContent.replace(/\D/g, '')) > 0)
+    )
+    const closed = await Promise.all(
+      ['Waiting', 'Snoozed', 'Settled'].map(async (name) => ({
+        name,
+        expanded: await toggleFor(name).getAttribute('aria-expanded'),
+        count: await toggleFor(name).locator('small').textContent(),
+        rows: await group(name).getByRole('listitem').count()
+      }))
+    )
+    assert(
+      (await toggleFor('Open').getAttribute('aria-expanded')) === 'true' &&
+        closed.every(
+          ({ expanded, count, rows }) =>
+            expanded === 'false' && Number((count ?? '').replace(/\D/g, '')) > 0 && rows === 0
+        ) &&
+        (await inbox.locator('.triage-section-toggle').last().getAttribute('aria-label')) ===
+          'Toggle Settled',
+      'Open is expanded while Waiting, Snoozed, and Settled start collapsed with their counts and no rows',
+      `incorrect initial section state: ${JSON.stringify({ closed })}`
+    )
+
+    await page.evaluate(() => {
+      for (const subject of ['Keyboard first', 'Keyboard second']) {
+        window.__pushSync(window.__deliverMail({ subject, labelIds: ['INBOX'] }).delta)
+      }
+    })
+    await thread('Open', 'Keyboard second').waitFor()
+    const openSubjects = (await group('Open').locator('.mail-row-subject').allTextContents()).map(
+      (subject) => subject.trim()
+    )
+    const firstIndex = openSubjects.indexOf(first)
+    assert(
+      firstIndex >= 0 && openSubjects.includes('Keyboard first') && openSubjects.includes('Keyboard second'),
+      'the keyboard fixture adds two read Open rows',
+      `delivered Open rows are missing: ${JSON.stringify(openSubjects)}`
+    )
+    const beforeNavigation = (await mods()).length
+    await page.keyboard.press('k')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(
+      (await selectedSubject()) === openSubjects[firstIndex - 1],
+      `k selects the previous Open row (${openSubjects[firstIndex - 1]})`,
+      `k selected ${await selectedSubject()}`
+    )
+    await page.keyboard.press('k')
+    await heading(openSubjects[firstIndex - 2]).waitFor()
+    await page.keyboard.press('j')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(
+      (await selectedSubject()) === openSubjects[firstIndex - 1],
+      'j moves the selection forward again',
+      `j selected ${await selectedSubject()}`
+    )
+    assert(
+      (await mods()).length === beforeNavigation,
+      'j/k navigation reads no mail and writes nothing',
+      'keyboard navigation wrote to Gmail'
+    )
+    await reader.locator('.reader-card-header').focus()
+    await page.keyboard.press('Enter')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    await page.keyboard.press('o')
+    await heading(openSubjects[firstIndex - 1]).waitFor()
+    assert(true, 'Enter and o keep the selected conversation open', '')
+
+    await expand('Settled')
+    await thread('Settled', 'Launch checklist').waitFor()
+    await expand('Snoozed')
+    await thread('Snoozed', 'Vendor pricing follow-up').waitFor()
+    await expand('Waiting')
+    await thread('Waiting', 'Historical send 29 days ago').waitFor()
+    await snapshot(page, 'keyboard-sidebar')
+
+    const settleSubject = openSubjects[firstIndex - 1]
+    const settleRow = thread('Open', settleSubject)
+    const settleId = await settleRow.getAttribute('data-thread-id')
+    await page.keyboard.press('e')
+    await thread('Settled', settleSubject).waitFor()
+    await settleRow.waitFor({ state: 'detached' })
+    const settleMod = (await mods()).find(
+      (mod) => mod.id === settleId && mod.removeLabelIds?.includes('INBOX')
+    )
+    assert(
+      settleMod?.settle === true,
+      'e settles the selected Open conversation into Settled',
+      `e did not archive the selected conversation: ${JSON.stringify(settleMod)}`
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+    await heading(settleSubject).waitFor()
+    const unsettleMod = (await mods()).at(-1)
+    assert(
+      unsettleMod.id === settleId && unsettleMod.addLabelIds?.includes('INBOX'),
+      'z restores a settled conversation with the reverse INBOX write',
+      `z did not restore the settled conversation: ${JSON.stringify(unsettleMod)}`
+    )
+    await snapshot(page, 'keyboard-settled')
+
+    const picker = page.getByRole('dialog', { name: 'Snooze until' })
+    const beforeSnooze = (await mods()).length
+    await page.keyboard.press('s')
+    await picker.waitFor()
+    const shortcuts = await picker
+      .locator('button[aria-keyshortcuts]')
+      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-keyshortcuts')))
+    const times = await picker
+      .locator('time')
+      .evaluateAll((items) => items.map((time) => Date.parse(time.dateTime)))
+    assert(
+      JSON.stringify(shortcuts) === JSON.stringify(['1', '2', '3']) &&
+        times.length === 3 &&
+        times[0] < times[1] &&
+        times[1] < times[2],
+      's opens the picker with three numbered presets in time order',
+      `the picker presets were ${JSON.stringify({ shortcuts, times })}`
+    )
+    await page.keyboard.press('Escape')
+    await picker.waitFor({ state: 'detached' })
+    assert(
+      (await schedule()).length === 0 && (await mods()).length === beforeSnooze,
+      'Escape cancels the snooze picker without a write',
+      'cancelling the picker wrote a snooze'
+    )
+    await page.keyboard.press('s')
+    await picker.waitFor()
+    const second = await picker.locator('time').nth(1).getAttribute('datetime')
+    await page.keyboard.press('2')
+    await picker.waitFor({ state: 'detached' })
+    await thread('Snoozed', settleSubject).waitFor()
+    const snoozedAt = await page.evaluate((id) => window.__snoozeSchedule.get(id), settleId)
+    const snoozeMod = (await mods()).at(-1)
+    assert(
+      snoozedAt === Date.parse(second) &&
+        snoozeMod.id === settleId &&
+        snoozeMod.addLabelIds?.includes('Snoozed by Mailsy') &&
+        snoozeMod.removeLabelIds?.includes('INBOX'),
+      'number 2 snoozes at the displayed second preset',
+      `the numbered preset scheduled ${snoozedAt} instead of ${Date.parse(second)}`
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+    await heading(settleSubject).waitFor()
+    const unsnoozeMod = (await mods()).at(-1)
+    assert(
+      (await schedule()).length === 0 &&
+        unsnoozeMod.id === settleId &&
+        unsnoozeMod.addLabelIds?.includes('INBOX') &&
+        unsnoozeMod.removeLabelIds?.includes('Snoozed by Mailsy'),
+      'z undoes a snooze with the reverse label pair and clears the schedule',
+      `z left the snooze behind: ${JSON.stringify(unsnoozeMod)}`
+    )
+    await snapshot(page, 'keyboard-snoozed')
+
+    await page.keyboard.press('b')
+    await picker.waitFor()
+    await page.keyboard.press('1')
+    await picker.waitFor({ state: 'detached' })
+    await thread('Snoozed', settleSubject).waitFor()
+    assert(
+      (await page.evaluate((id) => window.__snoozeSchedule.has(id), settleId)) === true,
+      'b is a snooze alias',
+      'b did not open and apply a snooze preset'
+    )
+    await page.keyboard.press('z')
+    await thread('Open', settleSubject).waitFor()
+
+    // Message actions drive the same reader toolbar paths as a click:
+    // r reply, a reply all, f forward, c compose, Shift+U mark unread, and
+    // # trash. # has no reverse path, so z must not undo it.
+    const messageSubject = 'Keyboard first'
+    await thread('Open', messageSubject).locator('.mail-row-main').click()
+    await heading(messageSubject).waitFor()
+    await page.keyboard.press('r')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const replyTo = await page.locator('.composerField input').first().inputValue()
+    const replySubject = await page.getByLabel('Subject', { exact: true }).inputValue()
+    assert(
+      replyTo.includes('news@delivered.example') && replySubject === `Re: ${messageSubject}`,
+      `r opens the toolbar reply to the sender (${replyTo})`,
+      `r opened the wrong reply draft: ${JSON.stringify({ replyTo, replySubject })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await thread('Settled', 'Standup notes').locator('.mail-row-main').click()
+    await heading('Standup notes').waitFor()
+    await page.keyboard.press('a')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const allTo = await page.locator('.composerField input').first().inputValue()
+    const allCc = await page.locator('.composer').getByLabel('Cc', { exact: true }).inputValue()
+    assert(
+      allTo.includes('ada@example.com') &&
+        allTo.includes('ben@example.com') &&
+        !allTo.includes('nia@example.com') &&
+        !allTo.includes('me@example.com') &&
+        allCc === 'Nia Chambers <nia@example.com>',
+      `a opens the toolbar reply-all with the original To/Cc split (${allTo}; cc ${allCc})`,
+      `a produced the wrong recipients: ${JSON.stringify({ allTo, allCc })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await page.keyboard.press('f')
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor()
+    const forwardTo = await page.locator('.composerField input').first().inputValue()
+    const forwardSubject = await page.getByLabel('Subject', { exact: true }).inputValue()
+    assert(
+      forwardTo === '' && forwardSubject === 'Fwd: Standup notes',
+      `f opens the toolbar forward with an empty To (${forwardSubject})`,
+      `f opened the wrong forward draft: ${JSON.stringify({ forwardTo, forwardSubject })}`
+    )
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'Compose email' }).waitFor({ state: 'detached' })
+
+    await page.keyboard.press('c')
+    await page.getByRole('heading', { name: 'New email' }).waitFor()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
+
+    await thread('Open', messageSubject).locator('.mail-row-main').click()
+    await heading(messageSubject).waitFor()
+    const messageId = await thread('Open', messageSubject).getAttribute('data-thread-id')
+    const beforeUnreadKey = (await mods()).length
+    await page.keyboard.press('Shift+U')
+    await page.waitForFunction(
+      (subject) =>
+        [...document.querySelectorAll('.triage-section[aria-label="Open"] li')].some(
+          (row) => row.textContent?.includes(subject) && row.classList.contains('unread')
+        ),
+      messageSubject
+    )
+    const unreadMod = (await mods()).at(-1)
+    assert(
+      unreadMod.id === messageId && unreadMod.addLabelIds?.includes('UNREAD'),
+      'Shift+U marks the selected read conversation unread',
+      `Shift+U wrote ${JSON.stringify(unreadMod)}`
+    )
+    await page.keyboard.press('Shift+U')
+    await page.waitForTimeout(150)
+    assert(
+      (await mods()).length === beforeUnreadKey + 1,
+      'Shift+U is a no-op on an already unread conversation',
+      'a second Shift+U wrote to Gmail'
+    )
+
+    await selectFolder(page, 'Drafts')
+    const drafts = page.getByRole('complementary', { name: 'Drafts' })
+    await drafts.getByText('Draft: Q4 planning notes').first().waitFor()
+    await drafts.getByText('Draft: Q4 planning notes').first().click()
+    await reader.getByRole('heading', { name: 'Draft', exact: true }).waitFor()
+    await page.keyboard.press('r')
+    await page.waitForFunction(() =>
+      document.activeElement?.classList.contains('body-editor')
+    )
+    assert(true, 'r focuses the open draft editor instead of opening a reply', '')
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    })
+    const dismissDiscard = page.waitForEvent('dialog').then((dialog) => dialog.dismiss())
+    await page.keyboard.press('#')
+    await dismissDiscard
+    await page.waitForTimeout(150)
+    assert(
+      (await page.evaluate(() => (window.__draftDiscards ?? []).length)) === 0 &&
+        (await drafts.getByText('Draft: Q4 planning notes').count()) > 0,
+      '# on a draft asks before discarding, and dismissing keeps the draft',
+      'a dismissed # discarded the draft'
+    )
+    await selectFolder(page, 'Inbox')
+    await inbox.waitFor()
+    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
+    await heading('Keyboard second').waitFor()
+
+    const query = page.getByRole('searchbox', { name: 'Search emails' })
+    const beforeTyping = (await mods()).length
+    const headingBeforeTyping = await reader.locator('.reader-card-header h2').textContent()
+    await query.focus()
+    for (const key of ['j', 'e', 's', 'r', 'a', 'f', 'c', '#', 'Shift+U']) {
+      await page.keyboard.press(key)
     }
     assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 0,
-      'the rail hides the labels surface in the default view',
-      'New label affordance rendered in the default view'
+      (await query.inputValue()) === 'jesrafc#U' &&
+        (await mods()).length === beforeTyping &&
+        (await picker.count()) === 0 &&
+        (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await page.getByRole('heading', { name: 'New email' }).count()) === 0 &&
+        (await reader.locator('.reader-card-header h2').textContent()) === headingBeforeTyping,
+      'triage and message keys type into the search box instead of firing',
+      'a triage or message key fired while the search box was focused'
     )
-    // Clicks open their views; sample the ends of the rail where a dead
-    // affordance would stop real folder browsing.
-    await rail.getByRole('button', { name: 'All Mail', exact: true }).click()
-    await page.getByRole('complementary', { name: 'All Mail' }).waitFor({ timeout: 10000 })
-    log('pass: the All Mail affordance opens its view')
-    await rail.getByRole('button', { name: 'Trash', exact: true }).click()
-    await page.getByRole('complementary', { name: 'Trash' }).waitFor({ timeout: 10000 })
-    log('pass: the Trash affordance opens its view')
-    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    log('pass: the Inbox affordance opens its view again')
+    await query.fill('')
+    await page.waitForTimeout(100)
+
+    await page.getByRole('button', { name: 'Compose', exact: true }).click()
+    await reader.getByRole('heading', { name: 'New email' }).waitFor()
+    const beforeComposer = (await mods()).length
+    await reader.locator('.body-editor').click()
+    for (const key of ['e', 's', 'j', 'r', 'a', 'f', 'c', '#', 'Shift+U']) {
+      await page.keyboard.press(key)
+    }
+    assert(
+      (await mods()).length === beforeComposer &&
+        (await picker.count()) === 0 &&
+        (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await reader.getByRole('heading', { name: 'New email' }).count()) === 1,
+      'triage and message keys do not fire while the composer has focus',
+      'a triage or message key fired in the composer'
+    )
+    await reader.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await reader.getByRole('heading', { name: 'New email' }).waitFor({ state: 'detached' })
+
+    const lastOpenRow = group('Open').getByRole('listitem').last()
+    const lastOpenSubject = (
+      await lastOpenRow.locator('.mail-row-subject').textContent()
+    ).trim()
+    await lastOpenRow.locator('.mail-row-main').click()
+    await heading(lastOpenSubject).waitFor()
+    await page.keyboard.press('j')
+    await heading('Historical send 29 days ago').waitFor()
+    assert(
+      (await selectedSubject()) === 'Historical send 29 days ago',
+      'j crosses from Open into the expanded Waiting section',
+      `j stopped on ${await selectedSubject()}`
+    )
+    const waitingRow = thread('Waiting', 'Historical send 29 days ago')
+    const waitingId = await waitingRow.getAttribute('data-thread-id')
+    const beforeLocalSettle = (await mods()).length
+    await page.keyboard.press('e')
+    await thread('Settled', 'Historical send 29 days ago').waitFor()
+    assert(
+      (await mods()).length === beforeLocalSettle,
+      'e settles a sent-only Waiting conversation without a Gmail write',
+      'settling a sent-only conversation wrote to Gmail'
+    )
+    await page.keyboard.press('z')
+    await thread('Waiting', 'Historical send 29 days ago').waitFor()
+    await heading('Historical send 29 days ago').waitFor()
+    assert(
+      (await mods()).length === beforeLocalSettle && waitingId.length > 0,
+      'z restores a locally settled Waiting conversation',
+      'z did not restore the Waiting conversation'
+    )
+
+    await page.evaluate(() => {
+      for (let i = 1; i <= 35; i++)
+        window.__deliverMail({ subject: `Archived keyboard ${i}`, labelIds: [] })
+      window.__pushSync({ kind: 'reset' })
+    })
+    await page.waitForFunction(() => {
+      const count = document.querySelector(
+        '.triage-section[aria-label="Settled"] .triage-section-toggle small'
+      )
+      return count && Number(count.textContent.replace(/\D/g, '')) > 30
+    })
+    const settledLabel = await toggleFor('Settled').textContent()
+    assert(
+      !(settledLabel ?? '').includes('+') &&
+        Number((settledLabel ?? '').replace(/\D/g, '')) > 30,
+      'Settled reports its full count without a truncation marker',
+      `Settled reported a truncated count: ${settledLabel}`
+    )
+    const more = group('Settled').getByRole('button', { name: 'Load more settled' })
+    await more.waitFor()
+    await more.click()
+    await thread('Settled', 'Archived keyboard 35').waitFor()
+    await snapshot(page, 'keyboard-settled-count')
+
+    const folders = await openFolders(page)
+    const headersCovered = await page.evaluate(() => {
+      const panel = document.querySelector('.folder-menu-panel')
+      if (!panel) return true
+      const panelRect = panel.getBoundingClientRect()
+      return [...document.querySelectorAll('.triage-section h2')].some((header) => {
+        const rect = header.getBoundingClientRect()
+        const x = Math.max(panelRect.left + 6, rect.left + 6)
+        const y = Math.max(panelRect.top + 6, rect.top + 4)
+        if (
+          x >= Math.min(panelRect.right - 6, rect.right) ||
+          y >= Math.min(panelRect.bottom - 6, rect.bottom)
+        )
+          return false
+        const top = document.elementFromPoint(x, y)
+        return top !== null && header.contains(top)
+      })
+    })
+    assert(
+      !headersCovered,
+      'the folder drawer covers the sticky triage headers',
+      'a triage header painted over the folder drawer'
+    )
+    await snapshot(page, 'keyboard-folders')
+    await page.keyboard.press('Escape')
+    await folders.waitFor({ state: 'hidden' })
+
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      window.__listCalls = 0
+      const list = api.listFolder
+      api.listFolder = (...args) => {
+        window.__listCalls++
+        return list(...args)
+      }
+    })
+    await page.evaluate(() => {
+      const { delta } = window.__deliverMail({
+        threadId: 'history-read',
+        subject: 'Re: Historical read inbox',
+        labelIds: []
+      })
+      window.__pushSync(delta)
+    })
+    await page.waitForTimeout(500)
+    assert(
+      (await page.evaluate(() => window.__listCalls)) === 0,
+      'a sync delta updates triage rows without refetching the groups',
+      'a sync delta refetched triage lists'
+    )
+    await page.evaluate(() => {
+      window.__pushSync(
+        window.__deliverMail({ subject: 'Re: Historical read inbox', threadId: 'history-read' })
+          .delta
+      )
+    })
+    await thread('Open', 'Historical read inbox').waitFor()
+    await thread('Settled', 'Historical read inbox').waitFor({ state: 'detached' })
+    assert(true, 'a new inbound reply reopens a historical Settled conversation', '')
+
+    await page.setViewportSize({ width: 1440, height: 600 })
+    await page.locator('.sidebar-scroll').hover()
+    await page.mouse.wheel(0, 220)
+    await page.waitForFunction(
+      () => document.querySelector('.sidebar-scroll').scrollTop > 0
+    )
+    const beforeListWheel = (await mods()).length
+    await page.mouse.wheel(180, 0)
+    assert(
+      (await mods()).length === beforeListWheel && (await picker.count()) === 0,
+      'wheel input over the list scrolls normally without triage',
+      'a list wheel gesture wrote to Gmail'
+    )
+    await page.setViewportSize({ width: 1440, height: 1240 })
+
+    const wideSubject = 'Keyboard second'
+    await thread('Open', wideSubject).locator('.mail-row-main').click()
+    await heading(wideSubject).waitFor()
+    const frame = reader.frameLocator('iframe').first()
+    const pane = frame.locator('body')
+    await pane.waitFor()
+    await pane.evaluate((body) => {
+      body.insertAdjacentHTML(
+        'afterbegin',
+        '<div id="wide-mail" style="overflow-x:auto"><table><tr><td style="min-width:3000px">Wide email table</td></tr></table></div>'
+      )
+    })
+    const wideMail = frame.locator('#wide-mail')
+    await wideMail.hover()
+    const beforeReaderWheel = (await mods()).length
+    await page.mouse.wheel(165, 0)
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.email-content iframe')?.contentDocument?.querySelector('#wide-mail')
+          ?.scrollLeft > 0
+    )
+    assert(
+      (await mods()).length === beforeReaderWheel && (await picker.count()) === 0,
+      'horizontal wheel input scrolls a wide email instead of triaging it',
+      'a reader wheel gesture wrote to Gmail'
+    )
+    await wideMail.evaluate((element) => element.remove())
+    await snapshot(page, 'keyboard-native-scroll')
+
+    await thread('Open', 'Keyboard second').locator('.mail-row-main').click()
+    await heading('Keyboard second').waitFor()
+    const rejectId = await thread('Open', 'Keyboard second').getAttribute('data-thread-id')
+    await page.evaluate((id) => {
+      const api = window.__packagedFixtureApi ?? window.api
+      window.__restoreModifyLabels = api.modifyLabels
+      const modify = api.modifyLabels
+      api.modifyLabels = async (request) => {
+        if (request.id !== id || !request.removeLabelIds?.includes('INBOX')) return modify(request)
+        return new Promise((_, reject) => {
+          window.__rejectTriageWrite = () => reject(new Error('Archive unavailable'))
+        })
+      }
+    }, rejectId)
+    await page.keyboard.press('e')
+    await page.waitForFunction(() => typeof window.__rejectTriageWrite === 'function')
+    await page.evaluate(() => window.__rejectTriageWrite())
+    await page.getByRole('alert').filter({ hasText: 'Archive unavailable' }).waitFor()
+    await thread('Open', 'Keyboard second').waitFor()
+    assert(
+      (await thread('Settled', 'Keyboard second').count()) === 0,
+      'a rejected settle leaves the conversation in Open',
+      'a rejected settle moved the row'
+    )
+    await page.evaluate((id) => {
+      const api = window.__packagedFixtureApi ?? window.api
+      window.__restoreSnoozeThread = api.snoozeThread
+      const snooze = api.snoozeThread
+      api.snoozeThread = async (threadId, at) => {
+        if (threadId === id) throw new Error('Snooze unavailable')
+        return snooze(threadId, at)
+      }
+    }, rejectId)
+    await page.keyboard.press('s')
+    await picker.waitFor()
+    await page.keyboard.press('1')
+    await page.getByRole('alert').filter({ hasText: 'Snooze unavailable' }).waitFor()
+    assert(
+      (await thread('Snoozed', 'Keyboard second').count()) === 0 &&
+        (await page.evaluate((id) => window.__snoozeSchedule.has(id), rejectId)) === false,
+      'a rejected snooze leaves the conversation in Open with no schedule',
+      'a rejected snooze moved the row or left a schedule'
+    )
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      api.modifyLabels = window.__restoreModifyLabels
+      api.snoozeThread = window.__restoreSnoozeThread
+    })
+
+    await toggleFor('Open').click()
+    await page.keyboard.press('j')
+    await heading('Vendor pricing follow-up').waitFor()
+    assert(
+      (await selectedSubject()) === 'Vendor pricing follow-up',
+      'j skips a collapsed Open section and starts at the first expanded section',
+      `j selected ${await selectedSubject()} with Open collapsed`
+    )
+    await toggleFor('Open').click()
+    await group('Open').getByRole('listitem').first().waitFor()
+
+    const trashSubject = 'Keyboard second'
+    await thread('Open', trashSubject).locator('.mail-row-main').click()
+    await heading(trashSubject).waitFor()
+    const trashId = await thread('Open', trashSubject).getAttribute('data-thread-id')
+    const beforeTrash = (await mods()).length
+    await page.keyboard.press('#')
+    await thread('Open', trashSubject).waitFor({ state: 'detached' })
+    const trashMod = (await mods()).at(-1)
+    assert(
+      trashMod.id === trashId &&
+        trashMod.addLabelIds?.includes('TRASH') &&
+        trashMod.removeLabelIds?.includes('INBOX'),
+      '# moves the selected conversation to Trash',
+      `# wrote ${JSON.stringify(trashMod)}`
+    )
+    await page.keyboard.press('z')
+    await page.waitForTimeout(300)
+    assert(
+      (await mods()).length === beforeTrash + 1 &&
+        (await thread('Open', trashSubject).count()) === 0,
+      'z does not undo # because no trash reverse path exists',
+      'z wrote after # or restored the trashed row'
+    )
+
+    for (let guard = 0; guard < 12; guard++) {
+      const rows = group('Open').getByRole('listitem')
+      if ((await rows.count()) === 0) break
+      const row = rows.first()
+      const rowId = await row.getAttribute('data-thread-id')
+      const subject = (await row.locator('.mail-row-subject').textContent()).trim()
+      await row.locator('.mail-row-main').click()
+      await heading(subject).waitFor()
+      await page.keyboard.press('e')
+      await group('Open').locator(`[data-thread-id="${rowId}"]`).waitFor({ state: 'detached' })
+    }
+    await page.waitForFunction(() => {
+      const section = document.querySelector('.triage-section[aria-label="Open"]')
+      return section?.textContent.includes('No open conversations')
+    })
+    assert(
+      (await group('Open').getByRole('listitem').count()) === 0,
+      'settling every Open conversation leaves an empty Open section',
+      'the Open section still lists conversations'
+    )
+    const beforeEmptyMessageKeys = (await mods()).length
+    for (const key of ['r', 'a', 'f']) await page.keyboard.press(key)
+    await page.waitForTimeout(150)
+    assert(
+      (await page.getByRole('heading', { name: 'Compose email' }).count()) === 0 &&
+        (await page.getByRole('heading', { name: 'New email' }).count()) === 0 &&
+        (await mods()).length === beforeEmptyMessageKeys,
+      'r/a/f do nothing with no selected conversation',
+      'a message key fired with no selected conversation'
+    )
+    await snapshot(page, 'keyboard-caught-up')
+    return 'triage-sidebar'
+  })
+  journeys.set('sidebar', async () => {
+    const folders = page.getByRole('navigation', { name: 'Mail folders' })
+    await page.getByRole('complementary', { name: 'Inbox' }).waitFor()
+    await folders.waitFor({ state: 'hidden' })
+    await openFolders(page)
+    const names = [
+      'Inbox', 'Starred', 'Snoozed', 'Important', 'Social', 'Promotions', 'Updates',
+      'Forums', 'Drafts', 'Sent', 'Spam', 'Trash', 'All Mail'
+    ]
+    for (const name of names) {
+      assert(
+        (await folders.getByRole('button', { name, exact: true }).count()) === 1,
+        'unique folder affordance: ' + name,
+        'folder affordance missing or duplicated: ' + name
+      )
+    }
+    for (const name of ['All Mail', 'Trash', 'Inbox']) {
+      await selectFolder(page, name)
+      await page.getByRole('complementary', { name, exact: true }).waitFor()
+      await folders.waitFor({ state: 'hidden' })
+    }
+    assert(true, 'folder selection opens the destination and closes the menu', '')
+    const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.evaluate(() => {
+      const api = window.__packagedFixtureApi ?? window.api
+      const list = api.listFolder
+      window.__folderListCalls = []
+      api.listFolder = async (options = {}) => {
+        window.__folderListCalls.push({
+          folder: options.folder,
+          triageGroup: options.triageGroup,
+          pageToken: options.pageToken
+        })
+        const result = await list(options)
+        if (
+          window.__holdInboxRefresh &&
+          options.folder === 'inbox' &&
+          options.triageGroup === 'Open' &&
+          !options.pageToken
+        ) {
+          return new Promise((resolve) => {
+            window.__releaseInboxRefresh = () => resolve(result)
+          })
+        }
+        return result
+      }
+    })
+
+    await selectFolder(page, 'Starred')
+    await page.getByRole('complementary', { name: 'Starred', exact: true }).waitFor()
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+    })
+    await selectFolder(page, 'Inbox')
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    assert(
+      (await page.evaluate(() => window.__folderListCalls.length)) === 0,
+      'returning from Starred within the TTL reuses the inbox cache without listFolder calls',
+      `returning from Starred refetched: ${JSON.stringify(await page.evaluate(() => window.__folderListCalls))}`
+    )
+
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+    })
+    await selectFolder(page, 'All Mail')
+    await page.getByRole('complementary', { name: 'All Mail', exact: true }).waitFor()
+    await selectFolder(page, 'Inbox')
+    await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    assert(
+      (await page.evaluate(() => window.__folderListCalls.length)) === 0,
+      'a cached folder round trip makes no listFolder calls in either direction',
+      `the cached folder round trip refetched: ${JSON.stringify(await page.evaluate(() => window.__folderListCalls))}`
+    )
+
+    await selectFolder(page, 'Starred')
+    await page.getByRole('complementary', { name: 'Starred', exact: true }).waitFor()
+    await page.evaluate(() => {
+      window.__folderListCalls = []
+      window.__holdInboxRefresh = true
+      const { delta } = window.__deliverMail({ subject: 'Cache busted while away' })
+      window.__pushSync(delta)
+    })
+    await selectFolder(page, 'Inbox')
+    await page.waitForFunction(() => typeof window.__releaseInboxRefresh === 'function', undefined, {
+      timeout: 10000
+    })
+    assert(
+      await inbox.getByText('Launch checklist', { exact: true }).first().isVisible() &&
+        (await page.getByText('Loading…', { exact: true }).count()) === 0,
+      'the cached inbox paints immediately while its dirty first page refreshes silently',
+      'the dirty inbox blanked or showed a loading state while refreshing'
+    )
+    await page.evaluate(() => {
+      window.__holdInboxRefresh = false
+      window.__releaseInboxRefresh()
+    })
+    await inbox.getByText('Cache busted while away', { exact: true }).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    const refreshCalls = await page.evaluate(() => window.__folderListCalls)
+    assert(
+      refreshCalls.some((call) => call.folder === 'inbox' && call.triageGroup === 'Open') &&
+        refreshCalls.some((call) => call.triageGroup && call.triageGroup !== 'Open'),
+      'a delta while away refreshes the Open page and triage groups silently',
+      `the away delta did not refresh both layers: ${JSON.stringify(refreshCalls)}`
+    )
     await snapshot(page, 'sidebar')
     return 'sidebar'
   })
   journeys.set('sidebar-expanded', async () => {
-    // The expanded sidebar: one control flips the icon rail to named rows
-    // and re-exposes the labels section the default view gates off. The
-    // state must survive a folder switch and collapse clean again.
-    const rail = page.getByRole('navigation', { name: 'Mail folders' })
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
-    await inbox.waitFor({ timeout: 10000 })
+    const list = inbox.locator('.sidebar-scroll')
+    const toggle = page.getByRole('button', { name: 'Folders', exact: true })
+    const folders = page.getByRole('navigation', { name: 'Mail folders' })
+    await toggle.waitFor()
+    await folders.waitFor({ state: 'hidden' })
+    const before = await list.boundingBox()
+    await toggle.press('Enter')
+    await folders.waitFor()
     assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 0,
-      'the default view still gates the labels section off',
-      'New label affordance rendered before the sidebar was expanded'
+      JSON.stringify(await list.boundingBox()) === JSON.stringify(before),
+      'the compact menu overlays the list without shifting it',
+      'opening Folders changed the list geometry'
     )
-    const toggle = rail.getByRole('button', { name: 'Expand sidebar', exact: true })
-    assert(
-      (await toggle.count()) === 1,
-      'the rail carries exactly one expand control',
-      'expand control missing or duplicated'
-    )
-    // The drawer is an overlay: the mail column must keep its exact spot
-    // when the rail widens, so the list's own box is measured before and
-    // after the expansion and compared. The first folder icon's box is
-    // measured the same way: expanding must reveal names around the
-    // icons, never re-anchor the icons themselves.
-    const listBefore = await page.getByRole('complementary', { name: 'Inbox' }).boundingBox()
-    const iconBefore = await page
-      .locator('.folder-rail-button')
-      .first()
-      .locator('svg')
-      .first()
-      .boundingBox()
-    const pillBefore = await rail.locator('.folder-rail-button.active').first().boundingBox()
-    // The collapsed Tag reveal is the state expansion has to preserve:
-    // show the chips first, so the round trip ends where this journey began.
-    await rail.getByRole('button', { name: 'Labels', exact: true }).click()
-    assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 1,
-      'the collapsed Tag toggle reveals the labels surface',
-      'the Tag toggle did not reveal the labels surface'
-    )
-    await toggle.click()
-    await rail
-      .getByRole('button', { name: 'Collapse sidebar', exact: true })
-      .waitFor({ timeout: 10000 })
-    log('pass: expanding flips the control to Collapse sidebar')
-    assert(
-      (await rail.getByRole('button', { name: 'Labels', exact: true }).count()) === 0,
-      'the collapsed-only Tag toggle is gone while expanded',
-      'the Tag toggle survived the expansion'
-    )
-    const listAfter = await page.getByRole('complementary', { name: 'Inbox' }).boundingBox()
-    assert(
-      Math.abs(listAfter.x - listBefore.x) < 0.5 && Math.abs(listAfter.y - listBefore.y) < 0.5,
-      'the mail column keeps its exact spot while the drawer is open',
-      `expanding moved the mail column (measured at the list box: before x=${listBefore.x} y=${listBefore.y}, after x=${listAfter.x} y=${listAfter.y})`
-    )
-    const iconAfter = await page
-      .locator('.folder-rail-button')
-      .first()
-      .locator('svg')
-      .first()
-      .boundingBox()
-    assert(
-      Math.abs(iconAfter.x - iconBefore.x) < 0.5 &&
-        Math.abs(iconAfter.y - iconBefore.y) < 0.5 &&
-        Math.abs(iconAfter.width - iconBefore.width) < 0.5 &&
-        Math.abs(iconAfter.height - iconBefore.height) < 0.5,
-      'the folder icons keep their exact size and spot while the drawer is open',
-      `expanding moved the folder icon (measured: before x=${iconBefore.x} y=${iconBefore.y} w=${iconBefore.width} h=${iconBefore.height}, after x=${iconAfter.x} y=${iconAfter.y} w=${iconAfter.width} h=${iconAfter.height})`
-    )
-    // The highlight is the collapsed pill drawn longer, not a full-bleed
-    // bar: the active button's left edge stays where the collapsed square
-    // sat and its width stays at least a collapsed square short of the
-    // drawer's inner width (the 6px inset each side).
-    const drawerWidth = (await rail.boundingBox()).width
-    // The highlight is the collapsed pill drawn longer, not a full-bleed
-    // bar: the active button's left edge stays where the collapsed square
-    // sat and its width stays at least a collapsed square short of the
-    // drawer's inner width (the 6px inset each side).
-    const pillAfter = await rail.locator('.folder-rail-button.active').first().boundingBox()
-    assert(
-      pillAfter !== null &&
-        pillBefore !== null &&
-        Math.abs(pillAfter.x - pillBefore.x) < 0.5 &&
-        pillAfter.width < drawerWidth - 12,
-      'the active highlight renders the collapsed pill shape inset in the open drawer',
-      `the active highlight is not the collapsed pill in the open drawer (before x=${pillBefore?.x} w=${pillBefore?.width}, after x=${pillAfter?.x} w=${pillAfter?.width}, drawer width=${drawerWidth})`
-    )
-    const FOLDERS = [
-      'Inbox',
-      'Starred',
-      'Snoozed',
-      'Important',
-      'Social',
-      'Promotions',
-      'Updates',
-      'Forums',
-      'Drafts',
-      'Sent',
-      'Spam',
-      'Trash',
-      'All Mail'
-    ]
-    for (const name of FOLDERS) {
-      const count = await rail.getByRole('button', { name, exact: true }).count()
-      assert(
-        count === 1,
-        `the ${name} row is unique while expanded`,
-        `expanded rail affordance for ${name} missing or duplicated (count ${count})`
-      )
-    }
-    assert(
-      (await rail.getByText('Labels', { exact: true }).count()) === 1,
-      'the expanded rail shows one Labels section heading',
-      'Labels section heading missing or duplicated while expanded'
-    )
-    // The seeded user label re-exposed as the section the default view
-    // hides: chip rows show the label's name, New label opens the create
-    // form the collapsed Tag toggle used to reveal.
-    await rail.getByText('Receipts', { exact: true }).waitFor({ timeout: 10000 })
-    log('pass: the labels section re-exposes the seeded label by name')
-    // The labels surface draws from the same shape: the chip plate stays
-    // the pill (its left edge where the highlight's is, inset, not
-    // full-bleed) while the drawer is open.
-    const chipBox = await rail.locator('.user-label-chip').first().boundingBox()
-    assert(
-      chipBox !== null &&
-        pillAfter !== null &&
-        Math.abs(chipBox.x - pillAfter.x) < 0.5 &&
-        chipBox.width < drawerWidth - 12,
-      'the label chip plate renders the same inset pill as the highlight',
-      `the chip plate is not the inset pill (chip x=${chipBox?.x} w=${chipBox?.width}, pill x=${pillAfter?.x}, drawer width=${drawerWidth})`
-    )
-    await rail.getByRole('button', { name: 'New label', exact: true }).click()
-    await rail.getByRole('textbox', { name: 'Label name' }).waitFor({ timeout: 10000 })
-    log('pass: New label opens its inline form while expanded')
-    await rail.getByRole('textbox', { name: 'Label name' }).press('Escape')
-    // A label selection folds the drawer too, and the collapsed rail
-    // answers "which label" with a tile in the label's own color where
-    // the Tag toggle otherwise sits (Spark-style). The tile click is the
-    // way back to the labels surface.
-    await rail.getByRole('button', { name: 'Receipts', exact: true }).click()
-    await rail.getByRole('button', { name: 'Expand sidebar', exact: true }).waitFor({ timeout: 10000 })
-    log('pass: selecting a label collapses the open drawer')
-    const tile = rail.getByRole('button', { name: 'Labels: Receipts', exact: true })
-    assert(
-      (await tile.count()) === 1,
-      'the collapsed rail shows the active label as its own tile',
-      'the active label tile is missing or duplicated in the collapsed rail'
-    )
-    await tile.click()
-    assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 1,
-      'the tile click reveals the labels surface the Tag toggle would',
-      'clicking the active label tile did not reveal the labels surface'
-    )
-    log('pass: the active label tile opens the labels surface')
-    // Selecting a view folds the drawer: it is an overlay, so the chosen
-    // folder gets its full width back at once and the rails' chips state
-    // rides the collapse unchanged.
-    await rail.getByRole('button', { name: 'Trash', exact: true }).click()
-    await page.getByRole('complementary', { name: 'Trash' }).waitFor({ timeout: 10000 })
-    assert(
-      (await rail.getByRole('button', { name: 'Expand sidebar', exact: true }).count()) === 1,
-      'selecting a folder collapses the open drawer',
-      'the rail stayed expanded after a folder selection'
-    )
-    assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 1,
-      'the chips the Tag toggle left are still on screen after the collapse',
-      'the chips-shown state was lost when the drawer collapsed'
-    )
-    await rail.getByRole('button', { name: 'Hide labels', exact: true }).click()
-    assert(
-      (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 0,
-      'the default view is restored after collapsing and hiding',
-      'the labels surface stayed open in the default view'
-    )
-    await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
-    await page.getByRole('complementary', { name: 'Inbox' }).waitFor({ timeout: 10000 })
-    log('pass: collapsing returns the default view and folder browsing works')
+    await folders.getByText('Labels', { exact: true }).waitFor()
+    await folders.getByRole('button', { name: 'Receipts', exact: true }).waitFor()
     await snapshot(page, 'sidebar-expanded')
+    await folders.getByRole('button', { name: 'New label', exact: true }).click()
+    await folders.getByRole('textbox', { name: 'Label name' }).press('Escape')
+    await folders.waitFor({ state: 'hidden' })
+    assert(await toggle.evaluate((el) => el === document.activeElement), 'Escape restores focus to Folders', 'Escape lost trigger focus')
+    await selectFolder(page, 'Receipts')
+    await page.getByRole('complementary', { name: 'Receipts' }).waitFor()
+    await folders.waitFor({ state: 'hidden' })
+    await openFolders(page)
+    assert(
+      (await folders.getByRole('button', { name: 'Receipts', exact: true }).getAttribute('aria-current')) === 'page',
+      'the selected label is marked in the folder menu',
+      'the menu did not mark the active label'
+    )
+    await selectFolder(page, 'Inbox')
+    await inbox.waitFor()
     return 'sidebar-expanded'
   })
   journeys.set('labels', async () => {
-    // The detail pane's Labels menu applies and removes labels on the
-    // open thread. The rail's chips and New label affordance are the
-    // expanded-sidebar surface, hidden in the default view; the `sidebar`
-    // journey proves that absence too.
+    // The detail pane applies and removes labels; Folders opens label views.
     const rail = page.getByRole('navigation', { name: 'Mail folders' })
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
     const content = page.getByRole('region', { name: 'Email content' })
     await inbox.waitFor({ timeout: 10000 })
     assert(
       (await rail.getByRole('button', { name: 'Receipts', exact: true }).count()) === 0,
-      'the rail shows no label chips in the default view',
-      'label chip rendered while the rail labels surface is gated off'
+      'the collapsed folder menu hides labels',
+      'label rendered while the folder menu was collapsed'
     )
     assert(
       (await rail.getByRole('button', { name: 'New label', exact: true }).count()) === 0,
-      'the rail shows no New label affordance in the default view',
-      'New label button rendered while the rail labels surface is gated off'
+      'the collapsed folder menu hides New label',
+      'New label button rendered while the folder menu was collapsed'
     )
     // Open the seeded labeled thread from the Inbox, then the detail
     // pane's Labels menu and its checked write.
@@ -4453,7 +4992,7 @@ try {
     // boundary's label state. Inbox still lists the thread (the label
     // removal never touched INBOX), and its menu opens with the box
     // unchecked.
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     const refetchedInbox = page.getByRole('complementary', { name: 'Inbox' })
     await refetchedInbox.waitFor({ timeout: 10000 })
     await refetchedInbox.getByText('Receipts for March travel', { exact: true }).first().click()
@@ -4489,8 +5028,7 @@ try {
       'label-apply modifyLabels side effect not recorded'
     )
     await snapshot(page, 'labels')
-    await rail.getByRole('button', { name: 'Labels', exact: true }).click()
-    await rail.getByRole('button', { name: 'Receipts', exact: true }).click()
+    await selectFolder(page, 'Receipts')
     const labelList = page.getByRole('complementary', { name: 'Receipts', exact: true })
     await labelList.getByText('Receipts for March travel', { exact: true }).first().waitFor()
     assert(
@@ -4597,7 +5135,7 @@ try {
     assert(true, 'a pushed reset re-folds the first page with its new mail', 'pushed reset did not re-fold')
 
     const firstPageSize = 30
-    const rows = inbox.getByRole('listitem')
+    const rows = inbox.getByRole('region', { name: 'Open', exact: true }).getByRole('listitem')
     const loadMore = inbox.getByRole('button', { name: 'Load more', exact: true })
     const remaining = firstPageSize - (await rows.count())
     assert(remaining > 0, 'the starting inbox fits on one page', 'fixtures already fill the first page')
@@ -4682,20 +5220,17 @@ try {
           window.__releaseRefresh = () => resolve({ kind: 'reset' })
         })
     })
-    const rail = page.getByRole('navigation', { name: 'Mail folders' })
     for (const [name, folder, subject] of [
       ['Drafts', 'drafts', 'Draft: Q4 planning notes'],
       ['Receipts', 'label', 'Receipts for March travel']
     ]) {
       if (name === 'Receipts') {
-        await rail.getByRole('button', { name: 'Inbox', exact: true }).click()
+        await selectFolder(page, 'Inbox')
         await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
-        const labels = rail.getByRole('button', { name: 'Labels', exact: true })
-        if (await labels.count()) await labels.click()
       }
       await refresh.click()
       await page.waitForFunction(() => Boolean(window.__releaseRefresh))
-      await rail.getByRole('button', { name, exact: true }).click()
+      await selectFolder(page, name)
       const destination = page.getByRole('complementary', { name, exact: true })
       await destination.getByText(subject, { exact: true }).waitFor({ timeout: 5000 })
       const destinationRows = destination.getByRole('listitem')
@@ -4731,7 +5266,8 @@ try {
   })
   journeys.set('pagination', async () => {
     const inbox = page.getByRole('complementary', { name: 'Inbox', exact: true })
-    const rows = inbox.getByRole('listitem')
+    const open = inbox.getByRole('region', { name: 'Open', exact: true })
+    const rows = open.getByRole('listitem')
     const loadMore = inbox.getByRole('button', { name: 'Load more', exact: true })
     await inbox.getByText('Launch checklist', { exact: true }).waitFor({ timeout: 5000 })
     const firstPageSize = 30
@@ -4748,6 +5284,7 @@ try {
       const listFolder = (window.__packagedFixtureApi ?? window.api).listFolder
       window.__paginationRequests = []
       ;(window.__packagedFixtureApi ?? window.api).listFolder = async (options) => {
+        if (options.folder !== 'inbox') return listFolder(options)
         window.__paginationRequests.push(options)
         const result = await listFolder(options)
         if (window.__paginationRequests.length === 1) {
@@ -4780,22 +5317,25 @@ try {
     await snapshot(page, 'pagination-overlap')
 
     const content = page.getByRole('region', { name: 'Email content' })
-    for (const [number, action] of [[31, 'archive'], [32, 'delete']]) {
+    for (const [number, action] of [[31, 'settle'], [32, 'delete']]) {
       const subject = `Paging thread ${number}`
-      const row = inbox.getByRole('button').filter({
+      const row = open.getByRole('button').filter({
         has: page.getByText(subject, { exact: true })
       })
       // Avoid scrolling the list or triggering its pagination sentinel.
       await row.evaluate((button) => button.focus({ preventScroll: true }))
       await page.keyboard.press('Enter')
       await content.getByRole('heading', { name: subject, exact: true }).waitFor({ timeout: 5000 })
+      if (action === 'delete') {
+        await content.getByRole('button', { name: 'More actions', exact: true }).click()
+      }
       await content.getByRole('button', { name: action, exact: true }).click()
       await row.waitFor({ state: 'detached', timeout: 5000 })
     }
     await activateLoadMore(page, inbox)
     await inbox.getByText(`Paging thread ${deliveries}`, { exact: true }).waitFor({ timeout: 5000 })
     for (let i = 1; i <= deliveries; i++) {
-      const count = await inbox.getByText(`Paging thread ${i}`, { exact: true }).count()
+      const count = await open.getByText(`Paging thread ${i}`, { exact: true }).count()
       if (count !== (i === 31 || i === 32 ? 0 : 1)) {
         throw new Error(`ASSERT: wrong occurrence count for Paging thread ${i}: ${count}`)
       }
@@ -4817,7 +5357,7 @@ try {
     )
     await snapshot(page, 'pagination')
 
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts', exact: true })
     await drafts.getByText('Draft: Q4 planning notes', { exact: true }).waitFor({ timeout: 5000 })
     const draftFill = firstPageSize - (await drafts.getByRole('listitem').count()) - 1
@@ -4920,8 +5460,8 @@ try {
         return result
       }
     })
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-    const archivedWhilePaging = inbox.getByText('Launch checklist', { exact: true })
+    await selectFolder(page, 'Inbox')
+    const archivedWhilePaging = open.getByText('Launch checklist', { exact: true })
     await archivedWhilePaging.waitFor({ timeout: 5000 })
     const pageControl = loadMore.or(inbox.getByText('Loading more...', { exact: true }))
     if (await pageControl.evaluate((el) => el.tagName === 'BUTTON', undefined, { timeout: 5000 })) {
@@ -4956,7 +5496,8 @@ try {
       'the retry left a gap or duplicate rows across the archive boundary'
     )
     await snapshot(page, 'pagination-archive-during-load')
-    await page.getByRole('button', { name: 'Drafts', exact: true }).click()
+    await selectFolder(page, 'Starred')
+    await page.getByRole('complementary', { name: 'Starred', exact: true }).waitFor()
     await switchDuringPagination(page)
     return 'pagination'
   })
@@ -5369,7 +5910,7 @@ try {
     )
     // ...and the Drafts folder restores it: the reopened editor re-derives
     // the pressed state from the stored html, not from the toggle.
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft with signature', { exact: true }).first().click()
@@ -5432,7 +5973,7 @@ try {
     )
     // The reply surface: the block appends after the quote, and the send
     // keeps the quote structure beside it.
-    await page.getByRole('button', { name: 'Inbox' }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist').first().click()
     await page.getByRole('button', { name: 'reply', exact: true }).waitFor({ timeout: 10000 })
@@ -5503,14 +6044,15 @@ try {
     const inbox = page.getByRole('complementary', { name: 'Inbox' })
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist', { exact: true }).first().waitFor({ timeout: 10000 })
-    const rows = page.locator('.emails > li')
+    const openRows = '.triage-section[aria-label="Open"] .emails > li'
+    const rows = page.locator(openRows)
 
     await page.evaluate(() => {
       window.__queries = []
       const api = window.__packagedFixtureApi ?? window.api
       const listFolder = api.listFolder
       api.listFolder = (options = {}) => {
-        if (options.q) window.__queries.push(options.q)
+        if (options.q && options.folder === 'inbox') window.__queries.push(options.q)
         return listFolder(options)
       }
     })
@@ -5537,15 +6079,19 @@ try {
 
     const before = await rows.count()
     await page.evaluate(() => {
-      for (let n = 1; n <= 45; n++) window.__deliverMail({ subject: `Backlog mail ${n}` })
+      window.__backlogDelta = null
+      for (let n = 1; n <= 45; n++) {
+        const { delta } = window.__deliverMail({ subject: `Backlog mail ${n}` })
+        if (n === 1) window.__backlogDelta = delta
+      }
     })
-    const folders = page.getByRole('navigation', { name: 'Mail folders' })
-    await folders.getByRole('button', { name: 'Starred', exact: true }).click()
+    await selectFolder(page, 'Starred')
     await page.getByRole('complementary', { name: 'Starred' }).waitFor({ timeout: 10000 })
-    await folders.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await page.evaluate(() => window.__pushSync(window.__backlogDelta))
+    await selectFolder(page, 'Inbox')
     await page.waitForFunction(
-      (count) => document.querySelectorAll('.emails > li').length > count,
-      before,
+      ({ selector, count }) => document.querySelectorAll(selector).length > count,
+      { selector: openRows, count: before },
       { timeout: 10000 }
     )
     const firstPage = await rows.count()
@@ -5556,8 +6102,8 @@ try {
     )
     await rows.last().scrollIntoViewIfNeeded()
     await page.waitForFunction(
-      (total) => document.querySelectorAll('.emails > li').length === total,
-      before + 45,
+      ({ selector, total }) => document.querySelectorAll(selector).length === total,
+      { selector: openRows, total: before + 45 },
       { timeout: 10000 }
     )
     await inbox.getByText('Backlog mail 45', { exact: true }).first().waitFor({ timeout: 10000 })
@@ -5568,35 +6114,12 @@ try {
     )
     await snapshot(page, 'background-work-pagination')
 
-    const rail = page.getByRole('navigation', { name: 'Mail folders' })
-    const tipsActive = () => rail.evaluate((nav) => nav.classList.contains('tips-active'))
-    await page.getByRole('searchbox', { name: 'Search emails' }).hover()
-    await page.waitForFunction(
-      () => !document.querySelector('.folder-rail')?.classList.contains('tips-active'),
-      undefined,
-      { timeout: 5000 }
-    )
-    await rail.getByRole('button', { name: 'Starred', exact: true }).hover()
-    await page.waitForTimeout(200)
-    assert(!(await tipsActive()), 'a rail tooltip stays hidden before the dwell', 'the tooltip showed with no dwell')
-    await page.getByRole('searchbox', { name: 'Search emails' }).hover()
-    await page.waitForTimeout(700)
-    assert(!(await tipsActive()), 'leaving the rail early cancels the tooltip', 'the tooltip showed after the pointer left')
-    await rail.getByRole('button', { name: 'Starred', exact: true }).hover()
-    await page.waitForFunction(
-      () => document.querySelector('.folder-rail')?.classList.contains('tips-active'),
-      undefined,
-      { timeout: 5000 }
-    )
-    assert(true, 'dwelling on a rail button shows its tooltip', 'the tooltip never showed')
-    await snapshot(page, 'background-work-tooltip')
-    await page.getByRole('searchbox', { name: 'Search emails' }).hover()
-    await page.waitForFunction(
-      () => !document.querySelector('.folder-rail')?.classList.contains('tips-active'),
-      undefined,
-      { timeout: 5000 }
-    )
-    assert(true, 'leaving the rail hides the tooltip', 'the tooltip stayed after the pointer left')
+    const folderMenu = await openFolders(page)
+    await folderMenu.getByRole('button', { name: 'Starred', exact: true }).focus()
+    await page.getByRole('searchbox', { name: 'Search emails' }).focus()
+    await folderMenu.waitFor({ state: 'hidden' })
+    assert(true, 'moving focus out of Folders dismisses the menu', '')
+    await snapshot(page, 'background-work-folders')
 
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000))
     const content = page.getByRole('region', { name: 'Email content' })
@@ -5674,7 +6197,7 @@ try {
     await enterKeepsComposer('new compose', 'New email', 'implicit-submit-compose')
     await content.getByRole('button', { name: 'Close', exact: true }).click()
 
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.getByText('Draft: Q4 planning notes').first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
@@ -5682,7 +6205,7 @@ try {
     await subjectField().pressSequentially(' plus Enter-safe')
     await enterKeepsComposer('draft editor', 'Draft', 'implicit-submit-draft')
 
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist').first().click()
     await content.getByRole('button', { name: 'reply', exact: true }).click()
@@ -5758,7 +6281,7 @@ try {
     log(`outbox html: ${JSON.stringify(composeSent.bodyHtml)}`)
     await content.getByRole('button', { name: 'Close', exact: true }).click()
 
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     const drafts = page.getByRole('complementary', { name: 'Drafts' })
     await drafts.waitFor({ timeout: 10000 })
     await drafts.getByText('Draft: formatted launch notes', { exact: true }).first().click()
@@ -5824,9 +6347,9 @@ try {
       `the stored list gained breaks: ${draftSave.bodyHtml.match(/<ol>[\s\S]*?<\/ol>/)?.[0]}`
     )
     await snapshot(page, 'rich-text-draft')
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: 'Drafts' }).click()
+    await selectFolder(page, 'Drafts')
     await drafts.getByText('Draft: formatted launch notes', { exact: true }).first().click()
     await content.getByRole('heading', { name: 'Draft', exact: true }).waitFor({ timeout: 10000 })
     assertRichHtml(await editor.evaluate((el) => el.innerHTML), 'Draft', 'the reopened draft')
@@ -5839,7 +6362,7 @@ try {
     await assertSerializedLines(page, draftSent.bodyHtml, 'Draft', 'draft send')
     await content.getByRole('button', { name: 'Close', exact: true }).click().catch(() => {})
 
-    await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+    await selectFolder(page, 'Inbox')
     await inbox.waitFor({ timeout: 10000 })
     await inbox.getByText('Launch checklist').first().click()
     await content.getByRole('button', { name: 'reply', exact: true }).click()
