@@ -10,3 +10,6 @@ export * from './ReaderThreadCard';
 export * from './SnoozePicker';
 export * from './AppWindow';
 export * from './mailbox';
+export * from './ComposeEditor';
+export * from './RecipientAutocomplete';
+export * from './AttachmentChip';
