@@ -2,7 +2,7 @@
 //
 // 1260–1302  Composer opens out of the sidebar Compose button (WindowOpen curve) while the line
 //            arrives (f1272); To field focused with the caret blinking. One stable full-ui
-//            framing with the slow drift from open through send (no macro in/out cycles).
+//            framing from open through send (no macro in/out cycles).
 // 1302–1356  "ada" lands on its cue frames (1302 / typeCue1 1314 / typeCue2 1326); the
 //            autocomplete list unfolds from 1326 with Ada Lovelace active (neutral selected
 //            surface); an ↵ keycap rides the active row.
@@ -29,14 +29,13 @@
 // sound thread fall back to offsets from typeStart / subjectStart so the act works on either
 // timeline.
 import React from 'react';
-import { AbsoluteFill, Easing, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Easing, useCurrentFrame } from 'remotion';
 import {
   at,
   clamp,
   ease,
   fonts,
   Ground,
-  live,
   logMix,
   mix,
   softShadow,
@@ -102,21 +101,6 @@ const COMPOSE_BTN = { x: 235, y: 16, w: 30, h: 30, r: 8 };
 type Cam = { s: number; x: number; y: number };
 const CAM_FULL: Cam = { s: 1.26, x: 393, y: 178 };
 
-// One stable full-ui framing from the compose open through send, with only the slow drift/push.
-const baseCam = (_f: number): Cam => CAM_FULL;
-
-const camAt = (f: number): Cam => {
-  const base = baseCam(f);
-  const t = f - T.compose.from;
-  // Slow drift only: a gentle breathing push and sway, no framing change.
-  const push = Math.exp(0.0035 * (t / 60) + 0.005 * Math.sin((2 * Math.PI * t) / 140));
-  return {
-    s: base.s * push,
-    x: base.x + 14 * Math.sin((2 * Math.PI * t) / 170),
-    y: base.y + 8 * Math.sin((2 * Math.PI * t) / 150 + 1),
-  };
-};
-
 const winToFrame = (cam: Cam, x: number, y: number) => ({ x: cam.x + x * cam.s, y: cam.y + y * cam.s });
 
 const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number) => {
@@ -125,8 +109,8 @@ const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: num
 };
 
 /** The Compose window box on any global frame: the outgoing pose the lockup starts from. */
-export const composeWindowBox = (f: number) => {
-  const cam = camAt(f);
+export const composeWindowBox = (_f: number) => {
+  const cam = CAM_FULL;
   return {
     x: cam.x + (APP.w * cam.s) / 2,
     y: cam.y + (APP.h * cam.s) / 2,
@@ -231,12 +215,10 @@ const ReaderEmpty: React.FC<{ appear: number }> = ({ appear }) => (
 
 export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) => {
   const f = useCurrentFrame() + from;
-  const { fps } = useVideoConfig();
 
-  const cam = camAt(f);
+  const cam = CAM_FULL;
 
   // ---- line ----
-  const lineIdle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 11, start: T.compose.line });
   const lineLeaveLocal = T.compose.focusBack + 16 - from;
 
   // ---- open from the sidebar Compose button (WindowOpen geometry) ----
@@ -436,8 +418,6 @@ export const Compose: React.FC<{ from?: number }> = ({ from = T.compose.from }) 
             top: LINE_TOP,
             display: 'flex',
             justifyContent: 'center',
-            transform: `translate3d(${lineIdle.x}px, ${lineIdle.y}px, 0) scale(${lineIdle.scale})`,
-            transformOrigin: '50% 50%',
           }}
         >
           <Words

@@ -1,14 +1,14 @@
 // Act 1 — Cold open (0:00–0:04) · global frames 0–240.
 //
-// 0–24   full browser inbox already moving under stray browser chrome (rows drift/scan, slow push).
+// 0–24   full browser inbox already moving under stray browser chrome (rows drift/scan).
 // 24–72  chrome slides out accelerating; rows lift and gather into one tilted pile; line builds from f36.
 // 72–120 dark sidebar plane wipes in from the left; loose rows settle under the header; reader card settles.
 // 120–150 rows regroup under Open / Waiting / Snoozed / Settled as all four counts tick in whole digits;
 //         camera resolves to the poster's window box.
 // 150–240 resolves into <Poster /> from T.coldOpen.posterFrom (poster frame 180 untouched).
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { at, clamp, creep, ease, fonts, Ground, live, mix, Words } from '../../../kit';
+import { AbsoluteFill, useCurrentFrame } from 'remotion';
+import { at, clamp, ease, fonts, Ground, mix, Words } from '../../../kit';
 import { Poster } from '../Poster';
 import { T } from '../timeline';
 import { WORLD } from '../world';
@@ -296,14 +296,9 @@ const BrowserLayer: React.FC<{ f: number }> = ({ f }) => {
 };
 
 const ColdOpenBody: React.FC<{ f: number; from: number }> = ({ f, from }) => {
-  const { fps } = useVideoConfig();
-  // same live idle as Poster, so the handoff at f150 keeps the line and window plane moving continuously
-  const idle = live(f, { fps, drift: 1.4, push: 0.006, roll: 0, seed: 7 });
-  const push = creep(f, 0, T.coldOpen.regroup);
-  const sPre = mix(push, S_PRE, 1.30);
   const res = at(f, RESOLVE_START, RESOLVE_DUR, ease.glide);
-  const S = mix(res, sPre, S_POSTER);
-  const xPre = (1920 - APP.w * sPre) / 2;
+  const S = mix(res, S_PRE, S_POSTER);
+  const xPre = (1920 - APP.w * S_PRE) / 2;
   const X = mix(res, xPre, WIN_X_END);
   const Y = mix(res, WIN_Y_PRE, WIN_Y_END);
 
@@ -334,14 +329,7 @@ const ColdOpenBody: React.FC<{ f: number; from: number }> = ({ f, from }) => {
   return (
     <Ground color={WORLD.ground}>
       <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink }}>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            transform: `translate3d(${idle.x}px, ${idle.y}px, 0) scale(${idle.scale})`,
-            transformOrigin: '50% 55%',
-          }}
-        >
+        <div style={{ position: 'absolute', inset: 0 }}>
           {/* statement on the ground, 8% clear of every edge */}
           <div style={{ position: 'absolute', left: 0, right: 0, top: LINE_TOP, display: 'flex', justifyContent: 'center' }}>
             <Words

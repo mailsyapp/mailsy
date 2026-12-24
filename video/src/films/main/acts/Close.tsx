@@ -63,13 +63,10 @@ export const Close: React.FC<{ from?: number }> = ({ from = T.lockupBeat.from })
   const iconP = at(f, L.icon, 28, ease.soft);
   const iconScale = mix(iconP, 0.05, 1);
 
-  // a slow creep keeps the lockup alive without moving the ending
-  const creep = 1 + 0.008 * at(f, L.download, 100, ease.out);
-
   return (
     <Ground color={WORLD.ground}>
       <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink }}>
-        <AbsoluteFill style={{ transform: `scale(${creep})`, transformOrigin: '960px 540px' }}>
+        <AbsoluteFill>
           {/* the Compose window at its outgoing pose; condenses into the icon */}
           {showWindow && (
             <div

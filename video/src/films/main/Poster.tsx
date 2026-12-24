@@ -5,8 +5,8 @@
 // standalone `poster` composition matches the film's poster hold. It is registered as its own
 // composition `poster` (90 f = 1.5 s) so it can be rendered and judged alone.
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { fonts, Ground, live, Words } from '../../kit';
+import { AbsoluteFill } from 'remotion';
+import { fonts, Ground, Words } from '../../kit';
 import { T } from './timeline';
 import { WORLD } from './world';
 import { APP, AppWindow, DEPLOY_THREAD, ReaderStage, ReaderThreadCard, Sidebar, initialSections } from './ui';
@@ -17,20 +17,10 @@ const WIN_X = (1920 - APP.w * S_POSTER) / 2;
 const WIN_Y = 186;
 
 export const Poster: React.FC = () => {
-  const f = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const idle = live(f, { fps, drift: 1.4, push: 0.006, roll: 0, seed: 7 });
   return (
     <Ground color={WORLD.ground}>
       <AbsoluteFill style={{ fontFamily: fonts.inter, color: WORLD.ink }}>
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            transform: `translate3d(${idle.x}px, ${idle.y}px, 0) scale(${idle.scale})`,
-            transformOrigin: '50% 55%',
-          }}
-        >
+        <div style={{ position: 'absolute', inset: 0 }}>
           {/* the line sits on the ground, 8 % clear of every edge */}
           <div style={{ position: 'absolute', left: 0, right: 0, top: 88, display: 'flex', justifyContent: 'center' }}>
             <Words

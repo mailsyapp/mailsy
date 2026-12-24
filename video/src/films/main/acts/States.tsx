@@ -17,8 +17,8 @@
 //          Keyboard's frame 600.
 // Line: "Open. Waiting. Snoozed. Settled." (T.states.line).
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { at, clamp, ease, fonts, Ground, live, logMix, mix, Words } from '../../../kit';
+import { AbsoluteFill, useCurrentFrame } from 'remotion';
+import { at, clamp, ease, fonts, Ground, logMix, mix, Words } from '../../../kit';
 import { T } from '../timeline';
 import { WORLD } from '../world';
 import {
@@ -128,17 +128,6 @@ const THREAD_OUT_DUR = 14; // 520–534
 const EMPTY_IN_START = HANDOFF_START + 12; // 532
 const EMPTY_IN_DUR = 18; // 532–550
 
-// Keyboard's opening camera (T.keyboard.from = 600, base CAM_FULL): identical at frame 600 and
-// continues the same idle breath/drift so the last States frames flow into Keyboard.
-const keyboardOpeningCam = (f: number): Cam => {
-  const t = f - T.keyboard.from;
-  const push = Math.exp(0.0022 * (t / 60));
-  const breath = 1 + 0.0035 * Math.sin((2 * Math.PI * t) / 210 + 0.6);
-  const dx = 1.6 * Math.sin((2 * Math.PI * t) / 190 + 0.3);
-  const dy = 1.2 * Math.sin((2 * Math.PI * t) / 170 + 1.1);
-  return { s: CAM_FULL.s * push * breath, x: CAM_FULL.x + dx, y: CAM_FULL.y + dy };
-};
-
 // Exactly Keyboard's opening sidebar at frame 600 (Launch checklist selected in Open, counts
 // 11 / 3 / 3 / 8, Deploy window in Snoozed unselected, no count rolls).
 const openingSections = (): SidebarSection[] => [
@@ -227,7 +216,6 @@ const FlyKey: React.FC<{
 
 export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) => {
   const f = useCurrentFrame() + from;
-  const { fps } = useVideoConfig();
 
   // ---- camera: macro Open row → full → full-window picker → full → close → Keyboard opening ----
   let cam: Cam = CAM_MACRO0;
@@ -235,20 +223,8 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
   else if (f >= T.states.pickerOpen && f < T.states.snoozePick) cam = mixCam(CAM_FULL, CAM_PICKER, at(f, T.states.pickerOpen, CAM_SPLIT_DUR, ease.inOut));
   else if (f >= T.states.snoozePick && f < CAM_MACRO1_START) cam = mixCam(CAM_PICKER, CAM_FULL, at(f, T.states.snoozePick, CAM_BACK_DUR, ease.inOut));
   else if (f >= CAM_MACRO1_START) cam = mixCam(CAM_FULL, CAM_CLOSE, at(f, CAM_MACRO1_START, CAM_MACRO1_DUR, ease.inOut));
-  const t = f - T.states.from;
-  const holdPush = f < CAM_PULL_START ? 0.018 * clamp((f - T.states.from) / (CAM_PULL_START - T.states.from)) : 0.018;
-  // Slow push toward the snoozed row through the hold, so the camera is still alive before it pulls back.
-  const snoozePushQ = clamp((f - CAM_MACRO1_START) / (HANDOFF_START - CAM_MACRO1_START));
-  const holdCam: Cam = {
-    s: cam.s * Math.exp(holdPush + 0.016 * snoozePushQ + 0.0022 * Math.sin((2 * Math.PI * t) / 150)),
-    x: cam.x + 1.1 * Math.sin((2 * Math.PI * t) / 190) - 8 * snoozePushQ,
-    y: cam.y + 0.8 * Math.sin((2 * Math.PI * t) / 170 + 1) + 2 * snoozePushQ,
-  };
   const handoffCamP = at(f, HANDOFF_START, HANDOFF_CAM_DUR, ease.inOut);
-  cam = handoffCamP > 0 ? mixCam(holdCam, keyboardOpeningCam(f), handoffCamP) : holdCam;
-
-  // ---- line ----
-  const lineIdle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 11, start: T.states.line });
+  cam = handoffCamP > 0 ? mixCam(cam, CAM_FULL, handoffCamP) : cam;
 
   // ---- list choreography ----
   const settleP = at(f, SETTLE_FLY_START, SETTLE_FLY_DUR, ease.inOut);
@@ -270,11 +246,11 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
   const snoozedRollP = at(f, SNOOZE_ROLL_START, COUNT_ROLL_DUR, ease.out);
 
   const openLift = at(f, T.states.settleKey, 4, ease.out) * (1 - at(f, T.states.settleKey + 5, 10, ease.out));
-  const openScale = 1 + 0.03 * openLift + 0.004 * Math.sin((2 * Math.PI * t) / 80);
+  const openScale = 1 + 0.03 * openLift;
   const settledLift = at(f, T.states.snoozeKey, 4, ease.out) * (1 - at(f, T.states.snoozeKey + 5, 10, ease.out));
-  const settledScale = 1 + 0.035 * (1 - at(f, T.states.settleLand, 10, ease.out)) + 0.035 * settledLift + 0.004 * Math.sin((2 * Math.PI * t) / 84);
+  const settledScale = 1 + 0.035 * (1 - at(f, T.states.settleLand, 10, ease.out)) + 0.035 * settledLift;
   const snoozedLandP = at(f, T.states.snoozeLand, 10, ease.out);
-  const snoozedScale = 1 + 0.045 * (1 - snoozedLandP) + 0.005 * Math.sin((2 * Math.PI * (f - T.states.snoozeLand)) / 74);
+  const snoozedScale = 1 + 0.045 * (1 - snoozedLandP);
 
   const handoffDone = f >= HANDOFF_END;
   const selectP = at(f, SELECT_START, SELECT_DUR, ease.inOut);
@@ -518,8 +494,6 @@ export const States: React.FC<{ from?: number }> = ({ from = T.states.from }) =>
               top: LINE_TOP,
               display: 'flex',
               justifyContent: 'center',
-              transform: `translate3d(${lineIdle.x}px, ${lineIdle.y}px, 0) scale(${lineIdle.scale})`,
-              transformOrigin: '50% 50%',
             }}
           >
             <Words

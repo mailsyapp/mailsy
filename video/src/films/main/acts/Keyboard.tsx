@@ -25,8 +25,8 @@
 //
 // Note: T.keyboard.line2 (1106) is the shortcut-sheet line, 8 f after the sheet opens.
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
-import { at, clamp, ease, fonts, Ground, live, logMix, mix, Words } from '../../../kit';
+import { AbsoluteFill, useCurrentFrame } from 'remotion';
+import { at, clamp, ease, fonts, Ground, logMix, mix, Words } from '../../../kit';
 import { T } from '../timeline';
 import { WORLD } from '../world';
 import {
@@ -143,17 +143,6 @@ const cameraBase = (f: number): Cam => {
   return CAM_SHEET_FAR;
 };
 
-/** Camera with idle breath/drift and a very slow push so no hold is ever dead still. */
-const cameraAt = (f: number, from: number): Cam => {
-  const c = cameraBase(f);
-  const t = f - from;
-  const push = Math.exp(0.0022 * (t / 60));
-  const breath = 1 + 0.0035 * Math.sin((2 * Math.PI * t) / 210 + 0.6);
-  const dx = 1.6 * Math.sin((2 * Math.PI * t) / 190 + 0.3);
-  const dy = 1.2 * Math.sin((2 * Math.PI * t) / 170 + 1.1);
-  return { s: c.s * push * breath, x: c.x + dx, y: c.y + dy };
-};
-
 const LAUNCH_MSG: ReaderMessage = {
   id: 'launch-1',
   who: 'Ada Lovelace',
@@ -224,18 +213,13 @@ const KeyFlight: React.FC<{
 
 export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
   const f = useCurrentFrame() + from;
-  const { fps } = useVideoConfig();
-  const t = f - from;
 
-  const cam = cameraAt(f, from);
+  const cam = cameraBase(f);
   const scrollY = scrollAt(f);
   const targetAt = (land: number, lx: number, ly: number): [number, number] => {
-    const c = cameraAt(land, from);
+    const c = cameraBase(land);
     return [c.x + lx * c.s, c.y + ly * c.s];
   };
-
-  // ---- line 1 (leaves before the camera pushes into the composer) ----
-  const line1Idle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 11, start: K.line1 });
 
   // ---- list / focus / selection state ----
   const focusIdx = f < K.j1 ? 0 : f < K.k ? 1 : 0;
@@ -427,17 +411,17 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
     targetAt(land, ROW_X + ROW_W - 30, ROW0_Y + idx * ROW_H + 1 + ROW_SURFACE_H / 2);
   const composeHasMsg2At = (frame: number) => frame >= K.send && frame < K.undoKey;
   const sendBtnTarget = (): [number, number] => {
-    const c = cameraAt(K.send, from);
+    const c = cameraBase(K.send);
     const top = composerTopAt(scrollAt(K.send), composeHasMsg2At(K.send));
     return [c.x + COMPOSER_SEND.x * c.s, c.y + (top + COMPOSER_SEND.y) * c.s];
   };
   const undoBtnTarget = (): [number, number] => {
-    const c = cameraAt(K.undoKey, from);
+    const c = cameraBase(K.undoKey);
     const top = composerTopAt(scrollAt(K.undoKey), composeHasMsg2At(K.undoKey));
     return [c.x + COMPOSER_UNDO.x * c.s, c.y + (top + COMPOSER_UNDO.y) * c.s];
   };
   const replyBodyTarget = (): [number, number] => {
-    const c = cameraAt(K.reply, from);
+    const c = cameraBase(K.reply);
     const top = composerTopAt(scrollAt(K.reply), false);
     return [c.x + (COMPOSER_X + 77 + 110) * c.s, c.y + (top + COMPOSER_PAD_TOP + 26) * c.s];
   };
@@ -446,8 +430,7 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
   const sheetOn = f >= K.sheetKey;
   const sheetIn = at(f, K.sheetKey, 22, ease.out);
   const sheetPull = at(f, K.sheetKey + 8, 74, ease.glide);
-  const sheetIdle = live(f, { fps, drift: 2.2, push: 0, roll: 0, seed: 4 });
-  const sheetScale = mix(sheetIn, 0.72, 1) * mix(sheetPull, 1.05, 1) * (1 + 0.004 * Math.sin((2 * Math.PI * t) / 170)) * sheetIdle.scale;
+  const sheetScale = mix(sheetIn, 0.72, 1) * mix(sheetPull, 1.05, 1);
   const sheetGroupReveal = [
     at(f, K.sheetKey + 3, 12, ease.out),
     at(f, K.sheetKey + 6, 12, ease.out),
@@ -455,7 +438,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
     at(f, K.sheetKey + 12, 12, ease.out),
   ];
   const highlightCompose = at(f, K.to - 34, 18, ease.inOut);
-  const line2Idle = live(f, { fps, drift: 1.1, push: 0.003, roll: 0, seed: 13, start: K.line2 });
   const dimP = at(f, K.sheetKey, 12, ease.out);
 
   const readerLayer = readerShow ? (
@@ -589,8 +571,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
             top: 88,
             display: 'flex',
             justifyContent: 'center',
-            transform: `translate3d(${line1Idle.x}px, ${line1Idle.y}px, 0) scale(${line1Idle.scale})`,
-            transformOrigin: '50% 50%',
             zIndex: 2,
           }}
         >
@@ -632,8 +612,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
                 top: 86,
                 display: 'flex',
                 justifyContent: 'center',
-                transform: `translate3d(${line2Idle.x}px, ${line2Idle.y}px, 0) scale(${line2Idle.scale})`,
-                transformOrigin: '50% 50%',
                 zIndex: 6,
               }}
             >
@@ -651,7 +629,7 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
                 position: 'absolute',
                 left: 960,
                 top: 590,
-                transform: `translate(-50%, -50%) translate(${sheetIdle.x}px, ${sheetIdle.y + mix(sheetIn, 26, 0)}px) scale(${sheetScale})`,
+                transform: `translate(-50%, -50%) translateY(${mix(sheetIn, 26, 0)}px) scale(${sheetScale})`,
                 transformOrigin: '50% 50%',
                 opacity: clamp(at(f, K.sheetKey, 6, ease.out) * 1.4),
                 zIndex: 25,
