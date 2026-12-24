@@ -7,22 +7,23 @@
 // 718–762  full-ui: Enter opens Launch checklist — the row expands into the reader card; it
 //          becomes read (dot + bold clear); r (762) opens the reply composer with the caret in
 //          the Message body; line 1 leaves before the camera pushes in.
-// 762–936  camera pushes into the composer: "Thursday works. Locking it in." is typed at a
+// 762–876  camera pushes into the composer: "Thursday works. Locking it in." is typed at a
 //          believable cadence on the 802/818/832 ticks (last key 840, 0.9 s), caret moves, body
-//          focused; slow push-in on the typing.
-// 936–1002 ⌘↵ presses Send (936): the reply flies up into the thread and lands (948); the undo
-//          notice appears (942) "Message will send in N seconds." + Undo and counts 5→0; the
-//          camera pulls back gently to the full window (948–978) and holds.
-// 1002–1050 z presses Undo (1002): the notice collapses, the sent message arcs back into the
-//          composer body; # (1050) trashes the thread: row slides out, Open 11→10, reader
-//          returns to "No conversation selected" — all in the same stable full-window framing.
-// 1086–1122 v (1086) restores the row to Open along an arc, Open 10→11, thread reopens;
-//          Shift+U (1122) marks the row unread (bold subject, unread dot).
-// 1158–1260 ? opens the Keyboard shortcuts sheet over the app (camera pulls back to the full
+//          focused; slow push-in on the typing, then a short hold before send.
+// 876–942  ⌘↵ presses Send (876): the reply appends cleanly to the thread, the body clears, the
+//          undo notice appears (882) "Message will send in N seconds." + Undo and counts 5→0; the
+//          camera pulls back gently to the full window (870–902) and holds.
+// 942–990  z presses Undo (942): the notice collapses, the sent message leaves the thread and the
+//          composer shows the full reply again at once; # (990) trashes the thread: row slides
+//          out, Open 11→10, reader returns to "No conversation selected" — all in the same
+//          stable full-window framing.
+// 1026–1062 v (1026) restores the row to Open along an arc, Open 10→11, thread reopens;
+//          Shift+U (1062) marks the row unread (bold subject, unread dot).
+// 1098–1260 ? opens the Keyboard shortcuts sheet over the app (camera pulls back to the full
 //          window): backdrop dims, the four groups land, line "The whole app on one screen."
 //          arrives, the Compose row lights for the join into Compose.
 //
-// Note: T.keyboard.line2 (1166) is the shortcut-sheet line, 8 f after the sheet opens.
+// Note: T.keyboard.line2 (1106) is the shortcut-sheet line, 8 f after the sheet opens.
 import React from 'react';
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from 'remotion';
 import { at, clamp, ease, fonts, Ground, live, logMix, mix, Words } from '../../../kit';
@@ -30,8 +31,8 @@ import { T } from '../timeline';
 import { WORLD } from '../world';
 import {
   APP,
-  AppIcon,
   AppWindow,
+  EmptyReader,
   Keycap,
   ListRow,
   ReaderThreadCard,
@@ -71,27 +72,25 @@ const ROW1_Y = 135.4;
 const ROW_SURFACE_H = 41.4;
 const MSG1_H = 117.8;
 const MSG2_BLOCK = 126.8; // 8 margin-top + 1 border + 117.8
-const MSG2_Y = 307.7;
 const COMPOSER_X = CARD_X + 1 + 27; // 327
 const COMPOSER_PAD_TOP = 227.6; // composer top → body editor top
 const COMPOSER_SEND = { x: COMPOSER_X + 490, y: 462.6 };
 const COMPOSER_UNDO = { x: COMPOSER_X + 486, y: 463.6 };
 
+// With one message, ReaderThreadCard puts the 8 px latest-message margin on message 1; with two
+// messages that margin moves to message 2 (plus its 1 px border), so the card grows by 118.8 px.
+const MSG2_SCROLL = MSG2_BLOCK - 8; // 118.8
 const composerTopAt = (scroll: number, hasMsg2: boolean) =>
-  CARD_TOP - scroll + 1 + 27 + 96 + 10 + MSG1_H + (hasMsg2 ? MSG2_BLOCK : 0) + 20;
+  CARD_TOP - scroll + 1 + 27 + 96 + 10 + (hasMsg2 ? MSG1_H + MSG2_BLOCK : MSG1_H + 8) + 20;
 
 // Derived action frames (all from T.keyboard).
-const SEND_LAND = K.send + 12; // 948
-const UNDO_MSG_LIFT = K.undoKey + 10; // 1012
-const UNDO_MSG_REMOVE = K.undoKey + 14; // 1016
-const UNDO_FILL_START = K.undoKey + 18; // 1020
-const UNDO_FILL_DUR = 6;
-const UNDO_BACK_START = K.undoKey + 30; // 1032
+const CAM_PULL_START = K.send - 6; // 870: begin the pull-back just before ⌘↵ lands
+const CAM_PULL_DUR = 32; // 870–902
 const TRASH_OUT_DUR = 16;
 const RESTORE_DUR = 18;
-const RESTORE_LAND = K.restoreKey + RESTORE_DUR; // 1104
+const RESTORE_LAND = K.restoreKey + RESTORE_DUR; // 1044
 const MORPH_DUR = 22;
-const SHEET_LINE = K.line2; // 1166
+const SHEET_LINE = K.line2; // 1106
 
 type Cam = { s: number; x: number; y: number };
 
@@ -117,12 +116,13 @@ const quad = (p: number, x0: number, y0: number, cx: number, cy: number, x1: num
 const scrollAt = (f: number): number => {
   if (f < K.reply) return 0;
   if (f < K.reply + 28) return mix(at(f, K.reply, 28, ease.inOut), 0, 230);
-  if (f < K.undoStart) return 230;
-  if (f < K.send + 18) return mix(at(f, K.undoStart, 12, ease.inOut), 230, 100); // 942–954
-  if (f < K.undoStart + 30) return mix(at(f, K.undoStart + 12, 18, ease.inOut), 100, 356.8); // 954–972
-  if (f < K.undoKey) return 356.8;
-  if (f < UNDO_MSG_REMOVE) return mix(at(f, K.undoKey, 14, ease.inOut), 356.8, 100); // 1002–1016
-  if (f < UNDO_MSG_REMOVE + 10) return mix(at(f, UNDO_MSG_REMOVE, 10, ease.out), 100, 0); // 1016–1026
+  if (f < K.send) return 230;
+  // Sent message appended: scroll down by the net height it adds so the composer stays anchored.
+  if (f < K.undoKey) return 230 + MSG2_SCROLL;
+  // Undo removes the sent message: scroll back up by the same height, composer stays anchored.
+  if (f < K.trashKey) return 230;
+  // Trash fades the reader out; return to the top of the card before restore reopens it.
+  if (f < K.trashKey + 14) return mix(at(f, K.trashKey, 14, ease.inOut), 230, 0);
   return 0;
 };
 
@@ -134,13 +134,12 @@ const cameraBase = (f: number): Cam => {
   if (f < 720) return mixCam(CAM_SIDE, CAM_FULL, at(f, 694, 26, ease.inOut));
   if (f < K.reply + 2) return CAM_FULL;
   if (f < K.reply + 28) return mixCam(CAM_FULL, CAM_COMPOSE, at(f, K.reply + 2, 26, ease.inOut)); // 764–790
-  if (f < K.send) return mixCam(CAM_COMPOSE, CAM_COMPOSE_PUSH, at(f, K.reply + 28, K.send - (K.reply + 28), ease.out));
-  if (f < SEND_LAND) return CAM_COMPOSE_PUSH;
+  if (f < CAM_PULL_START) return mixCam(CAM_COMPOSE, CAM_COMPOSE_PUSH, at(f, K.reply + 28, CAM_PULL_START - (K.reply + 28), ease.out));
   // One gentle pull-back to the full window, then hold it through undo, trash, restore, unread.
-  if (f < SEND_LAND + 30) return mixCam(CAM_COMPOSE_PUSH, CAM_FULL, at(f, SEND_LAND, 30, ease.inOut)); // 948–978
+  if (f < CAM_PULL_START + CAM_PULL_DUR) return mixCam(CAM_COMPOSE_PUSH, CAM_FULL, at(f, CAM_PULL_START, CAM_PULL_DUR, ease.inOut)); // 870–902
   if (f < K.sheetKey - 8) return CAM_FULL;
-  if (f < K.sheetKey + 8) return mixCam(CAM_FULL, CAM_SHEET_NEAR, at(f, K.sheetKey - 8, 16, ease.inOut)); // 1150–1166
-  if (f < K.sheetKey + 82) return mixCam(CAM_SHEET_NEAR, CAM_SHEET_FAR, at(f, K.sheetKey + 8, 74, ease.glide)); // 1166–1240
+  if (f < K.sheetKey + 8) return mixCam(CAM_FULL, CAM_SHEET_NEAR, at(f, K.sheetKey - 8, 16, ease.inOut)); // 1090–1106
+  if (f < K.sheetKey + 82) return mixCam(CAM_SHEET_NEAR, CAM_SHEET_FAR, at(f, K.sheetKey + 8, 74, ease.glide)); // 1106–1180
   return CAM_SHEET_FAR;
 };
 
@@ -186,36 +185,6 @@ const QUOTE = (
   </>
 );
 
-const EmptyReader: React.FC = () => (
-  <div
-    style={{
-      position: 'absolute',
-      inset: 0,
-      display: 'grid',
-      justifyItems: 'center',
-      alignContent: 'center',
-      color: WORLD.muted,
-      textAlign: 'center',
-      fontFamily: fonts.inter,
-    }}
-  >
-    <div
-      style={{
-        padding: 12,
-        border: `1px solid ${WORLD.line}`,
-        borderRadius: 12,
-        background: '#f7f7f5',
-        display: 'grid',
-        placeItems: 'center',
-      }}
-    >
-      <AppIcon name="inbox" size={22} stroke={1.5} color={WORLD.muted} />
-    </div>
-    <h2 style={{ margin: '13px 0 4px', fontSize: 14, fontWeight: 600, lineHeight: 1.2, color: WORLD.ink }}>No conversation selected</h2>
-    <p style={{ margin: 0, fontSize: 13, color: WORLD.muted }}>Choose a conversation to read it here.</p>
-  </div>
-);
-
 const KeyFlight: React.FC<{
   label: string;
   f: number;
@@ -249,54 +218,6 @@ const KeyFlight: React.FC<{
       }}
     >
       <Keycap label={label} size={size} pressed={press * (1 - exit)} />
-    </div>
-  );
-};
-
-const FlyMessage: React.FC<{
-  f: number;
-  start: number;
-  land: number;
-  from: [number, number];
-  to: [number, number];
-}> = ({ f, start, land, from, to }) => {
-  if (f < start || f > land + 2) return null;
-  const p = at(f, start, Math.max(1, land - start), ease.inOut);
-  const fade = 1 - at(f, land - 1, 3, ease.in);
-  const ctrl: [number, number] = [(from[0] + to[0]) / 2 + 90, Math.min(from[1], to[1]) - 60];
-  const pos = quad(p, from[0], from[1], ctrl[0], ctrl[1], to[0], to[1]);
-  // Starts as the body's text line (no card) and gathers a white chip + shadow as it flies.
-  const chip = clamp(p * 2.2);
-  const scale = mix(p, 1, 0.88);
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 0,
-        top: 0,
-        transform: `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%) scale(${scale})`,
-        transformOrigin: '50% 50%',
-        opacity: fade,
-        zIndex: 28,
-      }}
-    >
-      <div
-        style={{
-          padding: `${mix(chip, 0, 10)}px ${mix(chip, 0, 18)}px`,
-          borderRadius: 10,
-          border: `1px solid rgba(228, 230, 224, ${chip})`,
-          background: `rgba(255, 255, 255, ${chip})`,
-          color: WORLD.ink,
-          boxShadow: `0 ${mix(chip, 0, 10)}px ${mix(chip, 0, 26)}px rgba(37, 44, 28, ${0.16 * chip})`,
-          fontFamily: fonts.inter,
-          fontSize: 34,
-          fontWeight: 450,
-          lineHeight: 1.2,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {REPLY_TEXT}
-      </div>
     </div>
   );
 };
@@ -446,17 +367,17 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
   const morphP = at(f, K.enter, MORPH_DUR, ease.out);
   const showMorph = f >= K.enter && f < K.enter + MORPH_DUR;
 
-  const msg2Present = f >= SEND_LAND && f < UNDO_MSG_REMOVE;
+  const msg2Present = f >= K.send && f < K.undoKey;
   const messages: ReaderMessage[] = msg2Present ? [LAUNCH_MSG, SENT_MSG] : [LAUNCH_MSG];
 
-  // typing / body
+  // typing / body: typed before send, empty while the send is pending, full again at once on undo
   const typeStart = K.typeStart;
   const typedCount = TYPE_OFFSETS.filter((o) => f >= typeStart + o).length;
-  const restoredCount = Math.ceil(clamp((f - UNDO_FILL_START) / UNDO_FILL_DUR) * REPLY_TEXT.length);
-  const body =
-    f < K.send ? REPLY_TEXT.slice(0, typedCount) : f < UNDO_FILL_START ? '' : REPLY_TEXT.slice(0, restoredCount);
-  const bodyFocused = f >= K.reply && (f < K.send || f >= K.undoKey + 2);
-  const typingSolid = (f >= typeStart && f <= typeStart + TYPE_OFFSETS[TYPE_OFFSETS.length - 1] + 4) || (f >= K.undoKey + 2 && f <= UNDO_FILL_START + UNDO_FILL_DUR + 4);
+  const body = f < K.send ? REPLY_TEXT.slice(0, typedCount) : f < K.undoKey ? '' : REPLY_TEXT;
+  const bodyFocused = f >= K.reply && (f < K.send || f >= K.undoKey);
+  const typingSolid =
+    (f >= typeStart && f <= typeStart + TYPE_OFFSETS[TYPE_OFFSETS.length - 1] + 4) ||
+    (f >= K.undoKey && f <= K.undoKey + 8);
   const caretOn = typingSolid || Math.floor(f / 16) % 2 === 0;
 
   // undo notice countdown 5→0 (steps), collapse after z
@@ -486,7 +407,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
       subject="Re: Launch checklist"
       body={body}
       quote={QUOTE}
-      placeholder={f >= K.send && f < SEND_LAND ? '\u00a0' : 'Type your message...'}
       bodyFocused={bodyFocused}
       caretOn={caretOn}
       sendLabel={busy ? 'Pending' : 'Send'}
@@ -505,10 +425,10 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
   // ---- keycap targets (screen px at the cue frame) ----
   const rowTarget = (land: number, idx: number): [number, number] =>
     targetAt(land, ROW_X + ROW_W - 30, ROW0_Y + idx * ROW_H + 1 + ROW_SURFACE_H / 2);
-  const composeHasMsg2At = (frame: number) => frame >= SEND_LAND && frame < UNDO_MSG_REMOVE;
+  const composeHasMsg2At = (frame: number) => frame >= K.send && frame < K.undoKey;
   const sendBtnTarget = (): [number, number] => {
     const c = cameraAt(K.send, from);
-    const top = composerTopAt(scrollAt(K.send), false);
+    const top = composerTopAt(scrollAt(K.send), composeHasMsg2At(K.send));
     return [c.x + COMPOSER_SEND.x * c.s, c.y + (top + COMPOSER_SEND.y) * c.s];
   };
   const undoBtnTarget = (): [number, number] => {
@@ -521,31 +441,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
     const top = composerTopAt(scrollAt(K.reply), false);
     return [c.x + (COMPOSER_X + 77 + 110) * c.s, c.y + (top + COMPOSER_PAD_TOP + 26) * c.s];
   };
-
-  // message flight endpoints
-  // Approximate text-run centers so the sent reply lifts from the body's text line and lands as the thread's line.
-  const BODY_TEXT_W = 200; // logical px at 16 px Inter for REPLY_TEXT
-  const MSG_TEXT_W = 175; // logical px at 14 px Inter
-  const sendFrom: [number, number] = (() => {
-    const c = cameraAt(K.send, from);
-    const top = composerTopAt(scrollAt(K.send), false);
-    return [c.x + (COMPOSER_X + 77 + 10 + BODY_TEXT_W / 2) * c.s, c.y + (top + COMPOSER_PAD_TOP + 8 + 2 + 10.8) * c.s];
-  })();
-  const sendTo: [number, number] = (() => {
-    const c = cameraAt(SEND_LAND, from);
-    const top = MSG2_Y - scrollAt(SEND_LAND);
-    return [c.x + (CARD_X + 28 + 4 + MSG_TEXT_W / 2) * c.s, c.y + (top + 1 + 45 + 2 + 14.4 + 18 + 11.2) * c.s];
-  })();
-  const undoFrom: [number, number] = (() => {
-    const c = cameraAt(UNDO_MSG_LIFT, from);
-    const top = MSG2_Y - scrollAt(UNDO_MSG_LIFT);
-    return [c.x + (CARD_X + 28 + 4 + MSG_TEXT_W / 2) * c.s, c.y + (top + 1 + 45 + 2 + 14.4 + 18 + 11.2) * c.s];
-  })();
-  const undoTo: [number, number] = (() => {
-    const c = cameraAt(UNDO_FILL_START + 4, from);
-    const top = composerTopAt(scrollAt(UNDO_FILL_START + 4), false);
-    return [c.x + (COMPOSER_X + 77 + 10 + BODY_TEXT_W / 2) * c.s, c.y + (top + COMPOSER_PAD_TOP + 8 + 2 + 10.8) * c.s];
-  })();
 
   // ---- sheet beat ----
   const sheetOn = f >= K.sheetKey;
@@ -785,10 +680,6 @@ export const Keyboard: React.FC<{ from?: number }> = ({ from = K.from }) => {
         <KeyFlight label="v" f={f} start={K.restoreKey - 18} land={K.restoreKey} exitEnd={K.restoreKey + 18} size={64} to={rowTarget(K.restoreKey, 0)} />
         <KeyFlight label="Shift+U" f={f} start={K.unreadKey - 18} land={K.unreadKey} exitEnd={K.unreadKey + 18} size={54} to={rowTarget(K.unreadKey, 0)} />
         <KeyFlight label="?" f={f} start={K.sheetKey - 18} land={K.sheetKey} exitEnd={K.sheetKey + 8} size={64} to={[960, 560]} />
-
-        {/* sent reply flight and undo return */}
-        <FlyMessage f={f} start={K.send} land={SEND_LAND} from={sendFrom} to={sendTo} />
-        <FlyMessage f={f} start={UNDO_MSG_LIFT} land={UNDO_FILL_START + 4} from={undoFrom} to={undoTo} />
       </AbsoluteFill>
     </Ground>
   );

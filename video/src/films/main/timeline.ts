@@ -46,7 +46,12 @@ export const T = {
     pickerOpen: 372,
     snoozePick: 414,
     snoozeLand: 462,
-    out: 570,
+    // Hand the inbox back to Keyboard's opening state: selection leaves the Snoozed row and
+    // returns to Launch checklist in Open, the reader empties to "No conversation selected",
+    // the camera pulls back to the full-window framing and the statement leaves.
+    handoff: 520,
+    handoffEnd: 562,
+    lineOut: 532,
   },
 
   // 0:10–0:21 — Keyboard run: j j k, Enter, r, typed reply, ⌘↵, Undo, z, #, v, Shift+U, ?.
@@ -65,16 +70,18 @@ export const T = {
     typeCue2: 818,
     typeCue3: 832,
     typeEnd: 840,
-    send: 936,
-    undoStart: 942,
-    undoEnd: 996,
-    undoKey: 1002,
-    trashKey: 1050,
-    restoreKey: 1086,
-    unreadKey: 1122,
-    sheetKey: 1158,
+    // Send 0.6 s (36 f) after the last key; the rest of the run shifts 60 f earlier and the
+    // shortcut sheet keeps the freed hold for its reading time before the act ends at 1260.
+    send: 876,
+    undoStart: 882,
+    undoEnd: 936,
+    undoKey: 942,
+    trashKey: 990,
+    restoreKey: 1026,
+    unreadKey: 1062,
+    sheetKey: 1098,
     // The shortcut-sheet line arrives 8 f after the sheet opens (T.keyboard.sheetKey + 8).
-    line2: 1166,
+    line2: 1106,
   },
 
   // 0:21–0:28 — Compose: "ada" autocomplete, subject, attachment, Draft saved, ⌘↵, focus returns.
@@ -111,7 +118,7 @@ export const T = {
 // Act threads tune their own seam's length and add internal joins here.
 export const JOINS: { at: number; len: number }[] = [
   { at: T.coldOpen.to, len: 18 },
-  { at: T.states.to, len: 16 },
+  { at: T.states.handoff, len: T.states.handoffEnd - T.states.handoff },
   { at: T.keyboard.to, len: 18 },
   { at: T.compose.to, len: 24 },
 ];
